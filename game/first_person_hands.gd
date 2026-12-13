@@ -88,16 +88,32 @@ func link_arm(part: MeshInstance3D, cuff: MeshInstance3D, wrist: Vector3, rear: 
 
 func apply_pose(progress: float, reloading: bool, aim: float) -> void:
 	if not is_instance_valid(right_hand): return
-	var pick: bool = equipment_key.begins_with("pick_") or equipment_key.begins_with("axe_")
-	var right: Vector3 = tool_grip if pick else Vector3(0.015,-0.065,0.035)
-	var left: Vector3 = support_position(equipment_key,progress,reloading)
+	var pick: bool = equipment_key.begins_with("pick_") or equipment_key.begins_with("axe_") or equipment_key=="rod_0"
+	var resource: bool=equipment_key.begins_with("resource:")
+	var right: Vector3 = tool_grip if pick or resource else Vector3(0.015,-0.065,0.035)
+	var left: Vector3 = tool_grip+Vector3(-0.06,0.10,-0.06) if equipment_key=="rod_0" else support_position(equipment_key,progress,reloading)
 	right_hand.position=right
-	right_hand.rotation=Vector3(0.15,0.0,-0.30 if pick else 0.0)
+	right_hand.rotation=Vector3(-0.30,0.0,-0.55) if resource else Vector3(0.15,0.0,-0.30 if pick else 0.0)
 	left_hand.position=left
 	left_hand.rotation=Vector3(-0.15,0.0,0.12)
 	var tuck: float = clampf(aim,0.0,1.0)*0.05
 	link_arm(right_arm,right_cuff,right+Vector3(0.045,-0.025,0.025),Vector3(0.22-tuck,-0.29,0.39))
 	link_arm(left_arm,left_cuff,left+Vector3(-0.035,-0.025,0.025),Vector3(-0.35+tuck,-0.32,0.40))
-	left_arm.visible=not pick
-	left_cuff.visible=not pick
-	left_hand.visible=not pick
+	left_arm.visible=(not pick and not resource) or equipment_key=="rod_0"
+	left_cuff.visible=left_arm.visible
+	left_hand.visible=left_arm.visible
+
+# Reel movement is cosmetic and applied after the ordinary pose each frame.
+func apply_fishing_reel(offset: Vector3) -> void:
+	if equipment_key!="rod_0" or not is_instance_valid(left_hand): return
+	left_hand.position+=offset
+	link_arm(left_arm,left_cuff,left_hand.position+Vector3(-0.035,-0.025,0.025),Vector3(-0.35,-0.32,0.40))
+
+# Standalone left hand for the second carried item; never drives attack state.
+func configure_support(grip: Vector3) -> void:
+	left_arm=ellipsoid(self,Vector3.ZERO,Vector3.ONE,SLEEVE)
+	left_cuff=ellipsoid(self,Vector3.ZERO,Vector3.ONE,CUFF)
+	left_hand=make_glove(-1.0)
+	left_hand.position=grip
+	left_hand.rotation=Vector3(-0.15,0.0,0.30)
+	link_arm(left_arm,left_cuff,grip+Vector3(-0.035,-0.025,0.025),Vector3(-0.22,-0.29,0.39))

@@ -5,6 +5,7 @@ func _initialize() -> void:
 	var rules = RULES.new()
 	rules.survival_mode=true
 	var p: Dictionary=rules.join("local")
+	p.backpack=true # Physical armor storage requires room for the tested equipment.
 	assert(rules.tool_remaining("local")==0 and not rules.wear_tool("local"))
 	rules.add_tool("local","pick",1,89)
 	assert(rules.wear_tool("local"))
@@ -38,6 +39,6 @@ func _initialize() -> void:
 	RULES.BLUEPRINTS.learn(p,["steel_armor"])
 	assert(rules.craft_armor("local","steel_armor",true).contains("equipada") and p.steel==0)
 	assert(not rules.hurt("local",20) and p.hp==51 and rules.armor_remaining("local")==212)
-	assert(rules.snapshot("local").equipment_status.contains("Armadura de aco"))
+	assert(rules.snapshot("local").equipment_status.contains("Armadura balística"))
 	print("Equipment 0.12 checks passed")
 	quit()

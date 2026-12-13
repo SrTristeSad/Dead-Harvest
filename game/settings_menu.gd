@@ -50,6 +50,7 @@ func _ready() -> void:
 	slider(list,"aim_sensitivity","Sensibilidade ao mirar",0.25,2.0,0.05)
 	section(list,"ÁUDIO E VÍDEO")
 	slider(list,"volume","Volume geral",0.0,1.0,0.05)
+	slider(list,"ambient_volume","Volume ambiente",0.0,1.0,0.05)
 	options(list,"quality","Qualidade gráfica",GRAPHICS.NAMES)
 	var full := CheckButton.new()
 	full.text="Tela cheia"
@@ -127,7 +128,7 @@ func options(parent: Control,key: String,title: String,items: Array) -> OptionBu
 	return control
 
 func populate(values: Dictionary, quality: int) -> void:
-	for key in ["sensitivity","aim_sensitivity","volume","reticle_scale"]: fields[key].value=values[key]
+	for key in ["sensitivity","aim_sensitivity","volume","ambient_volume","reticle_scale"]: fields[key].value=values[key]
 	for key in ["resolution","reticle_color","reticle_style"]: fields[key].select(int(values[key]))
 	fields.fullscreen.button_pressed=values.fullscreen
 	resolution.disabled=values.fullscreen
@@ -159,7 +160,7 @@ func close() -> void:
 
 func apply() -> void:
 	var raw := {}
-	for key in ["sensitivity","aim_sensitivity","volume","reticle_scale"]: raw[key]=fields[key].value
+	for key in ["sensitivity","aim_sensitivity","volume","ambient_volume","reticle_scale"]: raw[key]=fields[key].value
 	for key in ["resolution","reticle_color","reticle_style"]: raw[key]=fields[key].selected
 	raw.fullscreen=fields.fullscreen.button_pressed
 	if world.commit_local_settings(raw,fields.quality.selected)!=OK:

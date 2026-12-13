@@ -1,7 +1,7 @@
 extends RefCounted
 ## Persistent knowledge, never a tradable or droppable inventory resource.
 const ORDER := ["rifle", "heavy", "steel_armor"]
-const NAMES := {"rifle":"Rifle", "heavy":"Arma pesada", "steel_armor":"Armadura de aco"}
+const NAMES := {"rifle":"Rifle", "heavy":"Arma pesada", "steel_armor":"Armadura balística"}
 
 static func for_site(site_id: int, site_count: int) -> Array[String]:
 	var result: Array[String]=[]
@@ -40,7 +40,7 @@ static func migrate(state: Dictionary, recovered: Array, site_count: int) -> voi
 	var keys: Array=[]
 	for key in state.get("owned_weapons",[]):
 		if NAMES.has(key): keys.append(key)
-	if int(state.get("armor_tier",0))>=2: keys.append("steel_armor")
+	if int(state.get("armor_tier",0))>=2 or state.get("armor_reserve",{}).has("2"): keys.append("steel_armor")
 	for site_id in recovered: keys.append_array(for_site(int(site_id),site_count))
 	# Rare procedural failure must not block progression.
 	if site_count==0: keys.append_array(ORDER)

@@ -96,6 +96,8 @@ var recovery := 0.0
 var stagger := 0.0
 var prey: Node3D
 var target_scan := 0.0
+var voice_clock := -1.0
+var voice_hurt_cooldown := 0.0
 var path_goal := Vector3.INF
 var stuck_time := 0.0
 var route_only := 0.0
@@ -134,7 +136,9 @@ func find_prey() -> void:
 			best=weighted
 			selected=n
 	if selected!=null and selected!=prey:
-		if not is_instance_valid(prey): chase_elapsed=0.0
+		if not is_instance_valid(prey):
+			chase_elapsed=0.0
+			voice_event("alert")
 		prey=selected
 		repath=0.0
 
@@ -155,9 +159,24 @@ func path_direction(goal: Vector3, dt: float) -> Vector3:
 		return flat_delta(path[path_index]).normalized()
 	return Vector3.ZERO
 
+func voice_event(event: String) -> void:
+	if is_instance_valid(world) and world.has_method("zombie_sound"):
+		world.zombie_sound(event,zombie_kind,global_position+Vector3(0,body_height*0.30,0))
+
+func update_voice(dt: float) -> void:
+	# Deterministic stagger, without touching the simulation random stream.
+	if voice_clock<0.0: voice_clock=2.0+float(get_instance_id()%41)*0.15
+	voice_clock-=dt
+	voice_hurt_cooldown=maxf(0.0,voice_hurt_cooldown-dt)
+	if voice_clock<=0.0:
+		voice_clock=6.0+float(get_instance_id()%31)*0.13
+		if windup<=0.0 and recovery<=0.0 and stagger<=0.0:
+			voice_event("idle")
+
 func _physics_process(dt: float) -> void:
 	if dead:
 		return
+	update_voice(dt)
 	# The cooldown starts after arriving home, rather than expiring on the way.
 	if not returning_home: disengage_cooldown=maxf(0.0,disengage_cooldown-dt)
 	target_scan -= dt
@@ -200,7 +219,7 @@ func _physics_process(dt: float) -> void:
 			windup = 0.0
 			# No hits through walls, or if the player dodges during the animation.
 			if is_instance_valid(barrier_target):
-				if not barrier_target.is_queued_for_deletion() and not (barrier_target.kind==6 and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
+				if not barrier_target.is_queued_for_deletion() and not ((barrier_target.kind==6 or world.BUILD.is_door(barrier_target.kind)) and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
 					barrier_target.hit(barrier_damage)
 				barrier_target=null
 			elif distance <= reach + 0.25 and absf(target.y - global_position.y) < 2.0 and can_see_target(prey):
@@ -208,7 +227,7 @@ func _physics_process(dt: float) -> void:
 			recovery = attack_recovery
 	elif stagger > 0 or recovery > 0:
 		face(delta, dt)
-	elif is_instance_valid(raid_target) and not raid_target.is_queued_for_deletion() and not (raid_target.kind==6 and raid_target.gate_open) and not visible:
+	elif is_instance_valid(raid_target) and not raid_target.is_queued_for_deletion() and not ((raid_target.kind==6 or world.BUILD.is_door(raid_target.kind)) and raid_target.gate_open) and not visible:
 		var raid_delta := flat_delta(raid_target.global_position)
 		var obstruction: Node3D=world.pursuit_barrier(self,raid_target.global_position,reach)
 		if is_instance_valid(obstruction):
@@ -219,6 +238,7 @@ func _physics_process(dt: float) -> void:
 			face(flat_delta(barrier_target.global_position),dt)
 			windup=attack_windup
 			play_anim("Idle_Attack",true)
+			voice_event("attack")
 		else:
 			direction=path_direction(raid_target.global_position,dt)
 			if direction.length_squared()<0.01: direction=raid_delta.normalized()
@@ -226,6 +246,7 @@ func _physics_process(dt: float) -> void:
 		face(delta, dt)
 		windup = attack_windup
 		play_anim("Idle_Attack", true)
+		voice_event("attack")
 	elif memory > 0:
 		var obstruction: Node3D = world.pursuit_barrier(self,target,reach) if not visible and valid_prey(prey) else null
 		if is_instance_valid(obstruction) and (stuck_time>0.15 or route_only>0 or flat_delta(last_seen).length()<1.1):
@@ -233,6 +254,7 @@ func _physics_process(dt: float) -> void:
 			face(flat_delta(obstruction.global_position),dt)
 			windup=attack_windup
 			play_anim("Idle_Attack",true)
+			voice_event("attack")
 		elif visible and route_only<=0 and not is_on_wall():
 			direction = delta.normalized()
 		else:
@@ -307,10 +329,14 @@ func hit(amount: int, attacker: String = "local") -> void:
 		if hp_bar != null: hp_bar.hide()
 		if is_instance_valid(type_tag): type_tag.hide()
 		play_anim("Death", true)
+		voice_event("death")
 		world.mob_dead(self, attacker)
 		await get_tree().create_timer(1.4).timeout
 		queue_free()
 	else:
+		if voice_hurt_cooldown<=0.0:
+			voice_hurt_cooldown=0.6
+			voice_event("hurt")
 		var attacker_node: Node3D=world.competitor_node(attacker)
 		if can_acquire() and valid_prey(attacker_node) and home_distance(attacker_node.global_position)<=leash_radius():
 			if not is_instance_valid(prey): chase_elapsed=0.0

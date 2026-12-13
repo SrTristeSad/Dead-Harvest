@@ -1,4 +1,230 @@
-# Dead Harvest 0.27 — Inventário, ferramentas e HUD
+# Dead Harvest 0.65 — Veículos abandonados nas estradas
+
+**0.65:** até três dos nove carros iniciais podem aparecer nas margens de caminhos rurais, com pouco combustível e pequenos suprimentos. Trechos retos, planos e livres; vagas espaçadas e posição determinística. Salvamentos restauram os carros existentes sem gerar outros. Ver `CHANGELOG_0.65.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.64 — Interiores abandonados
+
+**0.64:** cinco locais recebem mobiliário temático com colisão e navegação, mantendo o acesso aos suprimentos. Layout 6 para novos mundos, layouts 1–5 preservados; nenhuma alteração no loot. Ver `CHANGELOG_0.64.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.63 — Pontes rurais
+
+**0.63:** uma ponte opcional sobre o rio em mundos novos (layout 5), com rampas, colisão, guarda-corpos, altura considerada pelos veículos e indicação no minimapa. Os layouts 1–4 preservam a geração anterior. Ver `CHANGELOG_0.63.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.62 — Caminhos rurais
+
+**0.62:** caminhos de terra procedurais em mundos novos (layout 4), com rotas secas entre locais alcançáveis, vegetação afastada do corredor e marcação no minimapa. Os layouts 1–3 mantêm a geração anterior. Sem pontes nem alteração do relevo. Ver `CHANGELOG_0.62.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.61 — Exploração rural
+
+**0.61:** até nove locais em mundos novos: galpão agrícola, posto de vigilância e mercearia saqueada. Layout 3 preserva o prefixo do layout 2; salvamentos antigos mantêm seus locais originais. Recompensas específicas, XP e marcadores existentes. Ver `CHANGELOG_0.61.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.60 — Texturas das construções
+
+**0.60:** texturas procedurais originais de madeira e metal, UVs repetíveis por dimensão e veios alinhados às tábuas. Materiais compartilhados por recurso de textura; desgaste e prévia translúcida preservados. Geometria, colisões, receitas e salvamento 19 inalterados. Ver `CHANGELOG_0.60.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.59 — Modelos modulares
+
+**0.59:** paredes e cercas com tábuas verticais e travessas, pisos/tetos/rampas com juntas alternadas e vigas, postes inteiriços. Três tons de madeira, desgaste e geometria agrupada por material. Colisões, encaixe, receitas e salvamento 19 preservados. Ver `CHANGELOG_0.59.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.58 — Encaixe das construções
+
+**0.58:** paredes, portas e cercas encaixam pela borda orientada; a mira usa peças existentes como referência. Pisos e tetos podem ser estendidos mirando perto da borda de uma laje no mesmo nível. O clique usa a célula da prévia, com validação de custo, suporte e colisão pela autoridade. Q continua girando; salvamento 19 e protocolo preservados. Ver `CHANGELOG_0.58.md`. Testes de execução no Godot pendentes.
+
+# Dead Harvest 0.57 — Destaque dos objetos
+
+**0.57:** caixas, carros, móveis, estruturas e recursos selecionados pela mira recebem um destaque dourado translúcido. O efeito segue a dica existente, respeita a profundidade e preserva materiais e overlays anteriores. Desativado em menus, construção, condução e pesca ativa. Sem alterações de controles, receitas ou salvamento 19. Ver `CHANGELOG_0.57.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.56 — Interações pela mira
+
+**0.56:** T, E, F1 e interações de móveis selecionam o objeto na mira e dentro do alcance no modo sobrevivência local. Caixas virtuais não bloqueiam movimento; obstáculos físicos impedem a seleção. Dicas contextuais para móveis e seleção do vão de portas abertas. Controles e salvamento 19 preservados. Ver `CHANGELOG_0.56.md`. Testes no Godot pendentes.
+
+# Dead Harvest 0.55 — Travas de portas e portões
+
+**0.55:** Shift+G tranca/destranca portas e portões fechados do jogador; G não abre peças trancadas. Sem custo, chaves ou senhas; a trava não altera HP, reparos ou dano. Salvamento 19 aceita versões 9–18, com travas antigas desligadas. Ver `CHANGELOG_0.55.md`. Testes no Godot pendentes.
+
+**0.54:** nova peça de porta reforçada (18 madeiras + 10 ferros, 340 HP), com placas metálicas, reparo por ferro (40 HP por unidade), mesmas regras de movimento, obstáculos e salvamento da porta de madeira. IDs anteriores mantidos; seleção V e menu de construção. Testes no Godot pendentes. Ver `CHANGELOG_0.54.md`.
+
+# Dead Harvest 0.53 — Portas animadas
+
+**0.53:** portas giram progressivamente em 0,45 s, com colisão acompanhando a folha. O movimento pausa ao detectar obstáculos no trecho seguinte e retoma quando liberado. A verificação inclui móveis e recursos com colisão. A navegação reserva o arco durante o movimento, e o salvamento registra ângulo e destino quando a porta está em transição. G continua alternando portas paradas; novas interações durante a animação não reiniciam o movimento. Portões antigos mantêm a mecânica original. Testes no Godot pendentes. Ver `CHANGELOG_0.53.md`.
+
+**0.52:** nova peça Parede com porta (14 madeiras, 150 HP), disponível em V no modo construção ou no menu de construção. G abre/fecha a folha a 90 graus sem gastar madeira. Colisão acompanha a folha e navegação é recalculada. A interação verifica o arco de abertura/fechamento contra personagens, veículos e outras peças estruturais. Entradas antigas continuam abertas e editáveis; portões mantêm comportamento anterior. A porta mantém suporte estrutural e seu estado é salvo no formato 18 existente. Sons de portão reutilizados; rotação instantânea, sem animação gradual. Testes de execução pendentes. Ver `CHANGELOG_0.52.md`.
+
+## Histórico 0.51
+
+# Dead Harvest 0.51 — Áudio de construções
+
+**0.51:** sons posicionais de portões, construção, reparo, destruição e abertura de baús. Seis fontes reutilizáveis; ações inválidas, prévias e restauração não emitem som. Não há portas articuladas nas entradas de paredes. Receitas, colisões e salvamentos mantidos. Ver `CHANGELOG_0.51.md`. Testes de execução e avaliação auditiva pendentes.
+
+## Histórico 0.50
+
+# Dead Harvest 0.50 — Audio dos veículos
+
+**0.50:** partida, motor contínuo e rodagem em 3D para o veículo ocupado localmente. O tom varia com modelo, velocidade e acelerador; a rodagem acompanha o deslocamento real. O motor silencia quando falta combustível, e os sons são interrompidos ao sair. Três fontes reutilizáveis, volume geral existente. Sons sintéticos provisórios; física, combustível e salvamentos mantidos. Testes no Godot e avaliação auditiva pendentes. Ver `CHANGELOG_0.50.md`.
+
+## Histórico 0.49
+
+# Dead Harvest 0.49 — Áudio dos zumbis
+
+**0.49:** rosnados, alerta, ataque, dano e morte têm efeitos sintéticos originais em 3D. Oito fontes reutilizáveis limitam o custo de hordas; eventos críticos têm prioridade sobre rosnados. Cada tipo de zumbi tem uma variação de tom. O volume geral controla esses sons. Nenhuma alteração de IA, combate ou salvamentos. A avaliação auditiva e os testes no Godot permanecem pendentes. Ver `CHANGELOG_0.49.md`.
+
+## Histórico 0.48
+
+# Dead Harvest 0.48 — Áudio ambiental
+
+**0.48:** vento, chuva e insetos noturnos em camadas contínuas; passos dependem da distância real percorrida, com efeito diferente na água. A pesca tem som de lançamento e aviso de fisgada. Configurações incluem volume ambiente independente, aplicado às três camadas (passos e pesca usam volume geral). Os sete WAVs são originais, sintetizados offline por `tools/generate_ambient_audio.py` (NumPy, necessário apenas para regenerar os sons). Nenhuma alteração de dano, pesca, receitas ou salvamento. Áudio não é instanciado no modo headless. A qualidade sonora e os loops ainda precisam de teste auditivo no Godot.
+
+## Histórico 0.47
+
+# Dead Harvest 0.47 — Animações de pesca
+
+**0.47:** a vara tem movimento de lançamento (0,75 s), espera, fisgada e recolhimento (0,65 s), com mão de apoio visível e movimento da manivela. As poses dependem dos estados de pesca já existentes, sem alterar a espera de 6 a 10 s, janela de fisgada de 3 s, controles, recompensas ou capacidade. Cancelamento, troca de vara, morte e restauração limpam a animação. Ainda não há linha ou boia no mundo. Testes no Godot pendentes.
+
+**0.46:** coletes improvisado e balístico têm modelos 3D procedurais distintos, com painéis de tecido, alças, placas e bolsos. Tab mostra prévia da proteção equipada ou da peça selecionada na mochila, com aparência escurecida conforme o desgaste. A prévia usa um SubViewport isolado, atualizado sob demanda. Caixas com coletes descartados mostram a peça sobre a tampa; a representação é removida se a peça for recolhida, inclusive em retirada parcial. Não altera receitas, atributos, espaços, colisões, IDs ou salvamento 18. Não há avatar vestido completo; os modelos são provisórios. Testes de execução pendentes.
+
+## Histórico 0.45
+
+# Dead Harvest 0.45 — Ferramenta na segunda mão
+
+**0.45:** clique esquerdo usa o equipamento ativo; botão direito usa o machado ou picareta do outro espaço das mãos, se disponível. A mira de armas permanece no botão direito. A vara de pesca reserva ambas as mãos. Q continua alternando as mãos e girando a construção. Os dois golpes compartilham 0,45 s de intervalo; não há ataque simultâneo. A ferramenta secundária utiliza a coleta, dano, alcance e desgaste próprios sem trocar o espaço selecionado. A pose da segunda mão é independente. Salvamento 18 mantido. Testes de execução no Godot pendentes.
+
+## Histórico 0.44
+
+# Dead Harvest 0.44 — Item na mão de apoio
+
+**0.44:** quando um dos dois primeiros espaços está ativo, a outra posição pode mostrar madeira, pedras, outros recursos, machado ou picareta na mão esquerda. Q alterna entre os dois espaços (1 e 2); no modo construção, Q continua girando a peça. O item ativo continua na mão direita, com as mesmas regras de ataque e coleta. A mão de apoio é visual e não executa ataques simultâneos, não altera quantidades nem desgaste. Armas e vara de pesca não exibem item de apoio; menus, consumo, veículos e morte ocultam o segundo modelo. Nenhuma mudança no formato dos salvamentos.
+
+## Histórico 0.43
+
+A interface Tab organiza os mesmos oito atalhos do HUD em uma única fila, com apenas as duas mãos visíveis sem mochila. A reserva contém os espaços físicos restantes (sem duplicação de capacidade). Ícones de recursos, ferramentas, armas e coletes, indicador de ocupação, seleção destacada e ações de pilha logo abaixo dos atalhos. Os totais de recursos e estado do jogador, diário e construção ficam recolhidos ao abrir; continuam acessíveis pelos botões. Não foram alterados receitas, danos, capacidade, regras de transferência ou formato do salvamento. A aparência e a compilação precisam de validação no Godot.
+
+## Histórico 0.41
+
+# Dead Harvest 0.41 — Proteção tática
+
+Coletes modernos de sobrevivência, não conjuntos medievais: colete improvisado e armadura balística (colete tático com placas). Tab: selecione a peça na grade e clique em Vestir; Retirar devolve a peça ao inventário se houver espaço. Ícones distintos no torso, mochila, barra e recipientes. A redução de dano e a durabilidade são valores fictícios de jogo, não especificações balísticas. Receitas, níveis, IDs internos e formato de salvamento 18 mantidos; peças antigas são apresentadas com os novos nomes e preservam desgaste. Não foram adicionados modelos 3D de roupas nem peças para cabeça e pernas.
+
+## Histórico 0.40
+
+# Dead Harvest 0.40 — Armaduras no inventário físico
+
+Armaduras de ferro/aço retiradas do torso ocupam um espaço cada nas mãos ou mochila; podem ser movidas, armazenadas em baús/porta-malas ou largadas e recolhidas com a mesma durabilidade. Tab mantém os botões de equipar e retirar. Trocar uma peça pela outra reutiliza seu espaço; retirar ou fabricar outra armadura quando a peça anterior não couber é bloqueado, sem consumir materiais. Reservas antigas são sincronizadas com os espaços livres; excedentes permanecem recuperáveis. Mantida uma peça de cada tipo em posse do jogador e proteção/reparo somente da equipada. As peças carregadas continuam preservadas após morte, como os demais equipamentos. Formato de salvamento 18 mantido; testes adicionados, execução pendente.
+
+## Histórico 0.39
+
+# Dead Harvest 0.39 — Armadura equipável
+
+**0.39:** Tab mostra um espaço dedicado ao torso. Equipe ou retire armaduras de ferro/aço; peças guardadas na reserva de vestuário conservam desgaste. Fabricar a outra armadura não destrói a anterior; uma de cada tipo. Proteção e reparo só se aplicam à equipada. Receitas, redução de dano e durabilidade mantidas. A reserva não ocupa a mochila, não pode ser descartada ou transferida nesta etapa; roupas comuns ainda não foram implementadas. Salvamentos antigos mantêm a armadura equipada, e a reserva é preservada após morte. Formato 18 mantido; backup recomendado antes de voltar a versões antigas.
+
+## Histórico 0.38
+
+# Dead Harvest 0.38 — Mochilas expansíveis
+
+**0.38:** a mochila básica mantém 16 espaços adicionais (12 madeiras); melhore para 24 (24 madeiras + 4 ferros) e 32 (32 madeiras + 6 aços) pelo inventário (Tab). Dois espaços das mãos e oito atalhos com mochila permanecem. Melhorias em sequência, sem remoção ou troca por mochila menor nesta versão. Os materiais são consumidos apenas se a receita completa estiver disponível. Salvamentos antigos com mochila recebem nível básico e o nível é preservado após morte.
+
+- Selecionar uma pilha na barra rápida mostra um modelo 3D em primeira pessoa (madeira, pedra, minérios, metais, combustível, munição, alimentos, sementes e mudas). Os 20 recursos têm representações procedurais sem colisão ou sombras, sem novos assets externos.
+- A mão acompanha a animação de equipar e o movimento do jogador. As pilhas não são armas, não disparam e não ativam a mira de arma. A quantidade continua visível na barra rápida. O modelo desaparece ou muda quando o espaço selecionado muda ou acaba, inclusive por consumo e transferências.
+- Mantidos os atalhos de uso existentes, capacidades, receitas e formato de salvamento 18. Não há animação de comer, arremessar ou uso independente das duas mãos nesta atualização.
+- Teste `tests/held_resources_037_test.gd` cobre seleção, limites, pilhas vazias, os 20 modelos e a pose da mão. Godot indisponível no ambiente; testes de execução e aparência pendentes.
+
+## Histórico 0.36
+
+# Dead Harvest 0.36 — Vara de pesca individual
+
+- N abre a fabricação: 6 madeira + 2 ferro por vara. Pode fabricar várias; os materiais só são consumidos se houver espaço para o resultado.
+- Tab: coloque a vara na barra rápida. Selecione-a e use P perto da água; P recolhe na fisgada ou cancela enquanto espera. Trocar de vara, guardá-la ou afastar-se interrompe a pesca.
+- Vara ocupa um espaço, pode ser guardada, descartada e recuperada. Possui ícone e modelo procedural em primeira pessoa, sem desgaste por enquanto. Não serve para atacar, cortar ou minerar.
+- Salvamento 18 lê formatos 9–18. A propriedade antiga da vara é convertida uma vez, inclusive em reserva de compatibilidade se o inventário estiver cheio. Equipamentos continuam preservados na morte. Faça backup antes de atualizar; versões anteriores não reconhecem o formato 18.
+- Teste `tests/rod_slots_036_test.gd` cobre fabricação, capacidade, seleção, armazenamento, descarte e migração. Godot indisponível neste ambiente; execução e visual pendentes.
+
+## Histórico 0.35
+
+# Dead Harvest 0.35 — Arraste entre inventários
+
+- F2 (baú) e F1 (porta-malas): arraste uma pilha ou equipamento para qualquer área da grade oposta, inclusive quando vazia. Clique continua disponível.
+- O seletor de quantidade vale para clique e arraste: uma unidade, metade ou pilha inteira. Equipamentos são transferidos individualmente. Arraste cancelado não deve consumir itens; a transferência é feita apenas após soltar sobre o painel oposto.
+- O arraste usa as regras existentes de capacidade, conservação de munição, durabilidade e acesso ao recipiente. Payloads de outra sessão, lado incorreto ou conteúdo desatualizado são rejeitados. A posição final é escolhida pela organização automática existente; não é uma transferência para um slot específico.
+- Mantidas capacidades, receitas, formato de salvamento 17 e arquivos de versões anteriores. Novo teste `tests/storage_drag_035_test.gd` cobre validação de payloads, alvos vazios, ambos os sentidos e prevenção do clique após arraste. Testes de transferência anteriores continuam disponíveis. Godot indisponível neste ambiente; compilação, interação real e testes de execução pendentes.
+
+## Histórico 0.34
+
+# Dead Harvest 0.34 — Grade de armazenamento
+
+- F2 (baú) e F1 (porta-malas): nova interface com duas grades de itens, uma para as mãos/mochila e outra para o recipiente. Ícones, quantidades, descrição e desgaste dos equipamentos.
+- Clique numa pilha para transferir uma unidade, metade (arredondada para cima) ou a pilha inteira; equipamentos são transferidos individualmente. A transferência usa o espaço realmente disponível. A pilha selecionada é debitada antes de sincronizar as quantidades.
+- O recipiente ainda usa capacidade em unidades e as pilhas à direita são uma representação visual das quantidades existentes, não espaços persistentes. Não há arraste entre recipientes nesta versão. As reservas legadas continuam acessíveis e a capacidade anterior não foi alterada.
+- A transferência continua validando a distância e a identidade do recipiente. Cards desatualizados são rejeitados antes de transferir. Armas continuam sendo descarregadas ao guardar.
+- Mantido o formato de salvamento 17, sem necessidade de migração adicional. Novo teste `tests/storage_grid_034_test.gd` cobre projeção das pilhas, transferência parcial, limites e excedentes. Godot indisponível no ambiente; compilação, teste de execução e conferência visual pendentes.
+
+## Histórico 0.33
+
+# Dead Harvest 0.33 — Baús e veículos
+
+## Atualização 0.33
+
+- F2 e F1: os baús e porta-malas aceitam todos os 20 tipos de recursos em pilhas, incluindo sementes, vegetais, peixes, ovos e mudas. Retiradas são parciais e limitadas pelo espaço real das mãos/mochila. O restante permanece no armazenamento.
+- Equipamentos são guardados e retirados individualmente, preservando material e desgaste. Armas guardadas são descarregadas no mesmo recipiente; se o carregador e a arma não couberem, nada é transferido. Armas continuam únicas por modelo.
+- Mantidas as capacidades anteriores em unidades: baú 240, veículos 120/100/360 conforme modelo; ferramentas e armas contam como uma unidade cada. Os recipientes ainda não usam uma grade de slots. A tela mostra espaços usados na mochila e o total guardado.
+- O acesso a baús é validado por identidade e distância; o menu fecha quando o jogador sai do alcance. O salvamento 17 aceita versões 9–17 e conserva quantidades antigas válidas, mesmo acima da capacidade.
+- Novo teste `tests/storage_slots_033_test.gd`: retirada parcial, recursos agrícolas, desgaste, munição, limite de armazenamento e persistência de payload. Godot indisponível neste ambiente; compilação e testes de execução pendentes.
+
+## Histórico 0.32
+
+# Dead Harvest 0.32 — Pesca, ovos e mudas no inventário
+
+## Atualização 0.32
+
+- Peixes e ovos ocupam pilhas de 16; mudas, de 32. São movidos, divididos, descartados, recolhidos e incluídos nas caixas de morte como os outros recursos.
+- Pescar exige espaço para o peixe. A coleta de ovos é parcial quando necessário; o restante permanece no ninho. Cozinhar peixe ou ovo verifica se a refeição cabe depois de consumir o ingrediente.
+- A busca por sementes (M) prioriza a semente; só concede a muda adicional quando há espaço e o limite anterior de 32 mudas não é excedido. Shift+M consome uma muda após plantar com sucesso.
+- Salvamento 16 aceita versões 9–16; os três contadores legados são migrados uma vez, sem descartar excedentes. A vara de pesca, galinhas e armazenamento em baús/veículos ainda não foram convertidos em espaços físicos.
+- Teste `tests/production_slots_032_test.gd` cobre capacidade, cozinha, descarte, migração e espólio de morte. Godot indisponível neste ambiente; compilação e execução dos testes pendentes.
+
+## Histórico 0.31
+
+## Atualização 0.31
+
+- Hortaliças, cenouras e tomates ocupam pilhas de até 16; suas sementes, até 32. Podem ser movidos, divididos, descartados e recolhidos como os demais recursos.
+- Selecione uma pilha de sementes na barra rápida para escolher o cultivo; I continua plantando/colhendo. Procurar sementes com M só consome a busca se houver espaço.
+- A colheita exige espaço para todos os vegetais e a semente devolvida; não remove a plantação quando a mochila está cheia. Cozinhar vegetais exige espaço para a refeição após consumir os ingredientes.
+- Partidas novas guardam as duas sementes iniciais na caixa de suprimentos próxima ao jogador, deixando a segunda mão livre para madeira. Partidas anteriores migram os seis contadores uma vez, preservando excedentes na reserva de compatibilidade. Sementes e vegetais agora caem na caixa de morte junto aos recursos.
+- Salvamento 15 aceita versões 9–15. Peixes, ovos, mudas, galinhas e armazenamento ainda não foram migrados. A capacidade ainda não é universal.
+- Teste `tests/farming_slots_031_test.gd` cobre capacidade, troca atômica, migração e descarte. Godot indisponível no ambiente: teste e compilação ainda não executados.
+
+## Histórico 0.30
+
+## Atualização 0.30
+
+- Tab: selecione uma posição e clique em Largar item. Machados, picaretas, armas e pilhas de munição podem ser descartados, além dos materiais anteriores. Recolha com T perto da caixa.
+- Ferramentas preservam grau e desgaste; a recuperação atribui um ID local novo. Armas são descarregadas na mesma caixa, sem duplicar balas. As armas continuam únicas por modelo; duplicatas ficam na caixa. Melhorias de carregador continuam associadas ao modelo no perfil.
+- Caixas manuais persistem no salvamento e não dão XP ao recolher. A capacidade é verificada antes da recuperação, e a munição que não couber fica no chão. Caixas persistentes não são removidas pelo limite de caixas de morte.
+- Salvamento 14 aceita versões 9–14. Sementes, produtos agrícolas e armazenamento ainda usam sistemas legados. O teste `tests/drop_030_test.gd` foi adicionado, mas não executado: Godot indisponível no ambiente.
+
+## Histórico 0.29
+
+## Atualização 0.29
+
+- Madeira, pedra, minérios, metais, combustível, comida e munição de reserva ocupam espaços de inventário. Materiais: 32 por pilha; comida: 16; combustível: 10; munição: 64. Valores provisórios.
+- Sem mochila, partida nova começa com um machado e uma mão livre. Dois alimentos ficam numa caixa próxima. A primeira mochila custa 12 madeiras (sem pedra), para permitir o início com duas mãos. Depois, fabrique a picareta no menu N.
+- Tab: arraste para mover ou juntar pilhas compatíveis. Clique em uma pilha e use Dividir pilha ou Largar pilha. Recursos descartados aparecem numa caixa persistente e podem ser recolhidos com T. Descarte de armas, ferramentas e munição ainda não está implementado.
+- Árvores, rochas e minérios concedem somente o que cabe; o restante permanece na fonte. Caixas permitem retirada parcial. Fabricação de munição e equipamentos e retirada da fornalha verificam espaço.
+- Contadores antigos permanecem como fonte de verdade enquanto baús, veículos, alimentos agrícolas e outros sistemas são migrados. Sementes, colheitas, pesca e criação ainda usam reservas anteriores. Ganhos de sistemas não migrados ou excesso de salvamentos são mostrados como reserva de compatibilidade e entram nos espaços livres automaticamente; ainda podem ser usados em receitas. Portanto, não há limite universal de capacidade nesta entrega.
+- Salvamento 13 aceita versões 9–13. Partidas antigas sem mochila recebem uma para preservar os equipamentos e materiais. Pilhas e posições são registradas no salvamento. A seleção de materiais não possui modelo 3D na mão.
+- Testes novos em `tests/stacks_029_test.gd`; teste anterior de capacidade adaptado. Godot indisponível neste ambiente: compilação e jogabilidade não verificadas.
+
+## Histórico 0.28
+
+
+## Atualização 0.28
+
+- Sem mochila: duas posições de equipamento, uma para cada mão. Começa com machado e picareta de madeira. Selecione por números ou roda do mouse.
+- A mochila básica é fabricada no Tab por 12 madeira e 4 pedra. Equipada, disponibiliza 16 posições de armazenamento; as seis primeiras também aparecem na barra rápida (oito posições no total). Custo e capacidade são provisórios.
+- Equipamentos ocupam posições individuais, inclusive ferramentas idênticas. Arraste ou clique em dois espaços para trocar. Espaços vazios não atacam. Construção e interações continuam nas teclas próprias.
+- Fabricação de equipamentos não consome materiais quando não há espaço. Salvamentos antigos recebem uma mochila para preservar itens; excedentes podem ser recuperados trocando por um equipamento de um espaço ocupado.
+- A etapa 0.28 ainda não converte os recursos, munição e sementes em pilhas físicas. As reservas existentes continuam disponíveis; arrastar/dividir/descartar recursos e descarte de equipamentos ficam para a próxima etapa. Sem mochila, apenas equipamentos têm capacidade limitada nesta versão.
+- Salvamento versão 12, leitura de 9 a 12. Teste novo `tests/carry_028_test.gd`. Godot não está instalado neste ambiente, portanto compilação e execução não verificadas.
+
+## Histórico 0.27
 
 ## Atualização 0.27
 
@@ -32,7 +258,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Ciclo jogável
 
-1. Comece com machado e picareta de madeira, sem arma de fogo, duas comidas e duas sementes.
+1. Na 0.29, comece com um machado de madeira e uma mão livre. Colete 12 madeiras e fabrique a mochila no Tab. Fabrique a picareta com N; recolha a caixa de alimentos próxima ao ponto inicial.
 2. Use o machado (1 por padrão) para árvores e a picareta (2 por padrão) para rochas. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
 3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m abre a interface. Escolha uma receita, aguarde o processamento e retire o produto na mesma fornalha.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
@@ -43,7 +269,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G porta/portão, Shift+G trava, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 
@@ -183,3 +409,8 @@ As notas abaixo registram cada versão na época de sua entrega. Avisos históri
 - Mão de apoio acompanha a recarga real, sem mudar suas regras ou duração. O carregador integrado ao modelo não é destacável.
 - Ajustes de amplitude no golpe da ferramenta, mantendo o tempo original. Sem mudanças de colisão, dano, inventário ou salvamento.
 - Teste de poses: `godot --headless --path . -s tests/hands_025_test.gd`. Não executado neste ambiente; alinhamento e aparência ainda exigem validação visual no Godot.
+
+
+## 0.43 — Consumo de refeições
+
+F ou Comer no inventário mantém o consumo imediato e a recuperação anterior. Uma refeição confirmada exibe a mão levando o alimento à boca durante 0,85 s. O efeito é exclusivamente visual, não consome outro item e não muda o espaço selecionado. A animação aguarda o fechamento do inventário; ataque, troca manual de espaço, recarga, construção, veículo ou morte interrompem o efeito. Consumos sucessivos reiniciam o efeito, sem mudar a frequência de consumo anterior. Não há alteração de salvamentos. Modelo de refeição e mãos ainda provisórios.

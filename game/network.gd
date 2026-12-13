@@ -286,7 +286,7 @@ func _physics_process(dt: float) -> void:
 		entities.append([c.get_instance_id(),"car",c.global_position,c.rotation.y,c.get_meta("car_index",i),c.get_meta("driver",""),c.get_meta("wheel_spin",0.0),c.get_meta("steering",0.0),c.get_meta("speed",0.0)])
 	for piece in world.build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
-			entities.append([piece.get_instance_id(),"piece",piece.cell,piece.kind,piece.turn,piece.builder_id,piece.hp,piece.level])
+			entities.append([piece.get_instance_id(),"piece",piece.cell,piece.kind,piece.turn,piece.builder_id,piece.hp,piece.level,piece.gate_open])
 	for crate in world.loot_crates:
 		if is_instance_valid(crate) and not crate.is_queued_for_deletion():
 			entities.append([crate.get_instance_id(),"loot",crate.global_position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply")])
@@ -376,7 +376,11 @@ func sync_entities(entities: Array) -> void:
 			queue_pose(n,e[2],e[3],e[6],e[7],driver_key)
 		elif e[1]!="piece":
 			n.global_position=e[2]
-		if e[1]=="piece": n.set_health(e[6])
+		if e[1]=="piece":
+			n.set_health(e[6])
+			if e.size()>8 and n.gate_open!=bool(e[8]):
+				if n.kind==6: n.set_gate_open(bool(e[8]))
+				elif BUILD.is_door(n.kind): n.set_door_open(bool(e[8]))
 		if e[1]=="mob":
 			n.hp=e[5]
 			n.hp_bar.scale.x=maxf(0.001,float(n.hp)/n.max_hp)

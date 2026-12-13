@@ -1,5 +1,9 @@
 extends StaticBody3D
 const LAYOUT = preload("res://game/build_layout.gd")
+const VISUAL = preload("res://game/build_visual.gd")
+const WOOD_TEXTURE = preload("res://assets/construction/wood_grain.png")
+const METAL_TEXTURE = preload("res://assets/construction/weathered_metal.png")
+const WOOD_COLORS := [Color("b88955"),Color("c49a68"),Color("a47a50")]
 var world
 var cell := Vector2i.ZERO
 var kind := 0
@@ -8,12 +12,21 @@ var level := 0
 var builder_id := ""
 var hp := 0
 var gate_open := false
+var locked := false
 var gate_panel: Node3D
 var gate_collision: CollisionShape3D
+var door_panel: Node3D
+var door_collision: CollisionShape3D
+const DOOR_SECONDS := 0.45
+var door_angle := 0.0
+var door_target := 0.0
+var door_moving := false
+var door_blocked := false
 var preview := false
 var ghost_material: StandardMaterial3D
 var timber_material: StandardMaterial3D
 var trim_material: StandardMaterial3D
+var wood_variants: Array[StandardMaterial3D]=[]
 var powered := false
 var wire_material: StandardMaterial3D
 
@@ -32,9 +45,19 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	timber_material=StandardMaterial3D.new()
 	timber_material.albedo_color=Color("b88955")
 	timber_material.roughness=0.95
+	timber_material.albedo_texture=WOOD_TEXTURE
+	wood_variants=[timber_material]
+	for i in range(1,WOOD_COLORS.size()):
+		var variant := StandardMaterial3D.new()
+		variant.albedo_color=WOOD_COLORS[i]
+		variant.roughness=0.95
+		variant.albedo_texture=WOOD_TEXTURE
+		wood_variants.append(variant)
 	trim_material=StandardMaterial3D.new()
-	trim_material.albedo_color=Color("515955") if kind in [7,8] else Color("755033")
+	trim_material.albedo_color=Color("515955") if kind in [7,8,LAYOUT.REINFORCED_DOOR] else Color("755033")
 	trim_material.roughness=0.9
+	trim_material.albedo_texture=METAL_TEXTURE if kind in [7,8,LAYOUT.REINFORCED_DOOR] else WOOD_TEXTURE
+	if kind in [7,8,LAYOUT.REINFORCED_DOOR]: trim_material.metallic=0.55
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
 		ghost_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -58,27 +81,19 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if kind==6 and is_zero_approx(p[0].x):
 			gate_panel=pivot
 			if not ghost: gate_collision=get_child(get_child_count()-1) as CollisionShape3D
-		var vertical := kind<=1 or kind>=5
-		var count := maxi(1,roundi((size.y if vertical else size.z)/0.31))
-		for i in range(count):
-			var plank := size
-			var at := Vector3.ZERO
-			if kind in [5,8]:
-				plank=Vector3(size.x,0.16,size.z)
-				at.y=-size.y/2.0+(i+0.5)*size.y/count
-			elif vertical:
-				plank.y=size.y/count-0.012
-				at.y=-size.y/2.0+(i+0.5)*size.y/count
-			else:
-				plank.z=size.z/count-0.012
-				at.z=-size.z/2.0+(i+0.5)*size.z/count
-			board(pivot,at,plank,timber_material)
-		if vertical:
-			for x in [-1.0,1.0]:
-				board(pivot,Vector3(x*(size.x/2.0-0.08),0,0),Vector3(0.14,size.y,0.28),trim_material)
-		else:
-			for x in [-1.0,1.0]:
-				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
+		var entries := VISUAL.boards(kind,p[0],size)
+		for material_index in range(4):
+			var combined := VISUAL.mesh_for(entries,material_index)
+			if combined==null: continue
+			var mesh := MeshInstance3D.new()
+			mesh.mesh=combined
+			var material: StandardMaterial3D=trim_material if material_index==VISUAL.TRIM else wood_variants[material_index]
+			mesh.material_override=ghost_material if ghost else material
+			pivot.add_child(mesh)
+			if ghost: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	if LAYOUT.is_door(kind):
+		make_door()
 
 	if kind==8:
 		wire_material=StandardMaterial3D.new()
@@ -88,6 +103,105 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		for y in [0.42,0.92,1.42,1.92]:
 			for z in [-0.20,0.20]:
 				board(self,Vector3(0,y,z),Vector3(3.75,0.055,0.055),wire_material)
+
+func make_door() -> void:
+	door_panel=Node3D.new()
+	add_child(door_panel)
+	door_panel.transform=LAYOUT.door_transform(0.0)
+	var size: Vector3=LAYOUT.DOOR_SIZE
+	for i in range(6):
+		board(door_panel,Vector3(-size.x/2.0+(i+0.5)*size.x/6.0,0,0),Vector3(size.x/6.0-0.008,size.y,size.z),timber_material)
+	for y in [-0.72,0.72]:
+		board(door_panel,Vector3(0,y,0),Vector3(size.x,0.14,0.22),trim_material)
+	for z in [-0.15,0.15]:
+		board(door_panel,Vector3(0.63,-0.1,z),Vector3(0.13,0.08,0.12),trim_material)
+	if kind==LAYOUT.REINFORCED_DOOR:
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color=Color("626b70")
+		steel.metallic=0.65
+		steel.roughness=0.78
+		steel.albedo_texture=METAL_TEXTURE
+		for z in [-0.095,0.095]:
+			for y in [-0.49,0.49]:
+				board(door_panel,Vector3(0,y,z),Vector3(size.x-0.05,0.94,0.025),steel)
+			for x in [-0.70,0.70]:
+				for y in [-0.86,-0.12,0.12,0.86]:
+					board(door_panel,Vector3(x,y,z*1.15),Vector3(0.07,0.07,0.025),trim_material)
+	if not preview:
+		door_collision=CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size=Vector3(size.x,size.y,0.24)
+		door_collision.shape=shape
+		add_child(door_collision)
+		door_collision.transform=door_panel.transform
+
+func apply_door_angle(angle: float) -> void:
+	door_angle=clampf(angle,0.0,PI/2.0)
+	door_panel.transform=LAYOUT.door_transform(door_angle)
+	if is_instance_valid(door_collision): door_collision.transform=door_panel.transform
+
+func can_lock() -> bool:
+	return not preview and (kind==6 or LAYOUT.is_door(kind)) and not gate_open and not door_moving
+
+func set_locked(value: bool) -> bool:
+	if preview or (kind!=6 and not LAYOUT.is_door(kind)): return false
+	if value and not can_lock(): return false
+	locked=value
+	return true
+
+func save_record() -> Array:
+	var entry: Array=[cell,kind,turn,level,hp,gate_open]
+	if LAYOUT.is_door(kind) and door_moving: entry.append(door_motion_record())
+	if locked:
+		if entry.size()==6: entry.append([])
+		entry.append(true)
+	return entry
+
+# Legacy saves have no lock field. Reject inconsistent open/locked records.
+func restore_lock(record: Array) -> void:
+	locked=false
+	if record.size()>7 and record[7] is bool and record[7]:
+		set_locked(true)
+
+# Immediate setter is reserved for restore and existing scripted callers.
+func set_door_open(value: bool) -> void:
+	if not LAYOUT.is_door(kind) or preview or not is_instance_valid(door_panel): return
+	gate_open=value
+	if value: locked=false
+	door_target=PI/2.0 if value else 0.0
+	door_moving=false
+	door_blocked=false
+	apply_door_angle(door_target)
+	if is_instance_valid(world): world.navigation_dirty=true
+
+func begin_door_motion(value: bool) -> void:
+	if not LAYOUT.is_door(kind) or preview or door_moving or (value and locked): return
+	door_target=PI/2.0 if value else 0.0
+	door_moving=not is_equal_approx(door_angle,door_target)
+	door_blocked=false
+	if is_instance_valid(world): world.navigation_dirty=true
+
+func tick_door(dt: float) -> void:
+	if not door_moving or not is_instance_valid(world) or dt<=0.0: return
+	var next_angle := move_toward(door_angle,door_target,PI/2.0*minf(dt,0.05)/DOOR_SECONDS)
+	door_blocked=world.door_sweep_occupied(self,door_angle,next_angle)
+	if door_blocked: return
+	apply_door_angle(next_angle)
+	if is_equal_approx(door_angle,door_target): set_door_open(door_target>0.0)
+
+func door_motion_record() -> Array:
+	return [door_angle,door_target] if door_moving else []
+
+func restore_door_motion(record: Array) -> void:
+	if not LAYOUT.is_door(kind) or record.size()!=2: return
+	var angle := float(record[0])
+	var target := float(record[1])
+	if not is_finite(angle) or not is_finite(target): return
+	door_target=PI/2.0 if target>PI/4.0 else 0.0
+	apply_door_angle(angle)
+	door_moving=not is_equal_approx(door_angle,door_target)
+	if not door_moving: set_door_open(door_target>0.0)
+	if is_instance_valid(world): world.navigation_dirty=true
 
 func set_powered(value: bool) -> void:
 	if kind!=8 or powered==value: return
@@ -99,15 +213,14 @@ func set_powered(value: bool) -> void:
 func set_gate_open(value: bool) -> void:
 	if kind!=6 or preview or not is_instance_valid(gate_panel): return
 	gate_open=value
+	if value: locked=false
 	gate_panel.position.y=3.35 if value else 1.05
 	if is_instance_valid(gate_collision): gate_collision.position.y=gate_panel.position.y
 	if is_instance_valid(world): world.navigation_dirty=true
 
 func board(parent: Node3D, at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size=size
-	mesh.mesh=shape
+	mesh.mesh=VISUAL.textured_box(size)
 	mesh.material_override=ghost_material if preview else mat
 	parent.add_child(mesh)
 	mesh.position=at
@@ -118,7 +231,8 @@ func set_valid(ok: bool) -> void:
 
 func set_health(value: int) -> void:
 	hp=clampi(value,0,LAYOUT.HEALTH[kind])
-	if timber_material!=null: timber_material.albedo_color=Color("b88955").darkened(0.40*(1.0-float(hp)/LAYOUT.HEALTH[kind]))
+	for i in range(wood_variants.size()):
+		wood_variants[i].albedo_color=WOOD_COLORS[i].darkened(0.40*(1.0-float(hp)/LAYOUT.HEALTH[kind]))
 
 func hit(amount: int, _attacker: String="") -> void:
 	if preview or world==null or world.client_mode or is_queued_for_deletion() or amount<=0: return
@@ -137,4 +251,21 @@ func nav_rects() -> Array:
 		var sz: Vector3=p[1]
 		var size := Vector2(sz.x,sz.z) if turn%2==0 else Vector2(sz.z,sz.x)
 		result.append(Rect2(Vector2(point.x,point.z)-size/2,size))
+	if LAYOUT.is_door(kind) and is_instance_valid(door_panel):
+		# Reserve the swing envelope while moving (including a blocked pause).
+		# Rebuild navigation only at start/end, not on every animation frame.
+		var angles: Array[float]=[door_angle]
+		if door_moving:
+			angles.clear()
+			for i in range(13): angles.append(float(i)*PI/24.0)
+		var envelope := Rect2()
+		var first := true
+		for angle in angles:
+			var pose: Transform3D=global_transform*LAYOUT.door_transform(angle)
+			var half := Vector2(absf(pose.basis.x.x)*LAYOUT.DOOR_SIZE.x+absf(pose.basis.z.x)*0.24,absf(pose.basis.x.z)*LAYOUT.DOOR_SIZE.x+absf(pose.basis.z.z)*0.24)*0.5
+			var center := Vector2(pose.origin.x,pose.origin.z)
+			var rect := Rect2(center-half,half*2.0)
+			envelope=rect if first else envelope.merge(rect)
+			first=false
+		result.append(envelope)
 	return result

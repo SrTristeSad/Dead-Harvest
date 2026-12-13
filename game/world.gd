@@ -12,6 +12,15 @@ const NETWORK = preload("res://game/network.gd")
 const RETICLE = preload("res://game/reticle.gd")
 var reticle
 const COMBAT_FX = preload("res://game/combat_fx.gd")
+const AMBIENT_AUDIO = preload("res://game/ambient_audio.gd")
+var ambient_audio
+const ZOMBIE_AUDIO = preload("res://game/zombie_audio.gd")
+var zombie_audio
+const VEHICLE_AUDIO = preload("res://game/vehicle_audio.gd")
+var vehicle_audio
+const STRUCTURE_AUDIO = preload("res://game/structure_audio.gd")
+var structure_audio
+var ambient_sun_energy := 0.0
 var live_fx: Array[Node3D] = []
 var network
 var started := false
@@ -19,6 +28,11 @@ var client_mode := false
 const NAVIGATION = preload("res://game/navigation.gd")
 const MAP_LAYOUT = preload("res://game/map_layout.gd")
 var layout := MAP_LAYOUT.new()
+const RURAL_PATHS = preload("res://game/rural_paths.gd")
+const ROADSIDE_VEHICLES = preload("res://game/roadside_vehicles.gd")
+var rural_paths := RURAL_PATHS.new()
+const RURAL_BRIDGE = preload("res://game/rural_bridge.gd")
+var road_mask: Image
 const GROUND_COVER = preload("res://game/ground_cover.gd")
 const TERRAIN = preload("res://game/terrain.gd")
 var terrain := TERRAIN.new()
@@ -42,6 +56,10 @@ var xp_bar: ProgressBar
 var status_panel: PanelContainer
 var car_requested := false
 const BUILD = preload("res://game/build_layout.gd")
+const INTERACTION = preload("res://game/interaction_target.gd")
+const INTERACTION_HIGHLIGHT = preload("res://game/interaction_highlight.gd")
+var interaction_highlight := INTERACTION_HIGHLIGHT.new()
+var highlight_candidate: Node3D
 const PIECE = preload("res://game/build_piece.gd")
 var build_pieces: Array[Node3D] = []
 var build_preview: Node3D
@@ -84,6 +102,7 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 	if not resource_nodes.has(key): return
 	var entry: Dictionary=resource_nodes[key]
 	var root: Node3D=entry.node
+	if interaction_highlight.focused==root: interaction_highlight.clear()
 	if not dormant_resources.has(key):
 		dormant_resources[key]=REGROWTH.record(str(entry.kind),root.position,root.get_meta("resource_shape",{}),rules.time)
 	resource_nodes.erase(key)
@@ -211,18 +230,21 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	if left<=0: return {}
 	var kind := str(resource_nodes[key].kind)
 	if not rules.tool_matches(id,kind): return {"wrong_tool":kind}
+	var material: String={"ore":"raw_iron","copper":"raw_copper"}.get(kind,kind)
+	var room: int=RULES.CARRY.space_for(rules.living(id),material)
+	if room<=0: return {"inventory_full":true}
 	var amount: int=0
 	var ok: bool=false
 	match kind:
 		"wood":
-			amount=mini(left,rules.wood_amount(id))
+			amount=mini(room,mini(left,rules.wood_amount(id)))
 			ok=rules.gather_wood(id,amount)
 		"stone":
-			amount=mini(left,rules.stone_amount(id))
+			amount=mini(room,mini(left,rules.stone_amount(id)))
 			ok=rules.gather_stone(id,amount)
 		"ore","coal","copper":
 			if rules.effective_tool_tier(id)<1: return {"requires_stone":true}
-			amount=mini(left,rules.mining_amount(id))
+			amount=mini(room,mini(left,rules.mining_amount(id)))
 			ok=rules.mine_coal(id,amount) if kind=="coal" else (rules.mine_copper(id,amount) if kind=="copper" else rules.mine_raw(id,amount))
 	if not ok: return {}
 	resource_remaining[key]=left-amount
@@ -230,6 +252,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	return {"kind":kind,"amount":amount,"left":left-amount}
 
 const LOOT = preload("res://game/loot.gd")
+const VEST_MODEL = preload("res://game/vest_model.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
 var evolution_panel: PanelContainer
@@ -304,15 +327,24 @@ func start_match(replica: bool) -> void:
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
 		# Do not add new structures to a legacy world with player-built bases.
-		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,2)
+		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,6)
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
-		rules.players["local"].food=2
+		rules.players["local"].food=0
 		rules.players["local"].wood=0
 	make_world()
 	rebuild_navigation()
 	make_player()
+	if not network.dedicated and DisplayServer.get_name()!="headless":
+		ambient_audio=AMBIENT_AUDIO.new()
+		add_child(ambient_audio)
+		zombie_audio=ZOMBIE_AUDIO.new()
+		add_child(zombie_audio)
+		vehicle_audio=VEHICLE_AUDIO.new()
+		add_child(vehicle_audio)
+		structure_audio=STRUCTURE_AUDIO.new()
+		add_child(structure_audio)
 	if network.dedicated:
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
@@ -326,12 +358,23 @@ func start_match(replica: bool) -> void:
 			for i in range(IRON_COUNT): spawn_iron(open_position())
 			spawn_coal_deposits()
 			spawn_copper_deposits()
-			for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
+			spawn_initial_vehicles()
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
 		rules.ensure_tools("local")
+		var local_state: Dictionary=rules.players["local"]
+		if saved.is_empty():
+			# Leave one hand free for the first stack of wood.
+			local_state.tools=[local_state.tools[0]]
+			spawn_loot_crate(terrain.grounded(player.position+Vector3(1.0,0,1.0)),{"food":2,"seed_greens":2},0.0,true)
+		elif int(saved.get("version",0))<13 and not local_state.get("backpack",false):
+			# Old saves may have two tools and reserves; never discard those.
+			local_state.backpack=true
+		survival.initialize_farm_inventory(local_state,saved.is_empty())
+		RULES.CARRY.sync(local_state,not saved.is_empty())
 		player.tool_mode=not rules.gun_owned("local")
+		if is_instance_valid(inventory): inventory.apply_selected()
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
 			if point != Vector3.INF: spawn_mob(point,false,choose_zombie_type())
@@ -339,7 +382,27 @@ func start_match(replica: bool) -> void:
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
-	message("Dead Harvest | 1: machado | 2: picareta | Tab: mochila | N: fabricar")
+	message("Dead Harvest | 1–2: mãos | Tab: inventário | N: fabricar")
+
+func roadside_vehicle_clear(point: Vector2) -> bool:
+	var p := Vector3(point.x,0,point.y)
+	return is_open(p,ROADSIDE_VEHICLES.CLEARANCE) and spawn_surface_ok(p,true) and spawn_is_clear(p,ROADSIDE_VEHICLES.CLEARANCE)
+
+func spawn_initial_vehicles() -> void:
+	# Called only for a new game. Restored cars keep their saved locations,
+	# fuel and cargo; the existing terrain layout is unchanged.
+	var parked: Array[Dictionary]=ROADSIDE_VEHICLES.plan(rural_paths,map_seed,roadside_vehicle_clear)
+	var count := 0
+	for slot in parked:
+		var point: Vector2=slot.point
+		if not roadside_vehicle_clear(point): continue
+		var car := spawn_car(terrain.grounded(Vector3(point.x,0,point.y)),count%3)
+		car.rotation.y=float(slot.yaw)
+		car.set_meta("fuel",float(slot.fuel))
+		car.set_meta("cargo",slot.cargo.duplicate(true))
+		update_vehicle_suspension(car,0.0,true)
+		count+=1
+	for i in range(count,CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
 
 func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	var car := Node3D.new()
@@ -389,6 +452,7 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 	var v := Vector2(p.x,p.z)
 	if not terrain.dry_area(v,clearance): return false
+	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).grow(clearance).has_point(v): return false
 	if absf(p.x)>MAP_EDGE-2-clearance or absf(p.z)>MAP_EDGE-2-clearance: return false
 	for rect in building_bounds:
 		if rect.grow(clearance).has_point(v): return false
@@ -403,19 +467,23 @@ func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 				if rect.grow(clearance).has_point(v): return false
 	return true
 
+# Only natural generation uses this exclusion; roads remain buildable and walkable.
+func landscape_open(p: Vector3, clearance: float=1.3) -> bool:
+	return not rural_paths.near(Vector2(p.x,p.z),clearance) and is_open(p,clearance)
+
 func open_position(clearance: float = 1.3, require_flat: bool=false) -> Vector3:
 	for attempt in range(240):
 		var p := Vector3(randf_range(-MAP_EDGE+5,MAP_EDGE-5),0,randf_range(-MAP_EDGE+5,MAP_EDGE-5))
-		if p.length()<8 or not is_open(p,clearance): continue
+		if p.length()<8 or not landscape_open(p,clearance): continue
 		if spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
 	# Search open terrain if random sampling is exhausted.
 	for i in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,2):
 		for p in [Vector3(i,0,0),Vector3(0,0,i)]:
-			if p.length()>=8 and is_open(p,clearance) and spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
+			if p.length()>=8 and landscape_open(p,clearance) and spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
 	for x in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,3):
 		for z in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,3):
 			var candidate := Vector3(x,0,z)
-			if candidate.length()>=8 and is_open(candidate,clearance) and spawn_is_clear(candidate,clearance) and spawn_surface_ok(candidate,require_flat):
+			if candidate.length()>=8 and landscape_open(candidate,clearance) and spawn_is_clear(candidate,clearance) and spawn_surface_ok(candidate,require_flat):
 				return terrain.grounded(candidate)
 	return terrain.grounded(Vector3(0,0,7))
 
@@ -524,7 +592,17 @@ func make_world() -> void:
 		collider(self,Vector3(0,10,v),Vector3(MAP_EDGE*2+2,24,1))
 	print("Dead Harvest map seed: ",map_seed)
 	layout.generate(map_seed)
-	if is_instance_valid(survival): survival.make_exploration()
+	if is_instance_valid(survival):
+		survival.make_exploration()
+		if survival.exploration_layout>=4:
+			if survival.exploration_layout>=5:
+				terrain.bridge=RURAL_BRIDGE.choose(terrain,survival.settlement.sites)
+				if not terrain.bridge.is_empty(): make_rural_bridge()
+			rural_paths.plan(terrain,survival.settlement.sites,terrain.bridge)
+			if not network.dedicated and not rural_paths.routes.is_empty():
+				road_mask=rural_paths.make_mask()
+				terrain_material.set_shader_parameter("road_mask",ImageTexture.create_from_image(road_mask))
+				terrain_material.set_shader_parameter("roads_enabled",true)
 	if not network.dedicated: make_map_texture()
 	for lot in layout.lots:
 		var r: Rect2=lot.rect
@@ -534,18 +612,47 @@ func make_world() -> void:
 			"meadow":
 				for i in range(8):
 					var p := lot_point(r,1.0)
-					if p.length()>7.0 and is_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.28,0.65))
+					if p.length()>7.0 and landscape_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.28,0.65))
 				for i in range(2):
 					var p := lot_point(r,2.0)
-					if p.length()>7.0 and is_open(p,1.5): make_rock(p,layout.rng.randf_range(0.7,1.3))
+					if p.length()>7.0 and landscape_open(p,1.5): make_rock(p,layout.rng.randf_range(0.7,1.3))
 
 	# Decorative cover is built after all collision obstacles, never on the server.
 	if not network.dedicated:
 		ground_cover=Node3D.new()
 		ground_cover.name="GroundCover"
 		add_child(ground_cover)
-		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,is_open)
+		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open)
 		GRAPHICS.apply_cover(ground_cover,graphics_quality)
+
+func make_rural_bridge() -> void:
+	var bridge: Dictionary=terrain.bridge
+	var root := StaticBody3D.new()
+	root.name="RuralBridge"
+	add_child(root)
+	var deck := MeshInstance3D.new()
+	deck.mesh=RURAL_BRIDGE.deck_mesh(bridge)
+	var material := color_mat(Color("967754"))
+	material.albedo_texture=preload("res://assets/construction/wood_grain.png")
+	deck.material_override=material
+	root.add_child(deck)
+	var col := CollisionShape3D.new()
+	var shape := deck.mesh.create_trimesh_shape()
+	shape.backface_collision=true
+	col.shape=shape
+	root.add_child(col)
+	# Rails cover the flat span only, leaving both ramps unobstructed.
+	for area in RURAL_BRIDGE.rail_bounds(bridge):
+		var c: Vector2=area.get_center()
+		var pos := Vector3(c.x,RURAL_BRIDGE.DECK_Y+0.35,c.y)
+		var size := Vector3(area.size.x,0.70,area.size.y)
+		box(self,pos,size,Color("5d4833"),true)
+		mark_solid(pos,size)
+		for x in range(ceili(area.position.x),floori(area.end.x)+1,3):
+			box(root,Vector3(x,RURAL_BRIDGE.DECK_Y+0.42,c.y),Vector3(0.20,0.84,0.26),Color("76583c"))
+	# Decorative beams below the deck; they do not obstruct the river.
+	for x in range(roundi(bridge.left+RURAL_BRIDGE.RAMP),roundi(bridge.right-RURAL_BRIDGE.RAMP)+1,4):
+		box(root,Vector3(x,RURAL_BRIDGE.DECK_Y-0.10,bridge.z),Vector3(0.28,0.20,RURAL_BRIDGE.HALF_WIDTH*2.0),Color("614b34"))
 
 func make_daylight() -> void:
 	var env := WorldEnvironment.new()
@@ -572,6 +679,7 @@ func make_daylight() -> void:
 func apply_daylight() -> void:
 	if not is_instance_valid(daylight_sun): return
 	var state := DAY_CYCLE.sample(daylight_elapsed)
+	ambient_sun_energy=float(state.sun_energy)
 	weather_state=WEATHER.sample(map_seed,daylight_elapsed)
 	var cloud: float=weather_state.cloud
 	var top: Color=state.top
@@ -693,6 +801,15 @@ func _process(dt: float) -> void:
 		apply_daylight()
 	update_night_lights()
 	update_rain()
+	if is_instance_valid(ambient_audio) and is_instance_valid(player):
+		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
+		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
+		if is_instance_valid(survival):
+			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)
+	if is_instance_valid(vehicle_audio):
+		var current_car: Node3D=player.car if is_instance_valid(player) else null
+		var engine_running := is_instance_valid(current_car) and (not rules.survival_mode or float(current_car.get_meta("fuel",0.0))>0.0)
+		vehicle_audio.update_ride(dt,current_car,engine_running)
 
 func make_headlights(car: Node3D, size: Vector3) -> void:
 	# Kenney car faces +Z, while a Godot spotlight faces -Z.
@@ -761,7 +878,7 @@ func make_woods(r: Rect2, dense: bool) -> void:
 	for attempt in range(count*8):
 		if placed.size() >= count: break
 		var p := lot_point(r,1.5)
-		var clear := p.length()>7.0 and is_open(p,1.0)
+		var clear := p.length()>7.0 and landscape_open(p,1.0)
 		for old in placed:
 			if Vector2(old.x-p.x,old.z-p.z).length()<3.4: clear=false
 		if not clear: continue
@@ -770,11 +887,11 @@ func make_woods(r: Rect2, dense: bool) -> void:
 		make_tree(p,h,layout.rng.randf()<0.55)
 	for i in range(3 if dense else 1):
 		var p := lot_point(r,1.2)
-		if p.length()>7.0 and is_open(p,1.3): make_rock(p,layout.rng.randf_range(0.6,1.05))
+		if p.length()>7.0 and landscape_open(p,1.3): make_rock(p,layout.rng.randf_range(0.6,1.05))
 	# Small visual-only shrubs create varied forest floor without blocking movement.
 	for i in range(12 if dense else 3):
 		var p := lot_point(r,0.7)
-		if is_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.32,0.7))
+		if landscape_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.32,0.7))
 
 func make_shrub(p: Vector3, radius: float) -> void:
 	var shrub := MeshInstance3D.new()
@@ -895,6 +1012,14 @@ func make_player() -> void:
 	player.viewmodel=vm
 	add_child(player)
 	player.position=spawn
+func structure_sound(event: String, at: Vector3) -> void:
+	if is_instance_valid(structure_audio) and is_instance_valid(player):
+		structure_audio.emit_sound(event,at,player.global_position)
+
+func zombie_sound(event: String, kind: String, at: Vector3) -> void:
+	if is_instance_valid(zombie_audio) and is_instance_valid(player):
+		zombie_audio.emit_sound(event,kind,at,player.global_position)
+
 func choose_zombie_type(raid_slot: int = -1) -> String:
 	if not rules.survival_mode: return "common"
 	var level: int=int(rules.players.get("local",{}).get("level",1))
@@ -1018,6 +1143,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	if player.empty_hand or (rules.survival_mode and (RULES.CARRY.selected_rod(rules.living("local"))>=0 or not RULES.CARRY.selected_stack_kind(rules.living("local")).is_empty())): return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
@@ -1033,6 +1159,27 @@ func attack(pick: bool) -> void:
 	publish_attack(event)
 	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (F8).")
 	refresh()
+
+func can_attack_support() -> bool:
+	return rules.survival_mode and not client_mode and is_instance_valid(player) and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
+
+func attack_support() -> bool:
+	if not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
+	var descriptor: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
+	if not rules.begin_support_tool("local"): return false
+	# Use the normal authoritative ray, material checks and durability with the
+	# actual secondary tool, without switching the selected inventory slot.
+	var event: Dictionary=resolve_attack("local",player,player.camera.global_position,-player.camera.global_transform.basis.z,true)
+	var worn_out: bool=not event.is_empty() and bool(event.get("hit",false)) and rules.wear_tool("local")
+	rules.end_support_tool("local")
+	if not event.is_empty():
+		player.support_swing_left=0.42
+		player.support_swing_key=str(descriptor.key)
+		player.support_swing_epoch=player.pose_epoch
+		publish_attack(event)
+		if worn_out: message("Ferramenta da segunda mão quebrada! Repare na bancada (F8).")
+		refresh()
+	return true
 
 func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direction: Vector3, pick: bool) -> Dictionary:
 	if client_mode or rules.living(id).is_empty() or is_instance_valid(source.get("car")): return {}
@@ -1059,7 +1206,8 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 		return event
 	if pick and rules.survival_mode and target.has_meta("resource_key"):
 		var gathered := take_resource(id,target)
-		if gathered.get("requires_stone",false): event.requires_stone=true
+		if gathered.get("inventory_full",false): event.inventory_full=true
+		elif gathered.get("requires_stone",false): event.requires_stone=true
 		elif not gathered.is_empty():
 			event.hit=true
 			event.resource_left=gathered.left
@@ -1141,6 +1289,7 @@ func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
 	if event.hit: show_hit(event.critical)
 	if event.has("wrong_tool"): message("Use um machado para madeira." if event.wrong_tool=="wood" else "Use uma picareta para minerar.")
+	elif event.get("inventory_full",false): message("Sem espaço para este recurso. Libere um espaço ou fabrique uma mochila.")
 	elif event.get("requires_stone",false): message("Minério: fabrique uma picareta de pedra (N)")
 	elif event.has("resource_left"):
 		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
@@ -1175,7 +1324,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
 	var died=rules.hurt("local", amount, killer,use_armor)
-	if armor_before>0 and rules.armor_remaining("local")==0: message("Armadura danificada! Repare na bancada (F8).")
+	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (F8).")
 	if died==true:
 		drop_death_loot("local",player.global_position)
 		loot_requested=false
@@ -1184,7 +1333,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar"]:
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","armor_reserve","tools","next_tool_id","active_tool","item_hotbar","backpack","backpack_tier","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id","farm_slots","homestead_slots","rod_slots"]:
 			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
@@ -1195,6 +1344,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		player.pose_epoch+=1
 		player.tool_mode=true
 		player.build_mode=false
+		if is_instance_valid(inventory): inventory.apply_selected()
 		build_request.clear()
 		maintenance_request=""
 		player.velocity=Vector3.ZERO
@@ -1215,12 +1365,16 @@ func action(kind: String) -> void:
 	if kind=="eat":
 		if is_instance_valid(survival):
 			if ok: survival.hunger=minf(100.0,survival.hunger+30.0)
-			elif survival.hunger<100.0 and int(rules.players["local"].food)>0:
+			elif survival.hunger<100.0 and not rules.living("local").is_empty() and int(rules.players["local"].food)>0:
 				rules.players["local"].food-=1
 				survival.hunger=minf(100.0,survival.hunger+30.0)
 				ok=true
+		if ok and is_instance_valid(player) and not network.dedicated:
+			player.play_consumption()
 		message("Alimentado" if ok else "Sem comida ou vida e fome cheias")
-	if kind=="reload" and ok: message("Recarregando...")
+	if kind=="reload" and ok:
+		if is_instance_valid(player): player.cancel_consumption()
+		message("Recarregando...")
 	refresh()
 func choose_evolution(index: int) -> void:
 	var choices: Array=rules.next_evolution("local")
@@ -1267,7 +1421,7 @@ func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void
 		var center: Vector3=visual.to_global(anchor)
 		var travel := 0.0
 		if pose.near:
-			travel=VEHICLE_GROUND.suspension_travel(terrain.height_at(center.x,center.z),center.y-radius)
+			travel=VEHICLE_GROUND.suspension_travel(terrain.surface_height_at(center.x,center.z),center.y-radius)
 		# Convert world-up suspension travel to the scaled model parent's space.
 		var parent_basis: Basis=wheel.get_parent().global_transform.basis
 		var target: Vector3=rest+parent_basis.inverse()*Vector3(0,travel,0)
@@ -1322,6 +1476,8 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		runover(car,obj,id,impact_speed)
 	if actor.is_on_wall(): actor.drive_speed*=0.55
 	car.set_meta("speed",actor.drive_speed)
+	car.set_meta("audio_speed",Vector2(actor.global_position.x-old_pos.x,actor.global_position.z-old_pos.z).length()/maxf(dt,0.001))
+	car.set_meta("audio_throttle",throttle)
 
 func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float) -> void:
 	if client_mode or speed_value<RUNOVER_SPEED or rules.living(driver_id).is_empty(): return
@@ -1351,7 +1507,7 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 		var end:=size.z/2+0.95
 		for offset in [Vector3(side,0,0),Vector3(-side,0,0),Vector3(0,0,end),Vector3(0,0,-end)]:
 			var candidate: Vector3=car.global_position+Vector3(0,1.0,0)+actor.transform.basis*offset
-			candidate.y=maxf(candidate.y,terrain.height_at(candidate.x,candidate.z)+1.0)
+			candidate.y=maxf(candidate.y,terrain.surface_height_at(candidate.x,candidate.z)+1.0)
 			var query:=PhysicsShapeQueryParameters3D.new()
 			query.shape=walking_shape
 			query.transform=Transform3D(Basis.IDENTITY,candidate)
@@ -1364,6 +1520,8 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 		if not exit_found: return false
 	car.set_meta("driver","")
 	car.set_meta("speed",0.0)
+	car.set_meta("audio_speed",0.0)
+	car.set_meta("audio_throttle",0.0)
 	set_vehicle_wheels(car,float(car.get_meta("wheel_spin",0.0)),0.0)
 	parked.set_deferred("collision_layer",1)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
@@ -1391,14 +1549,17 @@ func toggle_vehicle(actor, id: String) -> String:
 	if is_instance_valid(actor.car):
 		return "Você saiu do carro" if release_vehicle(actor,true) else "Sem espaço para sair do carro"
 	var chosen: Node3D
-	var best:=4.0
-	for c in cars:
-		if not is_instance_valid(c): continue
-		var distance: float=actor.global_position.distance_to(c.global_position)
-		if distance<best:
-			best=distance
-			chosen=c
-	if not is_instance_valid(chosen): return "Aproxime-se de um carro"
+	if actor==player and rules.survival_mode:
+		chosen=aimed_vehicle(4.0)
+	else:
+		var best:=4.0
+		for c in cars:
+			if not is_instance_valid(c): continue
+			var distance: float=actor.global_position.distance_to(c.global_position)
+			if distance<best:
+				best=distance
+				chosen=c
+	if not is_instance_valid(chosen): return "Mire em um carro ao alcance" if actor==player and rules.survival_mode else "Aproxime-se de um carro"
 	if not str(chosen.get_meta("driver","")).is_empty(): return "Carro ocupado"
 	var parked: StaticBody3D=chosen.get_meta("parked_body")
 	var size: Vector3=chosen.get_meta("size")
@@ -1410,13 +1571,15 @@ func toggle_vehicle(actor, id: String) -> String:
 	for x in [-1.0,1.0]:
 		for z in [-1.0,1.0]:
 			var corner := chosen.global_position+Basis(Vector3.UP,chosen.rotation.y)*Vector3(x*size.x/2,0,z*size.z/2)
-			entry_position.y=maxf(entry_position.y,terrain.height_at(corner.x,corner.z)+size.y/2+0.06)
+			entry_position.y=maxf(entry_position.y,terrain.surface_height_at(corner.x,corner.z)+size.y/2+0.06)
 	query.transform=Transform3D(Basis(Vector3.UP,chosen.rotation.y),entry_position)
 	query.exclude=[actor.get_rid(),parked.get_rid()]
 	query.collision_mask=15
 	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return "Carro bloqueado"
 	# Reserve before deferred collision changes, including simultaneous requests.
 	chosen.set_meta("driver",id)
+	chosen.set_meta("audio_speed",0.0)
+	chosen.set_meta("audio_throttle",0.0)
 	parked.set_deferred("collision_layer",0)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
 	body.set_deferred("shape",driving_shape)
@@ -1456,6 +1619,8 @@ func _physics_process(dt: float) -> void:
 		loot_requested=false
 		message(collect_loot(player,"local"))
 		refresh()
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if navigation_dirty: rebuild_navigation()
 	if car_requested:
 		car_requested=false
@@ -1492,58 +1657,129 @@ func _physics_process(dt: float) -> void:
 		update_interaction_hint(dt)
 		update_build_preview()
 
+# One camera ray decides which local survival object owns the interaction.
+# Crates have no physical collision: compare their virtual bounds with the first solid hit.
+func local_interaction_target(reach: float=6.0) -> Dictionary:
+	if not is_instance_valid(player) or is_instance_valid(player.car): return {}
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*reach,15,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var best: float=reach if hit.is_empty() else origin.distance_to(hit.position)
+	var loot: Node3D
+	for crate in loot_crates:
+		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
+		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
+		if player.global_position.distance_to(crate.global_position+Vector3(0,0.32,0))>LOOT.REACH: continue
+		var bounds := AABB(crate.global_position+INTERACTION.CRATE_BOUNDS.position,INTERACTION.CRATE_BOUNDS.size)
+		var distance := INTERACTION.segment_distance(bounds,origin,direction,reach)
+		if distance<best:
+			best=distance
+			loot=crate
+	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
+	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
+	var body: Node3D=hit.collider
+	if body in build_pieces: return {"kind":"piece","node":body,"distance":best,"hit":hit}
+	if body.has_meta("furniture_index"): return {"kind":"furniture","node":body,"distance":best,"hit":hit}
+	var parent := body.get_parent()
+	if parent in cars and parent.get_meta("parked_body",null)==body:
+		return {"kind":"vehicle","node":parent,"distance":best,"hit":hit}
+	return {"kind":"world","node":body,"distance":best,"hit":hit}
+
+func aimed_vehicle(reach: float) -> Node3D:
+	var target := local_interaction_target(reach)
+	if target.get("kind")!="vehicle": return null
+	var car: Node3D=target.node
+	return car if player.global_position.distance_to(car.global_position)<reach else null
+
 func update_interaction_hint(dt: float) -> void:
+	# Clear immediately on mode changes, even between hint ray updates.
+	if player.build_mode or gameplay_ui_open() or rules.living("local").is_empty() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		interaction_highlight.clear()
+		interaction_hint.text=""
+		hint_acc=0.10
+		return
 	hint_acc+=dt
 	if hint_acc<0.10: return
 	hint_acc=0.0
+	highlight_candidate=null
+	refresh_interaction_hint()
+	interaction_highlight.focus(highlight_candidate if rules.survival_mode else null)
+
+func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
-	if player.build_mode: return
-	if is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
-	if is_instance_valid(survival):
-		var tip: String=survival.hint()
-		if not tip.is_empty():
-			interaction_hint.text=tip
-			return
-	var nearby := nearest_loot(player)
-	if is_instance_valid(survival) and not is_instance_valid(nearby):
-		var nearby_car: Node3D=survival.furniture.nearby_car()
-		if is_instance_valid(nearby_car):
-			interaction_hint.text="E entrar | F1 carga/abastecer | Tanque %d%%" % ceili(float(nearby_car.get_meta("fuel",0.0)))
-			return
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	var target := local_interaction_target() if rules.survival_mode else {}
+	var hit: Dictionary=target.get("hit",{})
+	var nearby: Node3D=target.get("node") if target.get("kind")=="loot" else (nearest_loot(player) if not rules.survival_mode else null)
+	if is_instance_valid(survival) and (survival.homestead.bite>0.0 or survival.homestead.fishing>0.0):
+		interaction_hint.text=survival.hint()
+		return
 	if is_instance_valid(nearby):
+		highlight_candidate=nearby
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
 			if not keys.is_empty(): interaction_hint.text+=" | Projeto de fabricacao"
 		return
-	var origin: Vector3=player.camera.global_position
-	var direction: Vector3=-player.camera.global_transform.basis.z
-	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
-	if not is_instance_valid(aimed) or aimed not in build_pieces: aimed=near_open_gate(player,origin,direction)
+	if target.get("kind")=="vehicle":
+		var car: Node3D=target.node
+		var distance: float=player.global_position.distance_to(car.global_position)
+		if distance<4.5 and float(target.distance)<4.5:
+			highlight_candidate=car
+			interaction_hint.text=("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"F1 carga/abastecer | Tanque %d%%" % ceili(float(car.get_meta("fuel",0.0)))
+		return
+	if target.get("kind")=="furniture" and is_instance_valid(survival):
+		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
+		if not interaction_hint.text.is_empty() and not interaction_hint.text.begins_with("Aproxime-se"):
+			var index: int=survival.furniture.aimed_index(hit)
+			if index>=0 and index<survival.furniture.pieces.size():
+				var furniture: Dictionary=survival.furniture.pieces[index]
+				if furniture.kind!="chest" or player.global_position.distance_to(furniture.at)<=5.5:
+					highlight_candidate=furniture.node
+		return
+	if not rules.survival_mode:
+		var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
+		hit=get_world_3d().direct_space_state.intersect_ray(q)
+	var aimed: Node3D=hit.get("collider") if not hit.is_empty() and origin.distance_to(hit.position)<=BUILD.MAINTENANCE_REACH else null
+	if not is_instance_valid(aimed) or aimed not in build_pieces: aimed=near_open_gate(player,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
 	if is_instance_valid(aimed) and aimed in build_pieces:
 		var piece = aimed
+		if maintenance_distance(player,piece)<=BUILD.MAINTENANCE_REACH: highlight_candidate=piece
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
 			var cost := BUILD.repair_cost(piece.kind,piece.hp)
-			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
-			if piece.kind==6: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
+			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind)]
+			if (piece.kind==6 or BUILD.is_door(piece.kind)):
+				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
+				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
+				elif piece.gate_open: interaction_hint.text+=" | G fechar"
+				else: interaction_hint.text+=" | G abrir | Shift+G trancar"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
+	if is_instance_valid(survival):
+		var tip: String=survival.hint()
+		if not tip.is_empty():
+			interaction_hint.text=tip
+			return
 	if not hit.is_empty() and origin.distance_to(hit.position)>3.5: return
 	if not hit.is_empty() and hit.collider.has_meta("resource_key") and rules.survival_mode:
 		var key := str(hit.collider.get_meta("resource_key"))
 		if not resource_nodes.has(key): return
 		var left := resource_left(key)
+		if left>0: highlight_candidate=resource_nodes[key].node
 		var kind := str(resource_nodes[key].kind)
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
 		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
 		if not player.tool_mode or not rules.tool_matches("local",kind):
-			interaction_hint.text=label+" | "+("Machado necessário" if kind=="wood" else "Picareta necessária")
+			var support: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
+			var support_kind: String=str(support.get("kind",""))
+			var matching: bool=can_attack_support() and (support_kind.begins_with("axe_") if kind=="wood" else support_kind.begins_with("pick_"))
+			interaction_hint.text=label+" | Botão direito: ferramenta de apoio" if matching else label+" | "+("Machado necessário" if kind=="wood" else "Picareta necessária")
 		elif kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
 			interaction_hint.text=label+" | Requer picareta de pedra (N)"
 		elif player.tool_mode:
@@ -1576,15 +1812,94 @@ func update_feedback(dt: float) -> void:
 		if notice_time<=0: notice.text=""
 
 const FIRST_PERSON_HANDS = preload("res://game/first_person_hands.gd")
+const HELD_RESOURCE = preload("res://game/held_resource.gd")
+
+func make_held_tool(parent: Node3D,key: String,tier: int) -> Vector3:
+	var tool:=Node3D.new()
+	parent.add_child(tool)
+	tool.rotation_degrees=Vector3(8,0,-28)
+	tool.scale=Vector3.ONE*0.70
+	var tool_grip: Vector3=tool.transform*Vector3(0,-0.055,0)
+	box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
+	var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][clampi(tier,0,3)]
+	if key.begins_with("axe_"):
+		box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
+		box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
+		box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
+	else:
+		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
+		for side in [-1.0,1.0]:
+			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
+			tip.rotation.z=-side*0.35
+	box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
+	return tool_grip
+
+const HAND_SLOTS = preload("res://game/hand_slots.gd")
+
+# Secondary tool poses are independent of the active viewmodel.
+func update_support_hand(dt: float) -> void:
+	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
+	var active: String=HAND_SLOTS.active_key(own)
+	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
+	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.build_mode and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	if not visible:
+		player.support_swing_left=0.0
+		if is_instance_valid(player.support_rig): player.support_rig.hide()
+		return
+	var key: String=str(descriptor.key)
+	if not is_instance_valid(player.support_rig) or player.support_key!=key:
+		if is_instance_valid(player.support_rig):
+			player.support_rig.hide()
+			player.support_rig.queue_free()
+		var rig:=Node3D.new()
+		player.camera.add_child(rig)
+		player.support_rig=rig
+		player.support_key=key
+		var grip: Vector3=HELD_RESOURCE.GRIP
+		if descriptor.kind=="resource":
+			var prop:=HELD_RESOURCE.new()
+			rig.add_child(prop)
+			prop.configure(str(descriptor.resource))
+		else:
+			grip=make_held_tool(rig,str(descriptor.kind),int(descriptor.tier))
+		var hands:=FIRST_PERSON_HANDS.new()
+		rig.add_child(hands)
+		hands.configure_support(grip)
+		rig.position=Vector3(-0.36,-0.37,-0.64)
+	var phase: float=player.motion_phase
+	var stride: float=player.movement_blend
+	var target:=Vector3(-0.36+sin(phase)*0.018*stride,-0.37+cos(phase*2.0)*0.012*stride,-0.64)
+	if player.support_swing_key!=key or player.support_swing_epoch!=player.pose_epoch:
+		player.support_swing_left=0.0
+	var swing: float=sin(PI*clampf(player.support_swing_left/0.42,0.0,1.0))
+	player.support_swing_left=maxf(0.0,player.support_swing_left-dt)
+	target+=Vector3(0.10,-0.04,-0.19)*swing
+	player.support_rig.rotation=Vector3(-0.85,0.10,-0.24)*swing
+	player.support_rig.position=player.support_rig.position.lerp(target,1.0-exp(-dt*15.0))
+	player.support_rig.show()
+
+func update_fishing_viewmodel() -> void:
+	if client_mode or not is_instance_valid(survival): return
+	var pose: Dictionary=survival.homestead.fishing_pose(player.motion_phase)
+	var offset: Vector3=pose.position
+	player.viewmodel.position=PLAYER.VIEWMODEL_REST+offset
+	player.viewmodel.rotation=pose.rotation
+	if is_instance_valid(player.hand_rig): player.hand_rig.apply_fishing_reel(pose.crank)
 
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
-	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
-	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
+	player.update_consumption(dt)
+	update_support_hand(dt)
+	var resource: String=player.held_resource
+	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
+	reticle.update_state(player.aim_blend,player.tool_mode or player.empty_hand,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
 	var key: String="%s_%d" % [rules.tool_kind("local"),rules.effective_tool_tier("local")] if player.tool_mode else str(data.get("weapon","pistol"))
+	if not resource.is_empty(): key="resource:"+resource
+	elif player.empty_hand: key="empty"
 	if key==player.current_model:
 		if is_instance_valid(player.hand_rig):
 			player.hand_rig.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
+		if key=="rod_0": update_fishing_viewmodel()
 		return
 	player.current_model=key
 	player.hand_rig=null
@@ -1593,24 +1908,23 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		player.viewmodel.remove_child(child)
 		child.queue_free()
 	var tool_grip: Vector3=Vector3.ZERO
-	if key.begins_with("pick_") or key.begins_with("axe_"):
-		var tool:=Node3D.new()
-		player.viewmodel.add_child(tool)
-		tool.rotation_degrees=Vector3(8,0,-28)
-		tool.scale=Vector3.ONE*0.70
-		tool_grip=tool.transform*Vector3(0,-0.055,0)
-		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
-		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][rules.effective_tool_tier("local")]
-		if key.begins_with("axe_"):
-			box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
-			box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
-			box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
-		else:
-			box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
-			for side in [-1.0,1.0]:
-				var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
-				tip.rotation.z=-side*0.35
-		box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
+	if key=="empty": return
+	if key.begins_with("resource:"):
+		var prop := HELD_RESOURCE.new()
+		player.viewmodel.add_child(prop)
+		prop.configure(resource)
+		tool_grip=HELD_RESOURCE.GRIP
+	elif key=="rod_0":
+		var rod:=Node3D.new()
+		player.viewmodel.add_child(rod)
+		rod.rotation_degrees=Vector3(-35,0,-12)
+		tool_grip=rod.transform*Vector3(0,-0.08,0)
+		box(rod,Vector3(0,-0.08,0),Vector3(0.065,0.28,0.065),Color("51483b"))
+		box(rod,Vector3(0,0.42,0),Vector3(0.033,0.80,0.033),Color("96744c"))
+		box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),Color("bca479"))
+		box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),Color("505b62"))
+	elif key.begins_with("pick_") or key.begins_with("axe_"):
+		tool_grip=make_held_tool(player.viewmodel,key,rules.effective_tool_tier("local"))
 	else:
 		var paths={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
 		# All four original meshes have the muzzle toward -Z (camera forward).
@@ -1627,6 +1941,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	hands.configure(key,tool_grip)
 	hands.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
 	player.hand_rig=hands
+	if key=="rod_0": update_fishing_viewmodel()
 
 func message(s: String) -> void:
 	notice.text=s
@@ -1852,7 +2167,7 @@ func refresh() -> void:
 			ammo_text+=" | AGUA: velocidade reduzida"
 	hud.text="Vida %d/%d" % [data.hp,data.max_hp]
 	if is_instance_valid(survival): hud.text+="\nFome %d%%   Sede %d%%" % [roundi(survival.hunger),roundi(survival.thirst)]
-	if player!=null and (not player.tool_mode or player.build_mode or is_instance_valid(player.car)):
+	if player!=null and not player.empty_hand and (not player.tool_mode or player.build_mode or is_instance_valid(player.car)):
 		hud.text+="\n%s %s" % [weapon_text,ammo_text]
 func make_map_texture() -> void:
 	var image := Image.create(120,120,false,Image.FORMAT_RGB8)
@@ -1868,6 +2183,10 @@ func make_map_texture() -> void:
 			var depth := terrain.water_depth(point.x,point.y)
 			if depth>0.0: color=Color("459aaa").lerp(Color("256784"),clampf(depth/0.86,0,1))
 			elif h<0.0: color=Color("b8b08b")
+			elif road_mask!=null:
+				var road := road_mask.get_pixel(x*4+2,z*4+2).r
+				color=color.lerp(Color("a98b61"),road)
+			if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).has_point(point): color=Color("c5a47a")
 			if h>0.5 and fposmod(h,2.0)<0.20: color=color.darkened(0.18)
 			image.set_pixel(x,z,color)
 	map_texture=ImageTexture.create_from_image(image)
@@ -2042,7 +2361,7 @@ func roof_supports(cell: Vector2i, owner: String, level: int=0) -> int:
 	var total := 0
 	for turn in range(4):
 		var wall := piece_at(BUILD.key(cell,0,turn,level))
-		if is_instance_valid(wall) and wall.get("kind")<=1 and wall.get("builder_id")==owner: total+=1
+		if is_instance_valid(wall) and BUILD.is_wall(int(wall.get("kind"))) and wall.get("builder_id")==owner: total+=1
 	return total
 
 func has_owned_slab(cell: Vector2i, owner: String, level: int) -> bool:
@@ -2055,7 +2374,7 @@ func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int) 
 	if kind==2: return roof_supports(cell,owner,level-1)>=2
 	if has_owned_slab(cell,owner,level): return true
 	# Shared edge can rest on the slab on either side.
-	if kind<=1:
+	if BUILD.is_wall(kind):
 		var neighbor := BUILD.edge(cell,turn)-cell
 		return has_owned_slab(neighbor,owner,level)
 	return false
@@ -2066,7 +2385,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
-	if kind>=5 and level!=0: return "Defesa apenas no solo"
+	if kind>=5 and not BUILD.is_door(kind) and level!=0: return "Defesa apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
@@ -2079,7 +2398,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var nearest_y := clampf(pos.y,low,high)
 	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
 	if int(rules.living(id).get("wood",0))<BUILD.COSTS[kind]: return "Madeira insuficiente"
-	if kind in [7,8] and int(rules.living(id).get("iron",0))<6: return "Precisa de 6 ferro"
+	if int(rules.living(id).get("iron",0))<BUILD.iron_cost(kind): return "Precisa de %d ferro" % BUILD.iron_cost(kind)
 	if kind==8 and int(rules.living(id).get("copper",0))<4: return "Precisa de 4 cobre"
 	var count := 0
 	for piece in build_pieces:
@@ -2093,6 +2412,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if kind==3 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level))): return "Rampa precisa de saída livre"
 	if kind==2 and level>0 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level-1))): return "Rampa precisa de saída livre"
 	var area := BUILD.footprint(cell,kind,turn)
+	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).grow(0.25).intersects(area): return "Nao construa na ponte"
 	var cell_center := BUILD.center(cell)
 	if not terrain.dry_area(Vector2(cell_center.x,cell_center.z),3.0): return "Nao construa na agua"
 	if not terrain.flat_area(Rect2(Vector2(cell_center.x-2.1,cell_center.z-2.1),Vector2(4.2,4.2))): return "Construa em terreno plano"
@@ -2125,12 +2445,13 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	var error := build_error(actor,id,cell,kind,turn,level)
 	if not error.is_empty(): return error
 	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
-	if kind in [7,8]: rules.players[id].iron-=6
+	if BUILD.iron_cost(kind)>0: rules.players[id].iron-=BUILD.iron_cost(kind)
 	if kind==8: rules.players[id].copper-=4
-	spawn_build_piece(cell,kind,turn,id,level)
+	var placed := spawn_build_piece(cell,kind,turn,id,level)
+	if is_instance_valid(placed): structure_sound("place",placed.global_position+Vector3.UP*0.7)
 	if rules.survival_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
-	return "%s construída! -%d madeira" % [BUILD.NAMES[kind],BUILD.COSTS[kind]]
+	return "%s construída! -%s" % [BUILD.NAMES[kind],BUILD.cost_text(kind)]
 
 func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0) -> Node3D:
 	if not BUILD.valid(cell,kind,turn,level): return null
@@ -2142,6 +2463,7 @@ func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, leve
 	return piece
 
 func discard_piece(piece: Node3D) -> void:
+	if interaction_highlight.focused==piece: interaction_highlight.clear()
 	build_pieces.erase(piece)
 	piece.collision_layer=0
 	piece.hide()
@@ -2155,11 +2477,13 @@ func collapse_unsupported() -> void:
 		changed=false
 		for piece in build_pieces.duplicate():
 			if is_instance_valid(piece) and not supported(piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level):
+				structure_sound("break",piece.global_position+Vector3.UP*0.7)
 				discard_piece(piece)
 				changed=true
 
 func destroy_build_piece(piece: Node3D) -> void:
 	if not is_instance_valid(piece) or not build_pieces.has(piece): return
+	structure_sound("break",piece.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	collapse_unsupported()
 
@@ -2186,19 +2510,35 @@ func maintain_aimed_piece(actor: CharacterBody3D, id: String, command: String) -
 		direction=-player.camera.global_transform.basis.z
 	else:
 		direction=Basis(Vector3.UP,actor.yaw)*Vector3(0,sin(actor.pitch),-cos(actor.pitch))
+	if actor==player and rules.survival_mode:
+		var target := local_interaction_target(BUILD.MAINTENANCE_REACH)
+		if target.get("kind")=="piece": return maintain_piece(actor,id,target.node,command)
+		if target.get("kind") in ["none","world"]:
+			var gate := near_open_gate(actor,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
+			if is_instance_valid(gate): return maintain_piece(actor,id,gate,command)
+		return "Mire em uma peça sua"
 	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[actor.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
 	if not is_instance_valid(aimed) or aimed not in build_pieces:
-		if command=="edit_piece": aimed=near_open_gate(actor,origin,direction)
+		if command in ["edit_piece","lock_piece"]: aimed=near_open_gate(actor,origin,direction)
 	if not is_instance_valid(aimed) or aimed not in build_pieces: return "Mire em uma peça sua"
 	return maintain_piece(actor,id,aimed,command)
 
-func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3) -> Node3D:
+func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3, obstruction: float=BUILD.MAINTENANCE_REACH) -> Node3D:
 	var best: Node3D
 	var distance := BUILD.MAINTENANCE_REACH
 	for piece in build_pieces:
-		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.kind!=6 or not piece.gate_open: continue
+		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or (piece.kind!=6 and not BUILD.is_door(piece.kind)) or not piece.gate_open: continue
+		if actor==player and rules.survival_mode:
+			var aperture := AABB(Vector3(-1.65,0,-0.13),Vector3(3.3,2.1,0.26)) if piece.kind==6 else AABB(Vector3(-0.85,0,-0.13),Vector3(1.70,2.32,0.26))
+			var local_origin: Vector3=piece.to_local(origin)
+			var local_direction: Vector3=piece.global_transform.basis.inverse()*direction
+			var crossing := INTERACTION.segment_distance(aperture,local_origin,local_direction,minf(distance,obstruction))
+			if crossing>=minf(distance,obstruction): continue
+			best=piece
+			distance=crossing
+			continue
 		var delta: Vector3=piece.global_position+Vector3.UP*1.05-origin
 		if delta.length()>distance or delta.normalized().dot(direction)<0.65: continue
 		if not clear_shot(actor,piece): continue
@@ -2235,6 +2575,26 @@ func entrance_occupied(piece: Node3D) -> bool:
 		if node in cars or node.get_parent() in cars: return true
 	return false
 
+func door_sweep_occupied(piece: Node3D, from_angle: float=0.0, to_angle: float=PI/2.0) -> bool:
+	# Sample the entire swing, with overlap between samples, not just its endpoints.
+	var shape := BoxShape3D.new()
+	shape.size=Vector3(BUILD.DOOR_SIZE.x+0.04,BUILD.DOOR_SIZE.y,0.46)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape=shape
+	q.collision_mask=15
+	q.exclude=[piece.get_rid()]
+	var steps := maxi(1,ceili(absf(to_angle-from_angle)/(PI/24.0)))
+	for step in range(steps+1):
+		q.transform=piece.global_transform*BUILD.door_transform(lerpf(from_angle,to_angle,float(step)/steps))
+		for result in get_world_3d().direct_space_state.intersect_shape(q,64):
+			var node: Node3D=result.collider
+			if node==player or node in mobs or node in remote_players.values(): return true
+			if node in cars or node.get_parent() in cars: return true
+			if node in build_pieces and node.kind not in [2,3]: return true
+			if node.has_meta("furniture_index") or node.has_meta("resource_key"): return true
+			if node is CharacterBody3D: return true
+	return false
+
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
 	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
 	if is_instance_valid(actor.get("car")): return "Saia do carro"
@@ -2244,12 +2604,31 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	if command=="repair_piece":
 		var cost := BUILD.repair_cost(piece.kind,piece.hp)
 		if cost==0: return "Estrutura intacta"
-		if not rules.pay_wood(id,cost): return "Madeira insuficiente"
+		var material := BUILD.repair_material(piece.kind)
+		var state: Dictionary=rules.living(id)
+		if int(state.get(material,0))<cost: return "%s insuficiente" % BUILD.repair_label(piece.kind).capitalize()
+		state[material]=int(state.get(material,0))-cost
 		piece.set_health(BUILD.HEALTH[piece.kind])
-		return "Reparada! -%d madeira" % cost
+		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
+		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind)]
+	if command=="lock_piece":
+		if piece.kind!=6 and not BUILD.is_door(piece.kind): return "Esta estrutura não possui trava"
+		if piece.door_moving: return "Aguarde a porta parar"
+		if piece.gate_open: return "Feche antes de trancar"
+		if not piece.set_locked(not piece.locked): return "Trava indisponível"
+		return "Trancada" if piece.locked else "Destrancada"
+	if command=="edit_piece" and piece.locked: return "Trancada: Shift+G para destrancar"
+	if command=="edit_piece" and BUILD.is_door(piece.kind):
+		if piece.door_moving: return "Porta bloqueada: libere o arco" if piece.door_blocked else "Porta em movimento"
+		if door_sweep_occupied(piece): return "Porta bloqueada"
+		var opening: bool=not piece.gate_open
+		piece.begin_door_motion(opening)
+		structure_sound("gate_open" if opening else "gate_close",piece.global_position+Vector3.UP*1.05)
+		return "Abrindo porta" if opening else "Fechando porta"
 	if command=="edit_piece" and piece.kind==6:
 		if piece.gate_open and entrance_occupied(piece): return "Portao ocupado"
 		piece.set_gate_open(not piece.gate_open)
+		structure_sound("gate_open" if piece.gate_open else "gate_close",piece.global_position+Vector3.UP*1.05)
 		return "Portao aberto" if piece.gate_open else "Portao fechado"
 	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
 	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
@@ -2260,37 +2639,62 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	# node without invoking collapse between removal and insertion.
 	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level)
 	replacement.set_health(next_hp)
+	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	return "%s editada! -%d madeira" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST]
 
+# Physics-only query. Existing pieces are precise snap references; natural
+# terrain and unrelated objects retain the selected grid-plane projection.
+func aimed_build_cell(kind: int, turn: int, level: int) -> Vector2i:
+	var origin: Vector3=player.camera.global_position
+	var forward: Vector3=-player.camera.global_transform.basis.z
+	var point := BUILD.aim_point(origin,forward,kind,level)
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+forward*BUILD.REACH,1,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and hit.collider in build_pieces:
+		var piece = hit.collider
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
+			point=hit.position
+			if kind in [2,3] and piece.kind in [2,3] and level+(1 if kind==3 else 0)==piece.level+(1 if piece.kind==3 else 0):
+				return BUILD.slab_extension(point,piece.cell)
+	return BUILD.snap_cell(point,kind,turn)
+
 func update_build_preview() -> void:
 	if not is_instance_valid(player): return
-	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		if is_instance_valid(build_preview): build_preview.hide()
 		return
 	var kind: int=player.build_kind
 	var turn: int=player.build_turn
 	var level: int=player.build_level
-	var cell := BUILD.aim_cell(player.camera.global_position,-player.camera.global_transform.basis.z,level)
+	var cell := aimed_build_cell(kind,turn,level)
 	var preview_key := level*BUILD.LEVEL_STRIDE+kind*4+turn
 	if not is_instance_valid(build_preview) or build_preview_key!=preview_key:
-		if is_instance_valid(build_preview): build_preview.queue_free()
+		if is_instance_valid(build_preview):
+			build_preview.hide()
+			build_preview.queue_free()
 		build_preview=PIECE.new()
 		build_preview.configure(cell,kind,turn,"local",true,level)
 		add_child(build_preview)
 		build_preview_key=preview_key
+	build_preview.cell=cell
 	build_preview.position=BUILD.location(cell,kind,turn,level)
 	build_preview.show()
 	var error := build_error(player,"local",cell,kind,turn,level)
 	build_preview.set_valid(error.is_empty())
-	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind]+(" (+6 ferro +4 cobre)" if kind==8 else (" (+6 ferro)" if kind==7 else "")),level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
+	interaction_hint.text="%s • andar %d • %s | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind],level+1,BUILD.cost_text(kind),"CLIQUE para construir" if error.is_empty() else error]
 
 func submit_build() -> void:
-	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	# The displayed ghost is the placement contract. Never recalculate a different
+	# target in an input callback; the authority still validates cost and collision.
 	var level: int=player.build_level
-	var cell := BUILD.aim_cell(player.camera.global_position,-player.camera.global_transform.basis.z,level)
+	var key: int=level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn
+	if not is_instance_valid(build_preview) or not build_preview.visible or build_preview_key!=key: return
+	var cell: Vector2i=build_preview.cell
+	if not BUILD.valid(cell,player.build_kind,player.build_turn,level): return
 	if client_mode:
-		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn)
+		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),key)
 	else:
 		build_request=[cell,player.build_kind,player.build_turn,level]
 
@@ -2312,15 +2716,18 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	var crate := Node3D.new()
 	add_child(crate)
 	crate.global_position=at
-	crate.set_meta("loot",LOOT.contents(items))
+	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).has_point(Vector2(at.x,at.z)):
+		crate.global_position.y=maxf(at.y,terrain.surface_height_at(at.x,at.z))
+	crate.set_meta("loot",LOOT.ground_contents(items) if rules.survival_mode else LOOT.contents(items))
 	crate.set_meta("expiry",expiry)
 	crate.set_meta("supply",supply)
 	loot_crates.append(crate)
 	if not network.dedicated:
 		if model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
 			box(crate,Vector3(0,0.23,0),Vector3(0.65,0.46,0.50),Color("a17c46"))
+		refresh_loot_vest(crate)
 		var label := Label3D.new()
-		label.text="SUPRIMENTOS" if supply else "RECURSOS"
+		label.text="SUPRIMENTOS" if supply else ("ITENS" if items.has("equipment") else "RECURSOS")
 		label.position=Vector3(0,0.78,0)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size=28
@@ -2329,7 +2736,27 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 		crate.add_child(label)
 	return crate
 
+# The visual is derived from the sanitized loot payload, including after restore.
+func refresh_loot_vest(crate: Node3D) -> void:
+	if network.dedicated: return
+	if interaction_highlight.focused==crate: interaction_highlight.clear()
+	var previous := crate.get_node_or_null("VestDisplay")
+	if is_instance_valid(previous):
+		crate.remove_child(previous)
+		previous.queue_free()
+	var equipment: Dictionary=crate.get_meta("loot",{}).get("equipment",{})
+	if equipment.get("kind","")!="armor": return
+	var vest := VEST_MODEL.new()
+	vest.name="VestDisplay"
+	crate.add_child(vest)
+	vest.configure(int(equipment.tier),int(equipment.wear))
+	# Lay the vest on the crate, front facing up, without a collision body.
+	vest.scale=Vector3.ONE*0.68
+	vest.rotation.x=-PI/2.0
+	vest.position=Vector3(0,0.56,0.19)
+
 func discard_loot(crate: Node3D) -> void:
+	if interaction_highlight.focused==crate: interaction_highlight.clear()
 	loot_crates.erase(crate)
 	if is_instance_valid(crate):
 		crate.hide()
@@ -2350,7 +2777,7 @@ func drop_death_loot(id: String, at: Vector3) -> void:
 	if loot_crates.size()>=LOOT.MAX_CRATES:
 		# Oldest death crate first; finite supply caches are not displaced.
 		for crate in loot_crates:
-			if not bool(crate.get_meta("supply")):
+			if not bool(crate.get_meta("supply")) and float(crate.get_meta("expiry"))>0:
 				discard_loot(crate)
 				break
 	var point := terrain.grounded(Vector3(clampf(at.x,-MAP_EDGE+1,MAP_EDGE-1),0,clampf(at.z,-MAP_EDGE+1,MAP_EDGE-1)))
@@ -2399,14 +2826,39 @@ func submit_loot() -> void:
 
 func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if client_mode or rules.living(id).is_empty(): return "Coleta indisponível"
-	var crate := nearest_loot(actor)
-	if not is_instance_valid(crate): return "Nenhum suprimento ao alcance"
+	var crate: Node3D
+	if actor==player and rules.survival_mode:
+		var target := local_interaction_target()
+		if target.get("kind")=="loot": crate=target.node
+	else: crate=nearest_loot(actor)
+	if not is_instance_valid(crate): return "Nenhum suprimento na mira e ao alcance"
 	var items: Dictionary=crate.get_meta("loot")
-	if not LOOT.grant(rules.living(id),items): return "Coleta indisponível"
-	if rules.survival_mode: rules.gain(rules.living(id),5,0)
+	var state: Dictionary=rules.living(id)
+	var taken: Dictionary={}
+	var remaining: Dictionary=items.duplicate(true)
+	if rules.survival_mode and items.has("equipment") and RULES.CARRY.receive_equipment(state,items.equipment):
+		taken.equipment=items.equipment
+		remaining.erase("equipment")
+	for key in items:
+		if key=="equipment": continue
+		var amount: int=mini(int(items[key]),RULES.CARRY.space_for(state,str(key))) if rules.survival_mode else int(items[key])
+		if amount<=0: continue
+		state[key]=int(state.get(key,0))+amount
+		taken[key]=amount
+		remaining[key]-=amount
+		if int(remaining[key])==0: remaining.erase(key)
+	if taken.is_empty():
+		if items.has("equipment") and items.equipment.kind=="gun" and items.equipment.model in state.get("owned_weapons",[]): return "Você já possui esta arma"
+		return "Sem espaço para recolher"
+	if rules.survival_mode and id=="local" and is_instance_valid(inventory): inventory.apply_selected()
+	if not remaining.is_empty():
+		crate.set_meta("loot",remaining)
+		refresh_loot_vest(crate)
+		return "+ " + LOOT.describe(taken)+" | restante na caixa"
+	if rules.survival_mode and (bool(crate.get_meta("supply")) or float(crate.get_meta("expiry"))>0): rules.gain(state,5,0)
 	# Remove synchronously from the authority list before another request runs.
 	var site_feedback: String=""
 	if is_instance_valid(survival) and crate.has_meta("site_id"):
 		site_feedback=survival.on_site_recovered(int(crate.get_meta("site_id")))
 	discard_loot(crate)
-	return "+ " + LOOT.describe(items)+site_feedback
+	return "+ " + LOOT.describe(taken)+site_feedback

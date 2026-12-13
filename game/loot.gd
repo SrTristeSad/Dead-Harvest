@@ -1,6 +1,7 @@
 extends RefCounted
-## Only ordinary gathered resources may enter loot. No XP, ammo or weapons.
-const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel"]
+## Death/supply loot remains resource-only. Manual drops have a separate payload.
+const PROTECTION = preload("res://game/protection.gd")
+const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings"]
 const REACH := 2.8
 const LIFETIME := 180.0
 const MAX_CRATES := 48
@@ -11,6 +12,25 @@ static func contents(raw: Dictionary) -> Dictionary:
 	for key in KEYS:
 		var amount := maxi(0, int(raw.get(key,0)))
 		if amount>0: result[key]=amount
+	return result
+
+static func ground_contents(raw: Dictionary) -> Dictionary:
+	var result := contents(raw)
+	var ammo: int=maxi(0,int(raw.get("ammo",0)))
+	if ammo>0: result.ammo=ammo
+	var item: Variant=raw.get("equipment",{})
+	if item is Dictionary:
+		var kind: String=str(item.get("kind",""))
+		if kind in ["axe","pick"] and int(item.get("tier",-1)) in [0,1,2,3]:
+			var tier: int=int(item.tier)
+			result.equipment={"kind":kind,"tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])}
+		elif kind=="armor" and int(item.get("tier",0)) in [1,2]:
+			var tier: int=int(item.tier)
+			result.equipment={"kind":"armor","tier":tier,"wear":clampi(int(item.get("wear",0)),0,PROTECTION.LIFE[tier])}
+		elif kind=="rod":
+			result.equipment={"kind":"rod","tier":0,"wear":0}
+		elif kind=="gun" and str(item.get("model","")) in ["pistol","rifle","heavy"]:
+			result.equipment={"kind":"gun","model":str(item.model)}
 	return result
 
 static func extract_dead(state: Dictionary) -> Dictionary:
@@ -30,5 +50,19 @@ static func describe(crate: Dictionary) -> String:
 	var parts := PackedStringArray()
 	for key in KEYS:
 		var n := int(crate.get(key,0))
-		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto","coal":"carvao","steel":"aco","raw_copper":"cobre bruto","copper":"cobre","fuel":"combustivel"}[key]])
+		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto","coal":"carvao","steel":"aco","raw_copper":"cobre bruto","copper":"cobre","fuel":"combustivel","seed_greens":"sementes de hortalicas","seed_carrot":"sementes de cenoura","seed_tomato":"sementes de tomate","greens":"hortalicas","carrot":"cenouras","tomato":"tomates","fish":"peixes","eggs":"ovos","saplings":"mudas"}[key]])
+	var ammo: int=int(crate.get("ammo",0))
+	if ammo>0: parts.append("%d munição" % ammo)
+	var item: Dictionary=crate.get("equipment",{})
+	if not item.is_empty():
+		if item.kind=="gun": parts.append(str({"pistol":"Pistola","rifle":"Rifle","heavy":"Arma pesada"}.get(item.model,"Arma")))
+		elif item.kind=="rod": parts.append("Vara de pesca")
+		elif item.kind=="armor":
+			var tier: int=clampi(int(item.tier),1,2)
+			parts.append("%s (%s)" % [PROTECTION.NAMES[tier],PROTECTION.condition(tier,int(item.wear))])
+		else:
+			var tier: int=clampi(int(item.tier),0,3)
+			var name: String=("Machado" if item.kind=="axe" else "Picareta")+" de "+["madeira","pedra","ferro","aço"][tier]
+			if tier>0: name+=" (%d/%d)" % [[0,90,180,300][tier]-int(item.wear),[0,90,180,300][tier]]
+			parts.append(name)
 	return " | ".join(parts)

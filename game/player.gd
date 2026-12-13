@@ -5,10 +5,22 @@ var world
 var camera: Camera3D
 var viewmodel: Node3D
 var hand_rig: Node3D
+var support_rig: Node3D
+var support_key: String = ""
+var support_swing_left: float = 0.0
+var support_swing_key: String = ""
+var support_swing_epoch: int = -1
+var suppress_support_until_release: bool = false
 var aim_rig: Node3D
 var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
 const MOTION = preload("res://game/weapon_motion.gd")
+const CONSUMPTION = preload("res://game/consumption_motion.gd")
+const CONSUMPTION_PROP = preload("res://game/held_resource.gd")
+const CONSUMPTION_HANDS = preload("res://game/first_person_hands.gd")
+var consumption_node: Node3D
+var consumption_elapsed: float = 0.0
+var consumption_epoch: int = -1
 const MOVEMENT = preload("res://game/player_movement.gd")
 const AIM = preload("res://game/aim_motion.gd")
 var aim_offset: Vector3 = Vector3(-VIEWMODEL_REST.x,0.12,-0.08)
@@ -27,6 +39,8 @@ var motion_epoch := -1
 var aim_blend := 0.0
 const HIP_FOV := 80.0
 const AIM_FOV := 48.0
+var empty_hand := false
+var held_resource: String = ""
 var tool_mode := false
 var build_mode := false
 var build_kind := 0
@@ -59,6 +73,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var sensitivity := SETTINGS.mouse_factor(world.local_settings,aim_blend)
 			rotate_y(-event.screen_relative.x*sensitivity)
 			camera.rotation.x = clampf(camera.rotation.x-event.screen_relative.y*sensitivity,-1.45,1.45)
+	if event is InputEventMouseButton and event.pressed and world.rules.survival_mode and is_instance_valid(world.inventory) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		world.inventory.cycle_slot(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if world.rules.survival_mode and is_instance_valid(world.inventory) and event.keycode>=KEY_1 and event.keycode<=KEY_8 and not event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed:
 			world.inventory.activate_slot(int(event.keycode)-int(KEY_1))
@@ -121,7 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else: world.message("Munição: use a bancada de trabalho (F8)")
 			KEY_R: world.action("reload")
 			KEY_F: world.action("eat")
-			KEY_G: world.submit_maintenance("edit_piece")
+			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
 			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
@@ -133,6 +151,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build_mode: build_kind=(build_kind+1)%BUILD.NAMES.size()
 			KEY_Q:
 				if build_mode: build_turn=(build_turn+1)%4
+				elif world.rules.survival_mode and is_instance_valid(world.inventory): world.inventory.switch_hand()
 			KEY_Z:
 				if build_mode: build_level=maxi(0,build_level-1)
 			KEY_X:
@@ -140,6 +159,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: world.choose_evolution(0)
 			KEY_4: world.choose_evolution(1)
 			KEY_E:
+				if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 				build_mode=false
 				if world.client_mode:
 					if world.network.client_ready: world.network.request_action.rpc_id(1,"vehicle")
@@ -152,6 +172,50 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and world.client_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 		tap_serial+=1
 		preview_tap=true
+
+# Independent camera-local rig: do not swap the actual equipped item or stack.
+func play_consumption() -> void:
+	if not is_instance_valid(camera) or is_instance_valid(car) or build_mode: return
+	cancel_consumption()
+	consumption_node=Node3D.new()
+	camera.add_child(consumption_node)
+	var meal := CONSUMPTION_PROP.new()
+	consumption_node.add_child(meal)
+	meal.configure("food")
+	var hands := CONSUMPTION_HANDS.new()
+	consumption_node.add_child(hands)
+	hands.configure("resource:food",CONSUMPTION_PROP.GRIP)
+	consumption_node.position=CONSUMPTION.REST
+	consumption_node.hide()
+	consumption_elapsed=0.0
+	consumption_epoch=pose_epoch
+
+func cancel_consumption() -> void:
+	if is_instance_valid(consumption_node):
+		consumption_node.hide()
+		consumption_node.queue_free()
+		consumption_node=null
+		if is_instance_valid(viewmodel):
+			viewmodel.visible=not build_mode and not is_instance_valid(car) and (not empty_hand or not held_resource.is_empty())
+	consumption_elapsed=0.0
+
+func update_consumption(dt: float) -> void:
+	if not is_instance_valid(consumption_node): return
+	if consumption_epoch!=pose_epoch or is_instance_valid(car) or build_mode:
+		cancel_consumption()
+		return
+	if world.gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		consumption_node.hide()
+		return
+	consumption_elapsed+=maxf(0.0,dt)
+	if consumption_elapsed>=CONSUMPTION.DURATION:
+		cancel_consumption()
+		return
+	var pose := CONSUMPTION.sample(consumption_elapsed)
+	consumption_node.position=pose.position
+	consumption_node.rotation=pose.rotation
+	consumption_node.show()
+	viewmodel.hide()
 
 func reset_weapon_pose() -> void:
 	if weapon_tween != null and weapon_tween.is_valid(): weapon_tween.kill()
@@ -191,7 +255,7 @@ func update_weapon_motion(dt: float) -> void:
 	if not valid_motion:
 		movement_blend=0.0
 		recoil=0.0
-	var hidden := build_mode or is_instance_valid(car)
+	var hidden := (empty_hand and held_resource.is_empty()) or build_mode or is_instance_valid(car)
 	var speed := displacement/maxf(dt,0.001) if valid_motion and not hidden else 0.0
 	movement_blend=lerpf(movement_blend,clampf(speed/6.0,0.0,1.0),1.0-exp(-dt*12.0))
 	motion_phase=fmod(motion_phase+dt*lerpf(3.0,10.0,movement_blend),TAU*100.0)
@@ -201,7 +265,7 @@ func update_weapon_motion(dt: float) -> void:
 		motion_rig.position=Vector3.ZERO
 		motion_rig.rotation=Vector3.ZERO
 		return
-	var reloading: bool=bool(world.data.get("reloading",false)) and not tool_mode
+	var reloading: bool=bool(world.data.get("reloading",false)) and not tool_mode and held_resource.is_empty() and not empty_hand
 	var progress := float(world.data.get("reload_progress",0.0))
 	var pose := MOTION.sample(motion_phase,movement_blend,aim_blend,recoil,switch_left,progress,reloading)
 	motion_rig.position=motion_rig.position.lerp(pose.position,1.0-exp(-dt*30.0))
@@ -258,7 +322,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -274,7 +338,11 @@ func update_aim(dt: float) -> void:
 	aim_rig.position=Vector3.ZERO.lerp(aim_offset,aim_blend)
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(consumption_node) and not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		cancel_consumption()
 	update_aim(dt)
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): suppress_support_until_release=false
+	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or build_mode or is_instance_valid(car): suppress_support_until_release=true
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): suppress_attack_until_release=false
 	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: suppress_attack_until_release=true
 	if world.client_mode:
@@ -287,7 +355,7 @@ func _physics_process(dt: float) -> void:
 			viewmodel.hide()
 			drive_camera(dt)
 			return
-		viewmodel.visible=not build_mode
+		viewmodel.visible=not build_mode and (not empty_hand or not held_resource.is_empty())
 		if not world.gameplay_ui_open() and not build_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and pressed and attack_timer<=0:
 			if tool_mode:
 				swing_tool()
@@ -321,7 +389,7 @@ func _physics_process(dt: float) -> void:
 		var d := transform.basis * Vector3(x,0,z).normalized()
 		var grounded: bool = is_on_floor()
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
-		sprinting = captured and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not bool(world.data.get("reloading",false))
+		sprinting = captured and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
 		if bool(world.rules.survival_mode):
 			speed = MOVEMENT.pace(speed, aim_blend, sprinting)
 		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded,dt,captured)
@@ -334,8 +402,14 @@ func _physics_process(dt: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = 0.0
 		move_and_slide()
-		viewmodel.visible=not build_mode
+		viewmodel.visible=not build_mode and (not empty_hand or not held_resource.is_empty())
 	attack_timer=maxf(0,attack_timer-dt)
-	if not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
+	if not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06
+
+	# One shared cooldown: dual tools are convenient, not twice as fast.
+	elif not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and attack_timer<=0 and switch_left<=0.0:
+		if world.attack_support(): attack_timer=0.45
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not world.can_attack_support():
+		suppress_support_until_release=true

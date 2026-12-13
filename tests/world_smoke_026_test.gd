@@ -33,6 +33,24 @@ func run() -> void:
 	var world = new_world(false)
 	check(world.started and world.rules.survival_mode and not world.client_mode, "offline survival started")
 	check(is_instance_valid(world.player) and is_instance_valid(world.player.camera), "player and camera generated")
+	check(is_instance_valid(world.survival_hud) and world.survival_hud.visible,"survival HUD active")
+	check(world.survival_hud.equipment_label.text.contains("Machado"),"initial equipped axe visible")
+	check(world.survival_hud.last_view.capacity==2,"initial physical hand capacity shown")
+	var old_needs: Vector2=Vector2(world.survival.hunger,world.survival.thirst)
+	world.survival.hunger=19.0
+	world.survival.thirst=8.0
+	world.refresh()
+	check(world.survival_hud.meters.food.bar.value==19.0 and world.survival_hud.meters.water.bar.value==8.0,"HUD uses actual needs")
+	check(world.survival_hud.warning_label.text.contains("Sede crítica"),"HUD critical warning")
+	world.survival.hunger=old_needs.x
+	world.survival.thirst=old_needs.y
+	world.refresh()
+	world.interaction_hint.text="Teste de interação"
+	world.sync_hint_panel()
+	check(world.interaction_panel.visible,"interaction panel follows hint")
+	world.interaction_hint.text=""
+	world.sync_hint_panel()
+	check(not world.interaction_panel.visible,"interaction panel clears")
 	check(world.resource_nodes.size() > 0 and world.deposits.size() > 0, "resource sources generated")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"new resource layout enabled")
 	var mineral_totals: Dictionary={"ore":0,"coal":0,"copper":0}

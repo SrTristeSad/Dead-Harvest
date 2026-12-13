@@ -1,0 +1,45 @@
+extends SceneTree
+const HUD = preload("res://game/survival_hud.gd")
+var checks: int=0
+var failures: int=0
+func check(ok: bool,label: String) -> void:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAIL: ",label)
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	check(HUD.meter_value(75,150)==50.0,"health relative to max")
+	check(HUD.meter_value(-10,100)==0.0 and HUD.meter_value(120,100)==100.0,"bounded percentage")
+	check(HUD.meter_value(1,0)==0.0,"zero maximum")
+	var state: Dictionary={"hp":60,"max_hp":150,"level":4}
+	var own: Dictionary={"carry_slots":["item:1","stack:1"],"backpack":false,"skill_points":2,"armor_tier":1,"armor_wear":85}
+	var equipment: Dictionary={"name":"Machado de ferro","tool_max":180,"tool_left":12}
+	var copy: Dictionary=own.duplicate(true)
+	var v: Dictionary=HUD.view(state,own,Vector2(16,8),42,equipment)
+	check(v.health_pct==40.0 and v.food==16 and v.water==8,"vital values")
+	check(v.used==2 and v.capacity==2,"physical slots")
+	check(v.armor_left==15 and v.armor_pct==15.0,"equipped armor condition")
+	check(v.tool_left==12 and v.warning.contains("Ferramenta gasta"),"tool wear")
+	check(v.warning.contains("Sede crítica") and v.warning.contains("Sem espaços livres"),"critical warnings")
+	check(v.warning.contains("Precisa comer") and v.warning.contains("Colete gasto"),"hunger and armor warning")
+	check(own==copy,"presentation is read-only")
+	var panel=HUD.new()
+	root.add_child(panel)
+	panel.setup()
+	panel.update_view(state,own,Vector2(16,8),42,equipment)
+	check(panel.meters.health.bar.value==40.0 and panel.meters.health.value.text=="60 / 150","health rendered")
+	check(panel.meters.food.bar.value==16.0 and panel.meters.water.bar.value==8.0,"needs rendered")
+	check(panel.meters.armor.row.visible and panel.meters.tool.row.visible,"conditional wear bars")
+	check(panel.warning_label.visible and panel.capacity_label.text.contains("2/2"),"warning and capacity rendered")
+	own.armor_tier=0
+	own.backpack=true
+	own.carry_slots=["item:1",""]
+	panel.update_view({"hp":150,"max_hp":150,"level":4},own,Vector2(100,100),60,{"name":"Mãos livres"})
+	check(not panel.meters.armor.row.visible and not panel.meters.tool.row.visible,"hide absent equipment bars")
+	check(not panel.warning_label.visible and panel.capacity_label.text.contains("1/18"),"warning clears after recovery")
+	check(panel.equipment_label.text=="Mãos livres","equipped name updates")
+	panel.free()
+	print("Survival HUD 0.73 checks: ",checks,"; failures: ",failures)
+	quit(1 if failures else 0)

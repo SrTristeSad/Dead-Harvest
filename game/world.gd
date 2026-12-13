@@ -54,6 +54,11 @@ var damage_overlay: ColorRect
 var damage_flash := 0.0
 var xp_bar: ProgressBar
 var status_panel: PanelContainer
+const SURVIVAL_HUD = preload("res://game/survival_hud.gd")
+var survival_hud: VBoxContainer
+var interaction_panel: PanelContainer
+var controls_hint: Label
+var last_hint_text: String=""
 var car_requested := false
 const BUILD = preload("res://game/build_layout.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
@@ -1641,6 +1646,7 @@ func _physics_process(dt: float) -> void:
 		update_feedback(dt)
 		update_interaction_hint(dt)
 		update_build_preview()
+		sync_hint_panel()
 		return
 	safe=maxf(0,safe-dt)
 	if is_instance_valid(survival):
@@ -1688,6 +1694,15 @@ func _physics_process(dt: float) -> void:
 		update_interaction_hint(dt)
 		update_build_preview()
 		if furniture_placement_active(): survival.furniture.update_placement()
+		sync_hint_panel()
+
+func sync_hint_panel() -> void:
+	if not is_instance_valid(interaction_panel): return
+	var value: String=interaction_hint.text
+	if value!=last_hint_text:
+		last_hint_text=value
+		interaction_panel.reset_size()
+	interaction_panel.visible=not value.strip_edges().is_empty()
 
 # One camera ray decides which local survival object owns the interaction.
 # Crates have no physical collision: compare their virtual bounds with the first solid hit.
@@ -1729,6 +1744,7 @@ func update_interaction_hint(dt: float) -> void:
 	if player.build_mode or furniture_placement_active() or gameplay_ui_open() or rules.living("local").is_empty() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		interaction_highlight.clear()
 		interaction_hint.text=""
+		sync_hint_panel()
 		hint_acc=0.10
 		return
 	hint_acc+=dt
@@ -1737,6 +1753,7 @@ func update_interaction_hint(dt: float) -> void:
 	highlight_candidate=null
 	refresh_interaction_hint()
 	interaction_highlight.focus(highlight_candidate if rules.survival_mode else null)
+	sync_hint_panel()
 
 func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
@@ -1750,18 +1767,23 @@ func refresh_interaction_hint() -> void:
 		return
 	if is_instance_valid(nearby):
 		highlight_candidate=nearby
-		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
+		var heading: String="Suprimentos"
+		if nearby.has_meta("exploration_event_id"): heading="Esconderijo"
+		if is_instance_valid(survival) and nearby.has_meta("site_id"):
+			var index: int=int(nearby.get_meta("site_id"))
+			if index>=0 and index<survival.SETTLEMENT.SITE_NAMES.size(): heading=str(survival.SETTLEMENT.SITE_NAMES[index])
+		interaction_hint.text=heading+"\nT • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
-			if not keys.is_empty(): interaction_hint.text+=" | Projeto de fabricacao"
+			if not keys.is_empty(): interaction_hint.text+=" | Projeto de fabricação"
 		return
 	if target.get("kind")=="vehicle":
 		var car: Node3D=target.node
 		var distance: float=player.global_position.distance_to(car.global_position)
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
-			interaction_hint.text=("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"F1 carga/abastecer | Tanque %d%%" % ceili(float(car.get_meta("fuel",0.0)))
+			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"F1 carga / abastecer"
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):
 		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
@@ -1807,15 +1829,16 @@ func refresh_interaction_hint() -> void:
 		var kind := str(resource_nodes[key].kind)
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
 		var amount: int = rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
+		var resource_title: String="%s • %d restantes" % [label,left]
 		if not player.tool_mode or not rules.tool_matches("local",kind):
 			var support: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
 			var support_kind: String=str(support.get("kind",""))
 			var matching: bool=can_attack_support() and (support_kind.begins_with("axe_") if kind=="wood" else support_kind.begins_with("pick_"))
-			interaction_hint.text=label+" | Botão direito: ferramenta de apoio" if matching else label+" | "+("Machado necessário" if kind=="wood" else "Picareta necessária")
+			interaction_hint.text=resource_title+"\n"+("Botão direito: ferramenta de apoio" if matching else ("Machado necessário" if kind=="wood" else "Picareta necessária"))
 		elif kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
-			interaction_hint.text=label+" | Requer picareta de pedra (N)"
+			interaction_hint.text=resource_title+"\nRequer picareta de pedra (N)"
 		elif player.tool_mode:
-			interaction_hint.text="%s: %d restantes | CLIQUE +%d" % [label,left,mini(left,amount)]
+			interaction_hint.text=resource_title+"\nClique • coletar até %d" % mini(left,amount)
 		else: interaction_hint.text="1: equipar ferramenta | %s" % label
 		return
 	if not hit.is_empty() and hit.collider.has_meta("wood_source"):
@@ -2015,6 +2038,10 @@ func make_hud() -> void:
 	hud.add_theme_font_size_override("font_size",14)
 	xp_bar=make_bar(stack,Color("61a6ee"))
 	xp_bar.hide()
+	survival_hud=SURVIVAL_HUD.new()
+	stack.add_child(survival_hud)
+	survival_hud.setup()
+	survival_hud.hide()
 	evolution_panel=PanelContainer.new()
 	overlay.add_child(evolution_panel)
 	evolution_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -2091,18 +2118,30 @@ func make_hud() -> void:
 	notice.add_theme_font_size_override("font_size",22)
 	notice.add_theme_color_override("font_outline_color",Color("151b24"))
 	notice.add_theme_constant_override("outline_size",6)
+	interaction_panel=PanelContainer.new()
+	overlay.add_child(interaction_panel)
+	interaction_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	interaction_panel.offset_left=-220
+	interaction_panel.offset_right=220
+	interaction_panel.offset_top=40
+	interaction_panel.offset_bottom=40
+	interaction_panel.custom_minimum_size=Vector2(440,0)
+	interaction_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var hint_style: StyleBoxFlat=panel_style.duplicate()
+	hint_style.bg_color=Color(0.045,0.065,0.07,0.84)
+	hint_style.content_margin_top=7
+	hint_style.content_margin_bottom=7
+	interaction_panel.add_theme_stylebox_override("panel",hint_style)
 	interaction_hint=Label.new()
-	overlay.add_child(interaction_hint)
-	interaction_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	interaction_hint.offset_left=-240
-	interaction_hint.offset_right=240
-	interaction_hint.offset_top=40
-	interaction_hint.offset_bottom=70
+	interaction_panel.add_child(interaction_hint)
 	interaction_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	interaction_hint.add_theme_color_override("font_outline_color",Color("151b24"))
-	interaction_hint.add_theme_constant_override("outline_size",5)
+	interaction_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	interaction_hint.add_theme_font_size_override("font_size",15)
+	interaction_hint.add_theme_color_override("font_color",Color("f1e8d4"))
 	interaction_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	interaction_panel.hide()
 	var controls:=Label.new()
+	controls_hint=controls
 	overlay.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	controls.offset_top=-44
@@ -2197,10 +2236,40 @@ func refresh() -> void:
 			foot_offset=car_size.y/2.0
 		if terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
 			ammo_text+=" | AGUA: velocidade reduzida"
-	hud.text="Vida %d/%d" % [data.hp,data.max_hp]
-	if is_instance_valid(survival): hud.text+="\nFome %d%%   Sede %d%%" % [roundi(survival.hunger),roundi(survival.thirst)]
-	if player!=null and not player.empty_hand and (not player.tool_mode or player.build_mode or is_instance_valid(player.car)):
-		hud.text+="\n%s %s" % [weapon_text,ammo_text]
+	var detailed: bool=rules.survival_mode and is_instance_valid(survival) and is_instance_valid(survival_hud)
+	health_bar.visible=not detailed
+	hud.visible=not detailed
+	survival_hud.visible=detailed
+	if detailed:
+		var own: Dictionary=rules.players.get("local",{})
+		var equipment: Dictionary={"name":"Mãos livres","detail":""}
+		if is_instance_valid(player):
+			if is_instance_valid(player.car) or player.build_mode:
+				equipment={"name":weapon_text,"detail":ammo_text}
+			elif furniture_placement_active():
+				equipment={"name":"Posicionando móvel","detail":"Clique confirma • Esc cancela"}
+			elif not str(player.held_resource).is_empty():
+				var resource: String=player.held_resource
+				var slots: Array=own.get("carry_slots",[])
+				var index: int=int(own.get("carry_selected",0))
+				var stack: Dictionary=RULES.CARRY.stack(own,str(slots[index])) if index>=0 and index<slots.size() else {}
+				var held: Dictionary={}
+				held[resource]=int(stack.get("count",own.get(resource,0)))
+				equipment={"name":"Na mão: "+LOOT.describe(held),"detail":""}
+			elif not player.empty_hand and player.tool_mode:
+				var item: Dictionary=rules.active_tool("local")
+				var tier: int=clampi(int(item.get("tier",0)),0,3)
+				equipment={"name":RULES.item_name(item),"detail":"P: pescar" if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
+			elif not player.empty_hand and bool(data.gun_owned):
+				equipment={"name":str(INVENTORY.WEAPON_NAMES.get(data.weapon,data.weapon)),"detail":ammo_text}
+			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
+				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
+		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)
+		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  Tab Inventário  •  N Fabricar"
+	else:
+		hud.text="Vida %d/%d" % [data.hp,data.max_hp]
+		if is_instance_valid(player) and not player.empty_hand:
+			hud.text+="\n%s %s" % [weapon_text,ammo_text]
 func make_map_texture() -> void:
 	var image := Image.create(120,120,false,Image.FORMAT_RGB8)
 	var colors := {"forest":Color("365640"),"grove":Color("57734d"),"meadow":Color("82905d")}

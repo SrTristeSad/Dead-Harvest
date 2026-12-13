@@ -176,10 +176,14 @@ func interaction_hint(hit: Dictionary) -> String:
 	if index<0 or index>=pieces.size(): return ""
 	var item: Dictionary=pieces[index]
 	var distance: float=survival.world.player.global_position.distance_to(item.at)
-	if item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5:
-		return "Aproxime-se do equipamento"
-	var labels := {"chest":"F2 abrir bau","bed":"F3 definir renascimento","bench":"F8 usar bancada","furnace":"F9 usar fornalha","generator":"F11 abastecer gerador","lamp":"F12 ligar/desligar luminaria","sprinkler":"Shift+F12 ligar/desligar irrigador"}
-	return str(labels.get(item.kind,"Movel"))+" | F4 desmontar"
+	var names := {"chest":"Baú","bed":"Cama","bench":"Bancada de trabalho","furnace":"Fornalha","generator":"Gerador","lamp":"Luminária","sprinkler":"Irrigador"}
+	var name: String=str(names.get(item.kind,"Móvel"))
+	if (item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5) or (item.kind=="chest" and distance>5.5):
+		return "Aproxime-se: "+name
+	var labels := {"chest":"F2 abrir baú","bed":"F3 definir renascimento","bench":"F8 usar bancada","furnace":"F9 usar fornalha","generator":"F11 abastecer gerador","lamp":"F12 ligar/desligar","sprinkler":"Shift+F12 ligar/desligar"}
+	if item.kind=="chest": name+=" • %d itens" % total(item.stock)
+	if item.kind=="generator": name+=" • %ds de energia" % ceili(float(item.get("fuel_left",0.0)))
+	return name+"\n"+str(labels.get(item.kind,"Interagir"))+" | F4 desmontar"
 
 func placement(hit: Dictionary, kind: String) -> Vector3:
 	if hit.is_empty() or hit.normal.y<0.9: return Vector3.INF

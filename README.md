@@ -1,3 +1,9 @@
+# Dead Harvest 0.73 — Interface de sobrevivência
+
+**0.73:** HUD com barras de vida, saciedade, hidratação e experiência; durabilidade da ferramenta equipada e proteção quando presentes. Mostra item nas mãos, munição, estado do veículo, espaços ocupados no inventário físico e pontos de habilidade. Alertas de necessidades baixas, desgaste e falta de espaços livres. Dicas de interação em painel discreto, com nome do local, recurso restante, móvel ou veículo. Os comandos e as regras permanecem os mesmos.
+
+[Notas da versão 0.73](docs/CHANGELOG_0.73.md)
+
 # Dead Harvest 0.72 — Animações dos personagens
 
 **0.72:** zumbis usam velocidade física real para selecionar e ajustar caminhada e corrida, com transições suavizadas. Corredores e perseguidores usam Run_Arms, brutos e chefes caminham. Ataques e reações reutilizam os clipes existentes, preservando os temporizadores de combate. Mãos e equipamento ganham poses cosméticas para corrida, salto e aterrissagem, amortecidas ao mirar. Nenhum modelo, regra de combate, câmera ou formato de salvamento alterado.

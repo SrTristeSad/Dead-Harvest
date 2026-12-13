@@ -903,7 +903,7 @@ func attack(pick: bool) -> void:
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
 	if event.is_empty():
-		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma no menu N")
+		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma na bancada (F8)")
 		elif not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
 		return
 	var worn_out: bool=false
@@ -1039,7 +1039,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","skills","skill_points","tool_wear","armor_tier","armor_wear"]: rules.players["local"][key]=old.get(key,0)
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear"]: rules.players["local"][key]=old.get(key,0)
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
 		rules.players["local"].ammo=0

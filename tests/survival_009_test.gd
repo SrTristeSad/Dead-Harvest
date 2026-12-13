@@ -47,7 +47,7 @@ func _initialize() -> void:
 	var stock: Dictionary={}
 	assert(FURNITURE.transfer(p,stock,"stone",3,true)==3 and stock.stone==3)
 	g.gain(p,100000,0)
-	assert(p.level==22)
+	assert(p.level==RULES.SURVIVAL_XP.size())
 	for key in RULES.SKILLS:
 		while g.skill_rank("local",key)<3: assert(g.spend_skill("local",key))
 	assert(p.skill_points==0 and not g.spend_skill("local","vitality"))

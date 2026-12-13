@@ -54,6 +54,7 @@ var skill_buttons: Dictionary={}
 var gear_buttons: Dictionary={}
 var ammo_button: Button
 var equipment_buttons: Dictionary={}
+var magazine_buttons: Dictionary={}
 var recovered_sites: Array[int]=[]
 var active_shop := ""
 var world
@@ -315,6 +316,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	gear_buttons.clear()
 	ammo_button=null
 	equipment_buttons.clear()
+	magazine_buttons.clear()
 	if crafting:
 		for key in RULES.GEAR:
 			var button := Button.new()
@@ -326,6 +328,11 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 			ammo_button.text="Municao: +%d balas / %d ferro" % [RULES.SURVIVAL_AMMO_BATCH,RULES.SURVIVAL_AMMO_COST]
 			ammo_button.pressed.connect(trade.bind("ammo"))
 			column.add_child(ammo_button)
+			for key in RULES.MAG_UPGRADES:
+				var mod_button := Button.new()
+				mod_button.pressed.connect(trade.bind("mag_"+str(key)))
+				column.add_child(mod_button)
+				magazine_buttons[key]=mod_button
 			for row in [["iron_armor","Armadura de ferro | 18 ferro + 4 madeira | Nv 3"],["steel_armor","Armadura de aco | 12 aco + 6 madeira | Nv 6"],["repair_tool","Reparar ferramenta (custo conforme desgaste)"],["repair_armor","Reparar armadura (custo conforme desgaste)"]]:
 				var equip_button := Button.new()
 				equip_button.text=str(row[1])
@@ -363,6 +370,12 @@ func update_market() -> void:
 		market_status.text+="\nCarvao %d | Aco %d | Cobre bruto %d | Cobre %d" % [int(p.get("coal",0)),int(p.get("steel",0)),int(p.get("raw_copper",0)),int(p.get("copper",0))]
 		market_status.text+="\n"+world.rules.equipment_status("local")
 		market_status.text+="\n"+blueprint_status(p)
+		for key in magazine_buttons:
+			var recipe: Dictionary=RULES.MAG_UPGRADES[key]
+			var installed: bool=world.rules.magazine_upgraded("local",str(key))
+			var owned: bool=key in p.get("owned_weapons",[])
+			magazine_buttons[key].text="%s | Carregador +%d | %d ferro | Nv %d%s" % [RULES.GEAR[key].name,recipe.bonus,recipe.iron,recipe.level," | Instalado" if installed else ("" if owned else " | Arma necessaria")]
+			magazine_buttons[key].disabled=installed or not owned or not bench_access() or int(p.level)<int(recipe.level) or int(p.iron)<int(recipe.iron)
 		for key in equipment_buttons:
 			var disabled: bool=not bench_access()
 			if key in RULES.ARMOR_RECIPES:
@@ -400,6 +413,8 @@ func trade(kind: String) -> void:
 		trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
 		if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
 		elif key in ["stone_tool","iron_tool","steel_tool"]: world.player.tool_mode=true
+	elif active_shop=="bench" and kind.begins_with("mag_"):
+		trade_feedback.text=world.rules.upgrade_magazine("local",kind.trim_prefix("mag_"),bench_access())
 	elif active_shop=="bench" and kind in RULES.ARMOR_RECIPES:
 		trade_feedback.text=world.rules.craft_armor("local",kind,bench_access())
 	elif active_shop=="bench" and kind=="repair_tool":
@@ -586,6 +601,10 @@ func save_world(notify: bool=true) -> bool:
 func restore(record: Dictionary) -> void:
 	world.rules.time=float(record.time)
 	world.rules.players["local"]=record.player
+	var restored_player: Dictionary=world.rules.players["local"]
+	if not restored_player.get("mag_upgrades",[]) is Array: restored_player.mag_upgrades=[]
+	else: restored_player.mag_upgrades=restored_player.get("mag_upgrades",[])
+	world.rules.gain(restored_player,0,0)
 	for key in ["raw_iron","coal","steel","raw_copper","copper","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)

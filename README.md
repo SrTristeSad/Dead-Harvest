@@ -1,4 +1,4 @@
-# Dead Harvest 0.16 — Projetos de fabricacao
+# Dead Harvest 0.17 — Melhorias e habilidades
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -15,7 +15,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m abre a interface. Escolha uma receita, aguarde o processamento e retire o produto na mesma fornalha.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
 5. F8 na bancada: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição também exige a bancada física; R recarrega. Trocar de arma devolve o carregador à reserva comum.
-6. Ganhe XP por coleta, combate, exploração, fabricação, pesca, construção e colheita. F7: invista um ponto por nível ganho em sete habilidades, três graus cada: coleta (+2 madeira/+1 pedra), mineração (+2 ferro), combate (+15% dano), vitalidade (+15 HP), agilidade (+8% velocidade), agricultura (+1 produto por colheita), sobrevivência (-10% consumo de fome/sede). Nível máximo 22. Não há seleção antiga de armas por XP.
+6. Ganhe XP por coleta, combate, exploração, fabricação, pesca, construção e colheita. F7: invista um ponto por nível ganho em nove habilidades, três graus cada: coleta (+2 madeira/+1 pedra), mineração (+2 ferro), combate (+15% dano), vitalidade (+15 HP), agilidade (+8% velocidade), agricultura (+1 produto por colheita), sobrevivência (-10% consumo de fome/sede). Recarga (-10% de tempo por grau) e manutenção (-1 material de reparo por grau, mínimo 1). Nível máximo 28. Não há seleção antiga de armas por XP.
 7. M: procure sementes no solo natural seco. Cada região de 4x4 m só rende novamente após 180 segundos de jogo; há chance de encontrar uma galinha selvagem, que Y permite instalar. É uma abstração provisória de busca, não um animal solto com IA. O seleciona cultura; I planta/colhe. Cozinhe perto de fogueira usando N.
 8. Defenda a base de zumbis. Construções, baús, camas, plantações, pesca e armadilhas permanecem. Morte deixa madeira/ferro/pedra/comida no chão; equipamentos e habilidades persistem; munição carregada e reserva são perdidas. Baús e propriedade permanecem.
 
@@ -84,3 +84,10 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - HUD e bancada exibem progresso de descoberta e receitas bloqueadas; o aviso de coleta identifica projetos aprendidos. O conhecimento não é perdido ao morrer; caixas não concedem o bônus de descoberta repetidamente.
 - Salvamentos anteriores: projetos dos locais já recuperados e equipamentos já fabricados são reconhecidos automaticamente. Formato de salvamento continua versão 9; faça backup antes de atualizar.
 - Teste escrito: `godot --headless --path . --script res://tests/blueprints_016_test.gd`. Atualizados os testes 0.09 e 0.12 para reconhecer os requisitos novos. Não foi possível executar o Godot neste ambiente.
+
+## Mudancas 0.17
+
+- Melhorias ficticias de capacidade de carregador, instaladas exclusivamente na bancada F8: pistola 12→16 (nivel 3, 6 ferro); rifle 24→32 (nivel 5, 10 ferro); pesada 18→24 (nivel 7, 12 ferro). Cada uma exige a arma fabricada, custa uma unica vez e nao concede municao. Recarregar usa a reserva normal. As melhorias sao individuais e persistentes.
+- F7: Recarga reduz o tempo base em 10% por grau; Manutencao reduz o custo de reparos de ferramenta e armadura em 1 unidade por grau (minimo 1). Tres graus por habilidade. Nove habilidades e 28 niveis, com limiares anteriores preservados; XP acumulado acima do antigo limite e convertido em niveis e pontos ao carregar.
+- Mochila e barra rapida usam a capacidade efetiva do carregador. Corrigido o renascimento para manter projetos descobertos e melhorias.
+- Nenhum asset novo, sem modelo visual separado para melhorias. Teste novo: `godot --headless --path . -s tests/upgrades_017_test.gd`. Testes Godot ainda nao executados.

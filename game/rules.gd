@@ -28,7 +28,7 @@ const WOOD_PER_HIT := 4
 # Shared fictional ammunition pool: same recipe for every survival weapon.
 const SURVIVAL_AMMO_COST := 5
 const SURVIVAL_AMMO_BATCH := 24
-const SURVIVAL_XP = [0,30,84,162,264,390,540,714,912,1134,1380,1650,1944,2262,2604,2970,3360,3774,4212,4674,5160,5670]
+const SURVIVAL_XP = [0,30,84,162,264,390,540,714,912,1134,1380,1650,1944,2262,2604,2970,3360,3774,4212,4674,5160,5670,6204,6762,7344,7950,8580,9234]
 const SKILLS = {
 	"gather":{"name":"Coleta","desc":"+2 madeira e +1 pedra por grau"},
 	"mining":{"name":"Mineracao","desc":"+2 ferro por grau"},
@@ -37,6 +37,8 @@ const SKILLS = {
 	"agility":{"name":"Agilidade","desc":"+8% velocidade por grau"},
 	"farming":{"name":"Agricultura","desc":"+1 produto por colheita por grau"},
 	"survival":{"name":"Sobrevivencia","desc":"-10% consumo de fome/sede por grau"},
+	"reload":{"name":"Recarga","desc":"-10% tempo de recarga por grau"},
+	"maintenance":{"name":"Manutencao","desc":"-1 material de reparo por grau (minimo 1)"},
 }
 const TOOL_NAMES = ["Ferramenta de madeira","Ferramenta de pedra","Ferramenta de ferro","Ferramenta de aco"]
 const TOOL_LIFE := [0, 90, 180, 300]
@@ -57,6 +59,11 @@ const GEAR = {
 	"rifle":{"name":"Rifle","wood":10,"stone":0,"iron":30,"tier":2,"level":4,"bench":true},
 	"heavy":{"name":"Arma pesada","wood":12,"stone":0,"iron":42,"tier":2,"level":6,"bench":true},
 }
+const MAG_UPGRADES := {
+	"pistol":{"bonus":4,"iron":6,"level":3},
+	"rifle":{"bonus":8,"iron":10,"level":5},
+	"heavy":{"bonus":6,"iron":12,"level":7},
+}
 const ARMOR_RECIPES := {
 	"iron_armor":{"tier":1,"level":3,"tool":2,"iron":18,"steel":0,"wood":4},
 	"steel_armor":{"tier":2,"level":6,"tool":3,"iron":0,"steel":12,"wood":6},
@@ -75,7 +82,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -123,6 +130,9 @@ func wear_tool(id: String) -> bool:
 	p.tool_wear=mini(int(TOOL_LIFE[tool_tier(id)]),int(p.get("tool_wear",0))+1)
 	return tool_remaining(id)==0
 
+func repair_discount(id: String, cost: int) -> int:
+	return maxi(1,cost-skill_rank(id,"maintenance")) if survival_mode else cost
+
 func repair_tool(id: String, bench: bool) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty() or not bench: return "Use a bancada (F8)"
@@ -130,6 +140,7 @@ func repair_tool(id: String, bench: bool) -> String:
 	if tier==0 or int(p.get("tool_wear",0))<=0: return "Ferramenta nao precisa de reparo"
 	var key: String=["wood","stone","iron","steel"][tier]
 	var cost: int=maxi(1,ceili(float(p.get("tool_wear",0))*float([0,4,6,4][tier])/float(TOOL_LIFE[tier])))
+	cost=repair_discount(id,cost)
 	if int(p.get(key,0))<cost: return "Reparo: precisa de %d %s" % [cost,{"stone":"pedra","iron":"ferro","steel":"aco"}[key]]
 	p[key]=int(p.get(key,0))-cost
 	p.tool_wear=0
@@ -164,6 +175,7 @@ func repair_armor(id: String, bench: bool) -> String:
 	if tier==0 or int(p.get("armor_wear",0))<=0: return "Armadura nao precisa de reparo"
 	var key: String="iron" if tier==1 else "steel"
 	var cost: int=maxi(1,ceili(float(p.get("armor_wear",0))*float(8 if tier==1 else 6)/float(ARMOR_LIFE[tier])))
+	cost=repair_discount(id,cost)
 	if int(p.get(key,0))<cost: return "Reparo: precisa de %d %s" % [cost,"ferro" if tier==1 else "aco"]
 	p[key]=int(p.get(key,0))-cost
 	p.armor_wear=0
@@ -381,13 +393,36 @@ func upgrade(id: String, choice: String) -> bool:
 	p.evolution_stage += 1
 	return true
 
+func magazine_upgraded(id: String, key: String) -> bool:
+	return survival_mode and MAG_UPGRADES.has(key) and key in players.get(id,{}).get("mag_upgrades",[])
+
+func magazine_capacity(id: String) -> int:
+	var key: String=active(id)
+	var base: int=int(WEAPONS[key].capacity)
+	return base+int(MAG_UPGRADES[key].bonus) if magazine_upgraded(id,key) else base
+
+func upgrade_magazine(id: String, key: String, bench: bool) -> String:
+	var p: Dictionary=living(id)
+	if not survival_mode or p.is_empty() or not MAG_UPGRADES.has(key): return "Melhoria indisponivel"
+	if not bench: return "Use a bancada (F8)"
+	if key not in p.get("owned_weapons",[]): return "Fabrique a arma primeiro"
+	if magazine_upgraded(id,key): return "Melhoria ja instalada"
+	var recipe: Dictionary=MAG_UPGRADES[key]
+	if int(p.level)<int(recipe.level): return "Requer nivel %d" % int(recipe.level)
+	if int(p.iron)<int(recipe.iron): return "Ferro insuficiente"
+	p.iron-=int(recipe.iron)
+	var upgrades: Array=p.get("mag_upgrades",[]).duplicate()
+	upgrades.append(key)
+	p.mag_upgrades=upgrades
+	gain(p,8,0)
+	return "Melhoria instalada! Recarregue para usar a capacidade extra."
+
 func reload(id: String) -> bool:
 	var p := living(id)
 	if p.is_empty() or not gun_owned(id) and not has_legend(id): return false
-	var w: Dictionary = WEAPONS[active(id)]
-	if p.reload_at > 0 or p[clip_key(id)] >= w.capacity: return false
+	if p.reload_at > 0 or p[clip_key(id)] >= magazine_capacity(id): return false
 	if not has_legend(id) and p.ammo <= 0: return false
-	p.reload_duration = 0.8 if has_perk(id,"quick_reload") else 1.1
+	p.reload_duration = 1.1*(1.0-0.1*skill_rank(id,"reload")) if survival_mode else (0.8 if has_perk(id,"quick_reload") else 1.1)
 	p.reload_at = time + float(p.reload_duration)
 	return true
 
@@ -450,7 +485,7 @@ func tick(dt: float) -> void:
 		var p: Dictionary = players[id]
 		if p.alive and p.reload_at > 0 and time >= p.reload_at:
 			var key := clip_key(id)
-			var capacity: int = WEAPONS[active(id)].capacity
+			var capacity: int = magazine_capacity(id)
 			var amount := maxi(0, capacity - p[key])
 			if not has_legend(id):
 				amount = mini(amount, p.ammo)
@@ -461,7 +496,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"raw_copper":p.get("raw_copper",0),"copper":p.get("copper",0),"tool_tier":effective_tool_tier(id),"equipment_status":equipment_status(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"raw_copper":p.get("raw_copper",0),"copper":p.get("copper",0),"tool_tier":effective_tool_tier(id),"equipment_status":equipment_status(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"capacity":magazine_capacity(id),"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

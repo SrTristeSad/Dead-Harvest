@@ -10,6 +10,8 @@ var hp := 0
 var gate_open := false
 var gate_panel: Node3D
 var gate_collision: CollisionShape3D
+var door_panel: Node3D
+var door_collision: CollisionShape3D
 var preview := false
 var ghost_material: StandardMaterial3D
 var timber_material: StandardMaterial3D
@@ -58,7 +60,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if kind==6 and is_zero_approx(p[0].x):
 			gate_panel=pivot
 			if not ghost: gate_collision=get_child(get_child_count()-1) as CollisionShape3D
-		var vertical := kind<=1 or kind>=5
+		var vertical := LAYOUT.is_wall(kind) or kind>=5
 		var count := maxi(1,roundi((size.y if vertical else size.z)/0.31))
 		for i in range(count):
 			var plank := size
@@ -80,6 +82,9 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			for x in [-1.0,1.0]:
 				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
 
+	if kind==LAYOUT.DOOR:
+		make_door()
+
 	if kind==8:
 		wire_material=StandardMaterial3D.new()
 		wire_material.albedo_color=Color("60717c")
@@ -88,6 +93,32 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		for y in [0.42,0.92,1.42,1.92]:
 			for z in [-0.20,0.20]:
 				board(self,Vector3(0,y,z),Vector3(3.75,0.055,0.055),wire_material)
+
+func make_door() -> void:
+	door_panel=Node3D.new()
+	add_child(door_panel)
+	door_panel.transform=LAYOUT.door_transform(0.0)
+	var size: Vector3=LAYOUT.DOOR_SIZE
+	for i in range(6):
+		board(door_panel,Vector3(-size.x/2.0+(i+0.5)*size.x/6.0,0,0),Vector3(size.x/6.0-0.008,size.y,size.z),timber_material)
+	for y in [-0.72,0.72]:
+		board(door_panel,Vector3(0,y,0),Vector3(size.x,0.14,0.22),trim_material)
+	for z in [-0.15,0.15]:
+		board(door_panel,Vector3(0.63,-0.1,z),Vector3(0.13,0.08,0.12),trim_material)
+	if not preview:
+		door_collision=CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size=Vector3(size.x,size.y,0.24)
+		door_collision.shape=shape
+		add_child(door_collision)
+		door_collision.transform=door_panel.transform
+
+func set_door_open(value: bool) -> void:
+	if kind!=LAYOUT.DOOR or preview or not is_instance_valid(door_panel): return
+	gate_open=value # Shared persisted state; legacy gates keep their original behavior.
+	door_panel.transform=LAYOUT.door_transform(PI/2.0 if value else 0.0)
+	if is_instance_valid(door_collision): door_collision.transform=door_panel.transform
+	if is_instance_valid(world): world.navigation_dirty=true
 
 func set_powered(value: bool) -> void:
 	if kind!=8 or powered==value: return
@@ -137,4 +168,9 @@ func nav_rects() -> Array:
 		var sz: Vector3=p[1]
 		var size := Vector2(sz.x,sz.z) if turn%2==0 else Vector2(sz.z,sz.x)
 		result.append(Rect2(Vector2(point.x,point.z)-size/2,size))
+	if kind==LAYOUT.DOOR and is_instance_valid(door_panel):
+		var point: Vector3=to_global(door_panel.position)
+		var along_x: bool=(turn%2==0)!=gate_open
+		var size := Vector2(LAYOUT.DOOR_SIZE.x,0.24) if along_x else Vector2(0.24,LAYOUT.DOOR_SIZE.x)
+		result.append(Rect2(Vector2(point.x,point.z)-size/2.0,size))
 	return result

@@ -642,7 +642,7 @@ func tick(dt: float) -> void:
 			var target: Node3D
 			var best := 35.0
 			for piece in world.build_pieces:
-				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4] or (piece.kind==6 and piece.gate_open): continue
+				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4] or (piece.kind in [6,world.BUILD.DOOR] and piece.gate_open): continue
 				var distance: float=piece.position.distance_to(world.player.position)
 				if distance<best:
 					best=distance
@@ -777,7 +777,9 @@ func restore(record: Dictionary) -> void:
 		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]))
 		if is_instance_valid(piece):
 			piece.set_health(int(item[4]))
-			if item.size()>5 and piece.kind==6: piece.set_gate_open(bool(item[5]))
+			if item.size()>5:
+				if piece.kind==6: piece.set_gate_open(bool(item[5]))
+				elif piece.kind==world.BUILD.DOOR: piece.set_door_open(bool(item[5]))
 	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")
 	for at in record.camps: add_camp(at)
 	homestead.restore(record.get("homestead",{}))

@@ -1616,7 +1616,7 @@ func update_interaction_hint(dt: float) -> void:
 		if piece.builder_id=="local":
 			var cost := BUILD.repair_cost(piece.kind,piece.hp)
 			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
-			if piece.kind==6: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
+			if piece.kind in [6,BUILD.DOOR]: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -2210,7 +2210,7 @@ func roof_supports(cell: Vector2i, owner: String, level: int=0) -> int:
 	var total := 0
 	for turn in range(4):
 		var wall := piece_at(BUILD.key(cell,0,turn,level))
-		if is_instance_valid(wall) and wall.get("kind")<=1 and wall.get("builder_id")==owner: total+=1
+		if is_instance_valid(wall) and BUILD.is_wall(int(wall.get("kind"))) and wall.get("builder_id")==owner: total+=1
 	return total
 
 func has_owned_slab(cell: Vector2i, owner: String, level: int) -> bool:
@@ -2223,7 +2223,7 @@ func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int) 
 	if kind==2: return roof_supports(cell,owner,level-1)>=2
 	if has_owned_slab(cell,owner,level): return true
 	# Shared edge can rest on the slab on either side.
-	if kind<=1:
+	if BUILD.is_wall(kind):
 		var neighbor := BUILD.edge(cell,turn)-cell
 		return has_owned_slab(neighbor,owner,level)
 	return false
@@ -2234,7 +2234,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
-	if kind>=5 and level!=0: return "Defesa apenas no solo"
+	if kind>=5 and kind!=BUILD.DOOR and level!=0: return "Defesa apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
@@ -2369,7 +2369,7 @@ func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3) -> Node3
 	var best: Node3D
 	var distance := BUILD.MAINTENANCE_REACH
 	for piece in build_pieces:
-		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.kind!=6 or not piece.gate_open: continue
+		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.kind not in [6,BUILD.DOOR] or not piece.gate_open: continue
 		var delta: Vector3=piece.global_position+Vector3.UP*1.05-origin
 		if delta.length()>distance or delta.normalized().dot(direction)<0.65: continue
 		if not clear_shot(actor,piece): continue
@@ -2406,6 +2406,23 @@ func entrance_occupied(piece: Node3D) -> bool:
 		if node in cars or node.get_parent() in cars: return true
 	return false
 
+func door_sweep_occupied(piece: Node3D) -> bool:
+	# Sample the entire swing, with overlap between samples, not just its endpoints.
+	var shape := BoxShape3D.new()
+	shape.size=Vector3(BUILD.DOOR_SIZE.x+0.04,BUILD.DOOR_SIZE.y,0.46)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape=shape
+	q.collision_mask=15
+	q.exclude=[piece.get_rid()]
+	for step in range(13):
+		q.transform=piece.global_transform*BUILD.door_transform(float(step)*PI/24.0)
+		for result in get_world_3d().direct_space_state.intersect_shape(q,64):
+			var node: Node3D=result.collider
+			if node==player or node in mobs or node in remote_players.values(): return true
+			if node in cars or node.get_parent() in cars: return true
+			if node in build_pieces and node.kind not in [2,3]: return true
+	return false
+
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
 	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
 	if is_instance_valid(actor.get("car")): return "Saia do carro"
@@ -2419,6 +2436,11 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		piece.set_health(BUILD.HEALTH[piece.kind])
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
 		return "Reparada! -%d madeira" % cost
+	if command=="edit_piece" and piece.kind==BUILD.DOOR:
+		if door_sweep_occupied(piece): return "Porta bloqueada"
+		piece.set_door_open(not piece.gate_open)
+		structure_sound("gate_open" if piece.gate_open else "gate_close",piece.global_position+Vector3.UP*1.05)
+		return "Porta aberta" if piece.gate_open else "Porta fechada"
 	if command=="edit_piece" and piece.kind==6:
 		if piece.gate_open and entrance_occupied(piece): return "Portao ocupado"
 		piece.set_gate_open(not piece.gate_open)

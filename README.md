@@ -1,3 +1,9 @@
+# Dead Harvest 0.52 — Portas funcionais
+
+**0.52:** nova peça Parede com porta (14 madeiras, 150 HP), disponível em V no modo construção ou no menu de construção. G abre/fecha a folha a 90 graus sem gastar madeira. Colisão acompanha a folha e navegação é recalculada. A interação verifica o arco de abertura/fechamento contra personagens, veículos e outras peças estruturais. Entradas antigas continuam abertas e editáveis; portões mantêm comportamento anterior. A porta mantém suporte estrutural e seu estado é salvo no formato 18 existente. Sons de portão reutilizados; rotação instantânea, sem animação gradual. Testes de execução pendentes. Ver `CHANGELOG_0.52.md`.
+
+## Histórico 0.51
+
 # Dead Harvest 0.51 — Áudio de construções
 
 **0.51:** sons posicionais de portões, construção, reparo, destruição e abertura de baús. Seis fontes reutilizáveis; ações inválidas, prévias e restauração não emitem som. Não há portas articuladas nas entradas de paredes. Receitas, colisões e salvamentos mantidos. Ver `CHANGELOG_0.51.md`. Testes de execução e avaliação auditiva pendentes.

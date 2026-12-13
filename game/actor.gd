@@ -219,7 +219,7 @@ func _physics_process(dt: float) -> void:
 			windup = 0.0
 			# No hits through walls, or if the player dodges during the animation.
 			if is_instance_valid(barrier_target):
-				if not barrier_target.is_queued_for_deletion() and not (barrier_target.kind==6 and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
+				if not barrier_target.is_queued_for_deletion() and not (barrier_target.kind in [6,world.BUILD.DOOR] and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
 					barrier_target.hit(barrier_damage)
 				barrier_target=null
 			elif distance <= reach + 0.25 and absf(target.y - global_position.y) < 2.0 and can_see_target(prey):
@@ -227,7 +227,7 @@ func _physics_process(dt: float) -> void:
 			recovery = attack_recovery
 	elif stagger > 0 or recovery > 0:
 		face(delta, dt)
-	elif is_instance_valid(raid_target) and not raid_target.is_queued_for_deletion() and not (raid_target.kind==6 and raid_target.gate_open) and not visible:
+	elif is_instance_valid(raid_target) and not raid_target.is_queued_for_deletion() and not (raid_target.kind in [6,world.BUILD.DOOR] and raid_target.gate_open) and not visible:
 		var raid_delta := flat_delta(raid_target.global_position)
 		var obstruction: Node3D=world.pursuit_barrier(self,raid_target.global_position,reach)
 		if is_instance_valid(obstruction):

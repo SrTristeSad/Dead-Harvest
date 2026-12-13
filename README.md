@@ -11,7 +11,7 @@ godot --headless --path . -s tests/exploration_events_067_test.gd
 godot --headless --path . -s tests/consumption_043_test.gd
 ```
 
-Validação real no Godot 4.6.2 via GitHub Actions: **165 scripts verificados, 0 falhas; 6 testes de regressão aprovados**. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49174252029). A validação de mundo e salvamento é uma etapa adicional. [Histórico de correções](docs/CHANGELOG_0.67.md).
+Validação real no Godot 4.6.2 via GitHub Actions: **165 scripts verificados, 0 falhas; 7 testes de regressão aprovados; 61 verificações de mundo e salvamento aprovadas, 0 falhas**. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49174613814). Validação gráfica e de desempenho no Windows permanece pendente. [Histórico de correções](docs/CHANGELOG_0.67.md).
 
 # Dead Harvest 0.67 — Eventos de exploração
 

@@ -9,7 +9,7 @@ static func contact(terrain, origin: Vector3, yaw: float, half_track: float, hal
 	var h: Array[float] = []
 	for offset in [Vector3(-half_track,0,half_wheelbase),Vector3(half_track,0,half_wheelbase),Vector3(-half_track,0,-half_wheelbase),Vector3(half_track,0,-half_wheelbase)]:
 		var point: Vector3=origin+rotation_basis*offset
-		h.append(terrain.height_at(point.x,point.z))
+		h.append(terrain.surface_height_at(point.x,point.z))
 	var front := (h[0]+h[1])*0.5
 	var rear := (h[2]+h[3])*0.5
 	var left := (h[0]+h[2])*0.5

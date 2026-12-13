@@ -5,6 +5,8 @@ const STEP := 2.0
 const EDGE := 122.0
 const SIDE := 123
 var heights := PackedFloat32Array()
+var bridge: Dictionary = {}
+const BRIDGE = preload("res://game/rural_bridge.gd")
 var hills: Array[Vector4] = []
 const WATER_Y := -0.12
 var river_side := 1.0
@@ -44,6 +46,7 @@ func movement_factor(position: Vector3, foot_offset: float, vehicle: bool=false)
 
 
 func generate(seed_value: int, town: bool=false) -> void:
+	bridge.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed=seed_value ^ 751971
 	hills.clear()
@@ -89,6 +92,14 @@ func height_at(x: float, z: float) -> float:
 	# Same diagonal and planar interpolation as collision triangles.
 	if u+v<=1.0: return a+(b-a)*u+(c-a)*v
 	return d+(c-d)*(1.0-u)+(b-d)*(1.0-v)
+
+# Only vehicle contact and surface loot use the deck; terrain generation,
+# water depth and site placement retain the natural height grid.
+func surface_height_at(x: float,z: float) -> float:
+	var h := height_at(x,z)
+	if not bridge.is_empty() and BRIDGE.bounds(bridge).has_point(Vector2(x,z)):
+		return maxf(h,BRIDGE.height(bridge,x))
+	return h
 
 func grounded(p: Vector3) -> Vector3:
 	return Vector3(p.x,height_at(p.x,p.z),p.z)

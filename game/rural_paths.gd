@@ -24,7 +24,7 @@ static func passable(terrain, p: Vector2, sites: Array) -> bool:
 		if area.grow(HALF_WIDTH+0.1).has_point(p): return false
 	return true
 
-func plan(terrain, sites: Array) -> void:
+func plan(terrain, sites: Array, bridge: Dictionary={}) -> void:
 	cells.clear()
 	routes.clear()
 	if sites.is_empty(): return
@@ -49,6 +49,29 @@ func plan(terrain, sites: Array) -> void:
 	var endpoints: Array[Vector2i]=[]
 	var start := Vector2i(0,4)
 	if not grid.is_point_solid(start): endpoints.append(start)
+	if not bridge.is_empty():
+		var left := grid_id(Vector2(bridge.left,bridge.z))
+		var right := grid_id(Vector2(bridge.right,bridge.z))
+		if grid.region.has_point(left) and grid.region.has_point(right) and not grid.is_point_solid(left) and not grid.is_point_solid(right):
+			# Explicit straight span, never let A* turn into the water.
+			var crossing := PackedVector2Array()
+			for x in range(left.x,right.x+1):
+				var id := Vector2i(x,left.y)
+				cells[id]=true
+				crossing.append(point(id))
+			routes.append(crossing)
+			if not endpoints.is_empty():
+				for bank in [left,right]:
+					var approach := grid.get_id_path(start,bank)
+					if approach.size()<2: continue
+					var route := PackedVector2Array()
+					for id in approach:
+						cells[id]=true
+						route.append(point(id))
+					routes.append(route)
+					break
+			endpoints.append(left)
+			endpoints.append(right)
 	for site in sites:
 		var at: Vector3=site.at
 		var entry := grid_id(Vector2(at.x,at.z+8))

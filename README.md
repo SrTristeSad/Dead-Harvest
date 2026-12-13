@@ -1,3 +1,7 @@
+# Dead Harvest 0.63 — Pontes rurais
+
+**0.63:** uma ponte opcional sobre o rio em mundos novos (layout 5), com rampas, colisão, guarda-corpos, altura considerada pelos veículos e indicação no minimapa. Os layouts 1–4 preservam a geração anterior. Ver `CHANGELOG_0.63.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.62 — Caminhos rurais
 
 **0.62:** caminhos de terra procedurais em mundos novos (layout 4), com rotas secas entre locais alcançáveis, vegetação afastada do corredor e marcação no minimapa. Os layouts 1–3 mantêm a geração anterior. Sem pontes nem alteração do relevo. Ver `CHANGELOG_0.62.md`. Testes no Godot pendentes.

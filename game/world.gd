@@ -30,6 +30,7 @@ const MAP_LAYOUT = preload("res://game/map_layout.gd")
 var layout := MAP_LAYOUT.new()
 const RURAL_PATHS = preload("res://game/rural_paths.gd")
 var rural_paths := RURAL_PATHS.new()
+const RURAL_BRIDGE = preload("res://game/rural_bridge.gd")
 var road_mask: Image
 const GROUND_COVER = preload("res://game/ground_cover.gd")
 const TERRAIN = preload("res://game/terrain.gd")
@@ -325,7 +326,7 @@ func start_match(replica: bool) -> void:
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
 		# Do not add new structures to a legacy world with player-built bases.
-		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,4)
+		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,5)
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
@@ -430,6 +431,7 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 	var v := Vector2(p.x,p.z)
 	if not terrain.dry_area(v,clearance): return false
+	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).grow(clearance).has_point(v): return false
 	if absf(p.x)>MAP_EDGE-2-clearance or absf(p.z)>MAP_EDGE-2-clearance: return false
 	for rect in building_bounds:
 		if rect.grow(clearance).has_point(v): return false
@@ -572,7 +574,10 @@ func make_world() -> void:
 	if is_instance_valid(survival):
 		survival.make_exploration()
 		if survival.exploration_layout>=4:
-			rural_paths.plan(terrain,survival.settlement.sites)
+			if survival.exploration_layout>=5:
+				terrain.bridge=RURAL_BRIDGE.choose(terrain,survival.settlement.sites)
+				if not terrain.bridge.is_empty(): make_rural_bridge()
+			rural_paths.plan(terrain,survival.settlement.sites,terrain.bridge)
 			if not network.dedicated and not rural_paths.routes.is_empty():
 				road_mask=rural_paths.make_mask()
 				terrain_material.set_shader_parameter("road_mask",ImageTexture.create_from_image(road_mask))
@@ -598,6 +603,35 @@ func make_world() -> void:
 		add_child(ground_cover)
 		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open)
 		GRAPHICS.apply_cover(ground_cover,graphics_quality)
+
+func make_rural_bridge() -> void:
+	var bridge: Dictionary=terrain.bridge
+	var root := StaticBody3D.new()
+	root.name="RuralBridge"
+	add_child(root)
+	var deck := MeshInstance3D.new()
+	deck.mesh=RURAL_BRIDGE.deck_mesh(bridge)
+	var material := color_mat(Color("967754"))
+	material.albedo_texture=preload("res://assets/construction/wood_grain.png")
+	deck.material_override=material
+	root.add_child(deck)
+	var col := CollisionShape3D.new()
+	var shape := deck.mesh.create_trimesh_shape()
+	shape.backface_collision=true
+	col.shape=shape
+	root.add_child(col)
+	# Rails cover the flat span only, leaving both ramps unobstructed.
+	for area in RURAL_BRIDGE.rail_bounds(bridge):
+		var c: Vector2=area.get_center()
+		var pos := Vector3(c.x,RURAL_BRIDGE.DECK_Y+0.35,c.y)
+		var size := Vector3(area.size.x,0.70,area.size.y)
+		box(self,pos,size,Color("5d4833"),true)
+		mark_solid(pos,size)
+		for x in range(ceili(area.position.x),floori(area.end.x)+1,3):
+			box(root,Vector3(x,RURAL_BRIDGE.DECK_Y+0.42,c.y),Vector3(0.20,0.84,0.26),Color("76583c"))
+	# Decorative beams below the deck; they do not obstruct the river.
+	for x in range(roundi(bridge.left+RURAL_BRIDGE.RAMP),roundi(bridge.right-RURAL_BRIDGE.RAMP)+1,4):
+		box(root,Vector3(x,RURAL_BRIDGE.DECK_Y-0.10,bridge.z),Vector3(0.28,0.20,RURAL_BRIDGE.HALF_WIDTH*2.0),Color("614b34"))
 
 func make_daylight() -> void:
 	var env := WorldEnvironment.new()
@@ -1366,7 +1400,7 @@ func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void
 		var center: Vector3=visual.to_global(anchor)
 		var travel := 0.0
 		if pose.near:
-			travel=VEHICLE_GROUND.suspension_travel(terrain.height_at(center.x,center.z),center.y-radius)
+			travel=VEHICLE_GROUND.suspension_travel(terrain.surface_height_at(center.x,center.z),center.y-radius)
 		# Convert world-up suspension travel to the scaled model parent's space.
 		var parent_basis: Basis=wheel.get_parent().global_transform.basis
 		var target: Vector3=rest+parent_basis.inverse()*Vector3(0,travel,0)
@@ -1452,7 +1486,7 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 		var end:=size.z/2+0.95
 		for offset in [Vector3(side,0,0),Vector3(-side,0,0),Vector3(0,0,end),Vector3(0,0,-end)]:
 			var candidate: Vector3=car.global_position+Vector3(0,1.0,0)+actor.transform.basis*offset
-			candidate.y=maxf(candidate.y,terrain.height_at(candidate.x,candidate.z)+1.0)
+			candidate.y=maxf(candidate.y,terrain.surface_height_at(candidate.x,candidate.z)+1.0)
 			var query:=PhysicsShapeQueryParameters3D.new()
 			query.shape=walking_shape
 			query.transform=Transform3D(Basis.IDENTITY,candidate)
@@ -1516,7 +1550,7 @@ func toggle_vehicle(actor, id: String) -> String:
 	for x in [-1.0,1.0]:
 		for z in [-1.0,1.0]:
 			var corner := chosen.global_position+Basis(Vector3.UP,chosen.rotation.y)*Vector3(x*size.x/2,0,z*size.z/2)
-			entry_position.y=maxf(entry_position.y,terrain.height_at(corner.x,corner.z)+size.y/2+0.06)
+			entry_position.y=maxf(entry_position.y,terrain.surface_height_at(corner.x,corner.z)+size.y/2+0.06)
 	query.transform=Transform3D(Basis(Vector3.UP,chosen.rotation.y),entry_position)
 	query.exclude=[actor.get_rid(),parked.get_rid()]
 	query.collision_mask=15
@@ -2131,6 +2165,7 @@ func make_map_texture() -> void:
 			elif road_mask!=null:
 				var road := road_mask.get_pixel(x*4+2,z*4+2).r
 				color=color.lerp(Color("a98b61"),road)
+			if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).has_point(point): color=Color("c5a47a")
 			if h>0.5 and fposmod(h,2.0)<0.20: color=color.darkened(0.18)
 			image.set_pixel(x,z,color)
 	map_texture=ImageTexture.create_from_image(image)
@@ -2356,6 +2391,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if kind==3 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level))): return "Rampa precisa de saída livre"
 	if kind==2 and level>0 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level-1))): return "Rampa precisa de saída livre"
 	var area := BUILD.footprint(cell,kind,turn)
+	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).grow(0.25).intersects(area): return "Nao construa na ponte"
 	var cell_center := BUILD.center(cell)
 	if not terrain.dry_area(Vector2(cell_center.x,cell_center.z),3.0): return "Nao construa na agua"
 	if not terrain.flat_area(Rect2(Vector2(cell_center.x-2.1,cell_center.z-2.1),Vector2(4.2,4.2))): return "Construa em terreno plano"
@@ -2659,6 +2695,8 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	var crate := Node3D.new()
 	add_child(crate)
 	crate.global_position=at
+	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).has_point(Vector2(at.x,at.z)):
+		crate.global_position.y=maxf(at.y,terrain.surface_height_at(at.x,at.z))
 	crate.set_meta("loot",LOOT.ground_contents(items) if rules.survival_mode else LOOT.contents(items))
 	crate.set_meta("expiry",expiry)
 	crate.set_meta("supply",supply)

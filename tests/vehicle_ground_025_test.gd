@@ -7,7 +7,7 @@ class TestSlope:
 	extends RefCounted
 	var slope_x := 0.0
 	var slope_z := 0.0
-	func height_at(x: float,z: float) -> float:
+	func surface_height_at(x: float,z: float) -> float:
 		return x*slope_x+z*slope_z
 
 func check(ok: bool, description: String) -> void:

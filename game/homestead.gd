@@ -90,7 +90,8 @@ func craft(kind: String) -> String:
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"ammo":
-			return "+%d balas na reserva" % RULES.SURVIVAL_AMMO_BATCH if survival.world.rules.craft("local") else "Precisa de %d ferro" % RULES.SURVIVAL_AMMO_COST
+			if not survival.bench_access(): return "Use a bancada de trabalho (F8)"
+			return "+%d balas na reserva" % RULES.SURVIVAL_AMMO_BATCH if survival.world.rules.craft("local",true) else "Precisa de %d ferro" % RULES.SURVIVAL_AMMO_COST
 	return "Receita desconhecida"
 
 func oval(parent: Node3D, at: Vector3, scale_value: Vector3, tint: Color) -> void:

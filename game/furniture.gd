@@ -93,7 +93,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size=0.004
 	label.font_size=32
-	label.text="BAU | F2" if kind=="chest" else ("BANCADA | N" if kind=="bench" else "CAMA | F3")
+	label.text="BAU | F2" if kind=="chest" else ("BANCADA | F8" if kind=="bench" else "CAMA | F3")
 	node.add_child(label)
 	var clean := {}
 	for key in KEYS: clean[key]=clampi(int(stock.get(key,0)),0,CAPACITY)
@@ -110,7 +110,11 @@ func use(kind: String) -> void:
 			w.message("F2: bau | F3: cama | F8: bancada")
 			return
 		if kind=="chest": open(index)
-		elif kind=="bench": survival.open_market(true)
+		elif kind=="bench":
+			if w.player.global_position.distance_to(pieces[index].at)>=3.5 or not survival.near_bench():
+				w.message("Aproxime-se da bancada para usar F8.")
+				return
+			survival.open_market(true,true)
 		else:
 			active_bed=index
 			update_beds()
@@ -131,7 +135,7 @@ func use(kind: String) -> void:
 	if kind=="bed":
 		active_bed=pieces.size()-1
 		update_beds()
-	w.message("Bau construido. Mire e use F2." if kind=="chest" else ("Bancada construida. N para fabricar perto dela." if kind=="bench" else "Cama instalada. Renascimento definido."))
+	w.message("Bau construido. Mire e use F2." if kind=="chest" else ("Bancada construida. Aproxime-se, mire nela e use F8." if kind=="bench" else "Cama instalada. Renascimento definido."))
 
 func bounds() -> Array:
 	var result: Array=[]

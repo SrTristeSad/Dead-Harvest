@@ -58,7 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2:
 				build_mode=false
 				if world.rules.gun_owned("local"): tool_mode=false
-				else: world.message("Fabrique uma arma no menu N")
+				else: world.message("Fabrique uma arma na bancada (F8)")
 			KEY_L:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 					flashlight_enabled=not flashlight_enabled
@@ -94,7 +94,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F5:
 				if is_instance_valid(world.survival): world.survival.request("save")
 			KEY_T: world.submit_loot()
-			KEY_C: world.action("craft")
+			KEY_C:
+				if not world.rules.survival_mode: world.action("craft")
+				else: world.message("Munição: use a bancada de trabalho (F8)")
 			KEY_R: world.action("reload")
 			KEY_F: world.action("eat")
 			KEY_G: world.submit_maintenance("edit_piece")

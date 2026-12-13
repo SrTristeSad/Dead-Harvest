@@ -1,6 +1,6 @@
-# Dead Harvest 0.09.1 — Fabricação de munição
+# Dead Harvest 0.09.2 — Bancada de trabalho
 
-A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. C, N ou Tab permitem fabricar; R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
+A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
 Godot 4.6, 3D em primeira pessoa, single-player offline. Nova direção: coleta, fabricação, evolução, exploração e defesa contra zumbis. Não há cidade, comércio, dinheiro, NPCs sociais ou relacionamentos no jogo ativo. Os locais abandonados continuam como pontos de exploração. Os modelos originais foram mantidos.
 
@@ -13,15 +13,15 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 1. Comece com ferramenta de madeira, sem arma de fogo, duas comidas e duas sementes.
 2. Use 1 e clique em árvores para madeira, rochas para pedra. A ferramenta de madeira também extrai pedra de depósitos de ferro.
 3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos de ferro dão ferro.
-4. F8: construa bancada (12 madeira) mirando no terreno livre; fique próximo dela e abra N. Armas não são concedidas ao subir de nível.
-5. N: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição é fabricada separadamente com ferro (C ou N) e R recarrega. Trocar de arma devolve o carregador à reserva comum.
+4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
+5. F8 na bancada: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição também exige a bancada física; R recarrega. Trocar de arma devolve o carregador à reserva comum.
 6. Ganhe XP por coleta, combate, exploração, fabricação, pesca, construção e colheita. F7: invista um ponto por nível ganho em sete habilidades, três graus cada: coleta (+2 madeira/+1 pedra), mineração (+2 ferro), combate (+15% dano), vitalidade (+15 HP), agilidade (+8% velocidade), agricultura (+1 produto por colheita), sobrevivência (-10% consumo de fome/sede). Nível máximo 22. Não há seleção antiga de armas por XP.
 7. M: procure sementes no solo natural seco. Cada região de 4x4 m só rende novamente após 180 segundos de jogo; há chance de encontrar uma galinha selvagem, que Y permite instalar. É uma abstração provisória de busca, não um animal solto com IA. O seleciona cultura; I planta/colhe. Cozinhe perto de fogueira usando N.
 8. Defenda a base de zumbis. Construções, baús, camas, plantações, pesca e armadilhas permanecem. Morte deixa madeira/ferro/pedra/comida no chão; equipamentos e habilidades persistem; munição carregada e reserva são perdidas. Baús e propriedade permanecem.
 
 ## Controles
 
-WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, C munição, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes, N fabricação, P pescar, Y galinhas, Tab mochila, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 bancada, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes, N fabricação, P pescar, Y galinhas, Tab mochila, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 

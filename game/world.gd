@@ -925,10 +925,12 @@ func action(kind: String) -> void:
 		network.request_action.rpc_id(1,kind)
 		return
 	if not kind in ["craft","reload","eat"]: return
+	if kind=="craft" and rules.survival_mode:
+		message("Use a bancada de trabalho (F8) para fabricar munição.")
+		return
 	var ok=rules.call(kind, "local")
 	if kind=="craft":
-		if rules.survival_mode: message("+%d balas na reserva" % RULES.SURVIVAL_AMMO_BATCH if ok else "Munição: precisa de %d ferro" % RULES.SURVIVAL_AMMO_COST)
-		else: message("Munição criada" if ok else "Obtenha ferro")
+		message("Munição criada" if ok else "Obtenha ferro")
 	if kind=="eat":
 		if is_instance_valid(survival):
 			if ok: survival.hunger=minf(100.0,survival.hunger+30.0)

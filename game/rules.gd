@@ -210,11 +210,11 @@ func active(id: String) -> String:
 func clip_key(id: String) -> String:
 	return "legend_clip" if has_legend(id) else "clip"
 
-func craft(id: String) -> bool:
+func craft(id: String, at_bench: bool=false) -> bool:
 	var p := living(id)
 	if p.is_empty(): return false
 	if survival_mode:
-		if int(p.iron)<SURVIVAL_AMMO_COST: return false
+		if not at_bench or int(p.iron)<SURVIVAL_AMMO_COST: return false
 		p.iron-=SURVIVAL_AMMO_COST
 		p.ammo+=SURVIVAL_AMMO_BATCH
 		gain(p,3,0)

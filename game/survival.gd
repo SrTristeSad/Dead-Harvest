@@ -49,6 +49,7 @@ func _ready() -> void:
 var forage_cells: Dictionary={}
 var skill_buttons: Dictionary={}
 var gear_buttons: Dictionary={}
+var ammo_button: Button
 var recovered_sites: Array[int]=[]
 var active_shop := ""
 var world
@@ -257,12 +258,16 @@ func drink() -> void:
 
 func near_bench() -> bool:
 	for item in furniture.pieces:
-		if item.kind=="bench" and world.player.global_position.distance_to(item.at)<3.5: return true
+		if item.kind=="bench" and is_instance_valid(item.node) and not item.node.is_queued_for_deletion() and world.player.global_position.distance_to(item.at)<3.5: return true
 	return false
 
-func open_market(crafting: bool=true) -> void:
+func bench_access() -> bool:
+	return market_open and active_shop=="bench" and near_bench() and not is_instance_valid(world.player.car) and not world.rules.living("local").is_empty()
+
+func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	if market_open: return
-	active_shop="craft" if crafting else "skills"
+	if at_bench and not near_bench(): return
+	active_shop=("bench" if at_bench else "craft") if crafting else "skills"
 	market_open=true
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	market_layer=CanvasLayer.new()
@@ -282,20 +287,26 @@ func open_market(crafting: bool=true) -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(column)
 	var title := Label.new()
-	title.text="FABRICACAO E COZINHA" if crafting else "HABILIDADES DE SOBREVIVENCIA"
+	title.text=("BANCADA DE TRABALHO" if at_bench else "FABRICACAO BASICA E COZINHA") if crafting else "HABILIDADES DE SOBREVIVENCIA"
 	title.add_theme_font_size_override("font_size",25)
 	column.add_child(title)
 	market_status=Label.new()
 	column.add_child(market_status)
 	skill_buttons.clear()
 	gear_buttons.clear()
+	ammo_button=null
 	if crafting:
 		for key in RULES.GEAR:
 			var button := Button.new()
 			button.pressed.connect(trade.bind("gear_"+str(key)))
 			column.add_child(button)
 			gear_buttons[key]=button
-		for row in [["Municao: +%d balas / %d ferro" % [RULES.SURVIVAL_AMMO_BATCH,RULES.SURVIVAL_AMMO_COST],"ammo"],["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 2 hortalicas (fogueira)","cook_greens"],["Cozinhar 2 cenouras (fogueira)","cook_carrot"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"]]:
+		if at_bench:
+			ammo_button=Button.new()
+			ammo_button.text="Municao: +%d balas / %d ferro" % [RULES.SURVIVAL_AMMO_BATCH,RULES.SURVIVAL_AMMO_COST]
+			ammo_button.pressed.connect(trade.bind("ammo"))
+			column.add_child(ammo_button)
+		for row in [["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 2 hortalicas (fogueira)","cook_greens"],["Cozinhar 2 cenouras (fogueira)","cook_carrot"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"]]:
 			var button := Button.new()
 			button.text=row[0]
 			button.pressed.connect(trade.bind(str(row[1])))
@@ -320,12 +331,14 @@ func update_market() -> void:
 	if not is_instance_valid(market_status): return
 	var p: Dictionary=world.rules.living("local")
 	if p.is_empty(): return
-	if active_shop=="craft":
-		market_status.text="Madeira %d | Pedra %d | Ferro %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"proxima" if near_bench() else "distante (F8)",int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
+	if active_shop in ["craft","bench"]:
+		if is_instance_valid(ammo_button): ammo_button.disabled=not bench_access() or int(p.iron)<RULES.SURVIVAL_AMMO_COST
+		market_status.text="Madeira %d | Pedra %d | Ferro %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
 			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2)
 			gear_buttons[key].text=(str(r.name)+" | "+("Equipar" if key in p.owned_weapons else "Fabricada")) if owned else "%s | %d madeira / %d pedra / %d ferro | Nv %d%s" % [r.name,r.wood,r.stone,r.iron,r.level," + bancada" if r.bench else ""]
+			gear_buttons[key].disabled=bool(r.bench) and not owned and not bench_access()
 	else:
 		market_status.text="Nivel %d | XP %d | Pontos disponiveis: %d\nGanhe XP coletando, fabricando, plantando e combatendo." % [int(p.level),int(p.xp),int(p.skill_points)]
 		for key in skill_buttons:
@@ -338,12 +351,12 @@ func trade(kind: String) -> void:
 	if not market_open: return
 	if active_shop=="skills" and kind.begins_with("skill_"):
 		trade_feedback.text="Habilidade melhorada" if world.rules.spend_skill("local",kind.trim_prefix("skill_")) else "Sem ponto ou grau maximo"
-	elif active_shop=="craft" and kind.begins_with("gear_"):
+	elif active_shop in ["craft","bench"] and kind.begins_with("gear_"):
 		var key := kind.trim_prefix("gear_")
-		trade_feedback.text=world.rules.craft_gear("local",key,near_bench())
+		trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
 		if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
 		elif key in ["stone_tool","iron_tool"]: world.player.tool_mode=true
-	elif active_shop=="craft":
+	elif active_shop in ["craft","bench"]:
 		trade_feedback.text=homestead.craft(kind)
 	else: return
 	update_market()
@@ -363,6 +376,9 @@ func on_death() -> void:
 	thirst=80.0
 
 func tick(dt: float) -> void:
+	if market_open and active_shop=="bench" and not bench_access():
+		close_market()
+		world.message("Bancada fora de alcance.")
 	if not pending.is_empty():
 		var cmd := pending
 		pending=""

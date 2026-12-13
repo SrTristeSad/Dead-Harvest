@@ -1,7 +1,7 @@
 extends RefCounted
 ## Persistent knowledge, never a tradable or droppable inventory resource.
 const ORDER := ["rifle", "heavy", "steel_armor"]
-const NAMES := {"rifle":"Rifle", "heavy":"Arma pesada", "steel_armor":"Armadura de aco"}
+const NAMES := {"rifle":"Rifle", "heavy":"Arma pesada", "steel_armor":"Armadura balística"}
 
 static func for_site(site_id: int, site_count: int) -> Array[String]:
 	var result: Array[String]=[]

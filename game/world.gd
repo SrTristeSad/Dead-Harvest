@@ -1192,7 +1192,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
 	var died=rules.hurt("local", amount, killer,use_armor)
-	if armor_before>0 and rules.armor_remaining("local")==0: message("Armadura danificada! Repare na bancada (F8).")
+	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (F8).")
 	if died==true:
 		drop_death_loot("local",player.global_position)
 		loot_requested=false

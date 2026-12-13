@@ -444,7 +444,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 				mod_button.pressed.connect(trade.bind("mag_"+str(key)))
 				column.add_child(mod_button)
 				magazine_buttons[key]=mod_button
-			for row in [["iron_armor","Armadura de ferro | 18 ferro + 4 madeira | Nv 3"],["steel_armor","Armadura de aco | 12 aco + 6 madeira | Nv 6"],["repair_tool","Reparar ferramenta (custo conforme desgaste)"],["repair_armor","Reparar armadura (custo conforme desgaste)"]]:
+			for row in [["iron_armor","Colete improvisado | 18 ferro + 4 madeira | Nv 3"],["steel_armor","Armadura balística | 12 aco + 6 madeira | Nv 6"],["repair_tool","Reparar ferramenta (custo conforme desgaste)"],["repair_armor","Reparar proteção do torso (custo conforme desgaste)"]]:
 				var equip_button := Button.new()
 				equip_button.text=str(row[1])
 				equip_button.pressed.connect(trade.bind(str(row[0])))
@@ -496,7 +496,7 @@ func update_market() -> void:
 			elif key=="repair_armor": disabled=disabled or int(p.get("armor_wear",0))<=0
 			if key=="steel_armor":
 				var known: bool=BLUEPRINTS.known(p,key)
-				equipment_buttons[key].text="Armadura de aco | 12 aco + 6 madeira | Nv 6"+("" if known else " | Projeto desconhecido")
+				equipment_buttons[key].text="Armadura balística | 12 aco + 6 madeira | Nv 6"+("" if known else " | Projeto desconhecido")
 				disabled=disabled or not known
 			equipment_buttons[key].disabled=disabled
 		for key in gear_buttons:

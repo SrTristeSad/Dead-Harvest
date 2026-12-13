@@ -1,3 +1,9 @@
+# Dead Harvest 0.41 — Proteção tática
+
+Coletes modernos de sobrevivência, não conjuntos medievais: colete improvisado e armadura balística (colete tático com placas). Tab: selecione a peça na grade e clique em Vestir; Retirar devolve a peça ao inventário se houver espaço. Ícones distintos no torso, mochila, barra e recipientes. A redução de dano e a durabilidade são valores fictícios de jogo, não especificações balísticas. Receitas, níveis, IDs internos e formato de salvamento 18 mantidos; peças antigas são apresentadas com os novos nomes e preservam desgaste. Não foram adicionados modelos 3D de roupas nem peças para cabeça e pernas.
+
+## Histórico 0.40
+
 # Dead Harvest 0.40 — Armaduras no inventário físico
 
 Armaduras de ferro/aço retiradas do torso ocupam um espaço cada nas mãos ou mochila; podem ser movidas, armazenadas em baús/porta-malas ou largadas e recolhidas com a mesma durabilidade. Tab mantém os botões de equipar e retirar. Trocar uma peça pela outra reutiliza seu espaço; retirar ou fabricar outra armadura quando a peça anterior não couber é bloqueado, sem consumir materiais. Reservas antigas são sincronizadas com os espaços livres; excedentes permanecem recuperáveis. Mantida uma peça de cada tipo em posse do jogador e proteção/reparo somente da equipada. As peças carregadas continuam preservadas após morte, como os demais equipamentos. Formato de salvamento 18 mantido; testes adicionados, execução pendente.

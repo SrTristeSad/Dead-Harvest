@@ -42,9 +42,10 @@ const SKILLS = {
 }
 const TOOL_NAMES = ["Ferramenta de madeira","Ferramenta de pedra","Ferramenta de ferro","Ferramenta de aco"]
 const TOOL_LIFE := [0, 90, 180, 300]
-const ARMOR_NAMES := ["Sem armadura", "Armadura de ferro", "Armadura de aco"]
-const ARMOR_LIFE := [0, 100, 220]
-const ARMOR_REDUCTION := [0.0, 0.25, 0.40]
+const PROTECTION = preload("res://game/protection.gd")
+const ARMOR_NAMES = PROTECTION.NAMES
+const ARMOR_LIFE = PROTECTION.LIFE
+const ARMOR_REDUCTION = PROTECTION.REDUCTION
 const SMELT_RECIPES = {
 	"iron":{"name":"Ferro refinado","input":"raw_iron","amount":5,"output":"iron","yield":5,"seconds":10.0},
 	"copper":{"name":"Cobre refinado","input":"raw_copper","amount":5,"output":"copper","yield":5,"seconds":12.0},
@@ -281,7 +282,7 @@ func craft_armor(id: String, key: String, bench: bool) -> String:
 	if not survival_mode or p.is_empty() or not ARMOR_RECIPES.has(key): return "Receita indisponivel"
 	if not bench: return "Use a bancada (F8)"
 	var r: Dictionary=ARMOR_RECIPES[key]
-	if owns_armor(id,int(r.tier)): return "Armadura ja fabricada; use reparo"
+	if owns_armor(id,int(r.tier)): return "Proteção ja fabricada; use reparo"
 	if not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tool): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tool)+1]
 	for material in ["wood","iron","steel"]:
@@ -292,7 +293,7 @@ func craft_armor(id: String, key: String, bench: bool) -> String:
 	var old: int=armor_tier(id)
 	if old!=0:
 		var index: int=trial.carry_slots.find("")
-		if index<0: return "Sem espaço para guardar a armadura equipada"
+		if index<0: return "Sem espaço para guardar a proteção equipada"
 		if not trial.get("armor_reserve") is Dictionary: trial.armor_reserve={}
 		trial.armor_reserve[str(old)]=armor_piece_wear(id,old)
 		trial.carry_slots[index]="armor:%d" % old
@@ -301,20 +302,20 @@ func craft_armor(id: String, key: String, bench: bool) -> String:
 	CARRY.sync(trial)
 	p.merge(trial,true)
 	gain(p,25,0)
-	return "Armadura fabricada e equipada!"
+	return "Proteção fabricada e equipada!"
 
 func repair_armor(id: String, bench: bool) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty() or not bench: return "Use a bancada (F8)"
 	var tier: int=armor_tier(id)
-	if tier==0 or int(p.get("armor_wear",0))<=0: return "Armadura nao precisa de reparo"
+	if tier==0 or int(p.get("armor_wear",0))<=0: return "Proteção nao precisa de reparo"
 	var key: String="iron" if tier==1 else "steel"
 	var cost: int=maxi(1,ceili(float(p.get("armor_wear",0))*float(8 if tier==1 else 6)/float(ARMOR_LIFE[tier])))
 	cost=repair_discount(id,cost)
 	if int(p.get(key,0))<cost: return "Reparo: precisa de %d %s" % [cost,"ferro" if tier==1 else "aco"]
 	p[key]=int(p.get(key,0))-cost
 	p.armor_wear=0
-	return "Armadura reparada!"
+	return "Proteção reparada!"
 
 func equipment_status(id: String) -> String:
 	var item: Dictionary=active_tool(id)

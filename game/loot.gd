@@ -1,5 +1,6 @@
 extends RefCounted
 ## Death/supply loot remains resource-only. Manual drops have a separate payload.
+const PROTECTION = preload("res://game/protection.gd")
 const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings"]
 const REACH := 2.8
 const LIFETIME := 180.0
@@ -25,7 +26,7 @@ static func ground_contents(raw: Dictionary) -> Dictionary:
 			result.equipment={"kind":kind,"tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])}
 		elif kind=="armor" and int(item.get("tier",0)) in [1,2]:
 			var tier: int=int(item.tier)
-			result.equipment={"kind":"armor","tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,100,220][tier])}
+			result.equipment={"kind":"armor","tier":tier,"wear":clampi(int(item.get("wear",0)),0,PROTECTION.LIFE[tier])}
 		elif kind=="rod":
 			result.equipment={"kind":"rod","tier":0,"wear":0}
 		elif kind=="gun" and str(item.get("model","")) in ["pistol","rifle","heavy"]:
@@ -58,7 +59,7 @@ static func describe(crate: Dictionary) -> String:
 		elif item.kind=="rod": parts.append("Vara de pesca")
 		elif item.kind=="armor":
 			var tier: int=clampi(int(item.tier),1,2)
-			parts.append("Armadura de %s (%d/%d)" % [["","ferro","aço"][tier],[0,100,220][tier]-int(item.wear),[0,100,220][tier]])
+			parts.append("%s (%s)" % [PROTECTION.NAMES[tier],PROTECTION.condition(tier,int(item.wear))])
 		else:
 			var tier: int=clampi(int(item.tier),0,3)
 			var name: String=("Machado" if item.kind=="axe" else "Picareta")+" de "+["madeira","pedra","ferro","aço"][tier]

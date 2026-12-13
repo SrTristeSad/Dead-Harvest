@@ -12,7 +12,7 @@ const GOALS := [
 	["kills", "Elimine 10 zumbis", 10, 20],
 	["survive", "Sobreviva um dia inteiro sem morrer", 720, 25],
 	["sites", "Saqueie um local abandonado", 1, 20],
-	["armor", "Fabrique uma armadura", 1, 20],
+	["armor", "Fabrique um colete de proteção", 1, 20],
 	["steel_tool", "Fabrique uma ferramenta de aço", 3, 30],
 	["power", "Acenda uma luminária elétrica", 1, 25],
 	["skills", "Invista 5 pontos de habilidade", 5, 20],

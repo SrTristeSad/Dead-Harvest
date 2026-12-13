@@ -650,6 +650,7 @@ func make_storage_grid(parent: Control, heading: String, deposit: bool) -> GridC
 
 func card_icon(card: Dictionary) -> String:
 	if card.kind=="equipment":
+		if card.item.kind=="armor": return CARRY.PROTECTION.icon(int(card.item.tier))
 		return {"axe":"axe","pick":"tool","rod":"rod","gun":"weapon","armor":"armor"}.get(card.item.kind,"tool")
 	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
 

@@ -6,6 +6,7 @@ const HOTBAR = preload("res://game/hotbar.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const LOOT = preload("res://game/loot.gd")
 const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
+const PROTECTION_TEXTURES = [preload("res://assets/ui/armor.svg"),preload("res://assets/ui/vest_improvised.svg"),preload("res://assets/ui/vest_ballistic.svg")]
 var carry_buttons: Array[Button]=[]
 var carry_grid: GridContainer
 var carry_title: Label
@@ -186,17 +187,16 @@ func _ready() -> void:
 		if i<CARRY.HANDS: hands.add_child(button)
 		else: carry_grid.add_child(button)
 		carry_buttons.append(button)
-	label(body,"VESTUÁRIO  /  TORSO",16).modulate=Color("b5c9d9")
+	label(body,"PROTEÇÃO  /  TORSO",16).modulate=Color("b5c9d9")
 	var torso := HBoxContainer.new()
 	body.add_child(torso)
-	icon_rect(torso,"armor",36)
+	details.armor_icon=icon_rect(torso,"armor",36)
 	details.armor_slot=label(torso,"Torso vazio",16)
 	details.armor_slot.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	add_button(torso,"armor_remove","Retirar",select_armor.bind(0))
 	var armor_choices := HBoxContainer.new()
 	body.add_child(armor_choices)
-	add_button(armor_choices,"armor_iron","Ferro",select_armor.bind(1))
-	add_button(armor_choices,"armor_steel","Aço",select_armor.bind(2))
+	add_button(armor_choices,"armor_equip","Vestir item selecionado",equip_selected_armor)
 	add_button(body,"backpack","Fabricar mochila: 12 madeira",craft_backpack)
 	var stack_actions := HBoxContainer.new()
 	body.add_child(stack_actions)
@@ -366,7 +366,7 @@ func refresh_carry(own: Dictionary) -> void:
 		quick_titles[i].text=action_name(key) if not key.is_empty() else "Vazio"
 		var item: Dictionary=item_for(key)
 		var icon: String=str({"axe":"axe","pick":"tool","rod":"rod"}.get(item.get("kind",""),"weapon"))
-		if key.begins_with("armor:"): icon="armor"
+		if key.begins_with("armor:"): icon=RULES.PROTECTION.icon(int(key.trim_prefix("armor:")))
 		var stack: Dictionary=CARRY.stack(own,key)
 		if not stack.is_empty():
 			for card in RESOURCE_CARDS:
@@ -396,6 +396,10 @@ func refresh_carry(own: Dictionary) -> void:
 		if not item.is_empty() and int(item.tier)>0: condition=" %d/%d" % [maxi(0,int(RULES.TOOL_LIFE[int(item.tier)])-int(item.wear)),RULES.TOOL_LIFE[int(item.tier)]]
 		button.text=("Mão %d" % (i+1) if i<2 else ("Atalho %d" % (i+1) if i<count else "Mochila %d" % (i-1)))+"\n"+action_name(key)+condition
 		button.tooltip_text=action_name(key)+condition
+		button.icon=null
+		if key.begins_with("armor:"):
+			button.icon=load("res://assets/ui/%s.svg" % RULES.PROTECTION.icon(int(key.trim_prefix("armor:")))) as Texture2D
+			button.add_theme_constant_override("icon_max_width",20)
 		button.modulate=Color("f4c76a") if i==move_from else Color.WHITE
 	for child in tool_list.get_children():
 		tool_list.remove_child(child)
@@ -473,23 +477,30 @@ func add_button(parent: Control, key: String, text: String, callback: Callable) 
 	b.pressed.connect(callback)
 	buttons[key]=b
 
+func equip_selected_armor() -> void:
+	var piece: Dictionary=CARRY.armor_item(carry_state(),slot_key(move_from))
+	if not piece.is_empty(): select_armor(int(piece.tier))
+
 func select_armor(tier: int) -> void:
 	if not opened or not last_view.get("can_equip",false): return
 	if world.rules.equip_armor("local",tier):
+		move_from=-1
+		carry_signature=""
+		apply_selected()
 		world.refresh()
 		update_view()
-	else: world.message("Sem espaço para guardar a armadura equipada.")
+	else: world.message("Sem espaço para guardar a proteção equipada.")
 
 func refresh_armor_slot(can_equip: bool) -> void:
 	var active: int=world.rules.armor_tier("local")
 	var remaining: int=world.rules.armor_remaining("local")
-	details.armor_slot.text="Torso vazio" if active==0 else "%s | %d/%d%s" % [RULES.ARMOR_NAMES[active],remaining,RULES.ARMOR_LIFE[active]," | Danificada" if remaining==0 else ""]
+	details.armor_slot.text="Torso vazio" if active==0 else "%s | %d/%d%s" % [RULES.ARMOR_NAMES[active],remaining,RULES.ARMOR_LIFE[active]," | Danificada" if remaining==0 else " | %d%% proteção" % roundi(float(RULES.ARMOR_REDUCTION[active])*100.0)]
 	buttons.armor_remove.disabled=not can_equip or active==0
-	for tier in [1,2]:
-		var button: Button=buttons.armor_iron if tier==1 else buttons.armor_steel
-		var wear: int=world.rules.armor_piece_wear("local",tier)
-		button.disabled=not can_equip or wear<0 or active==tier
-		button.text="%s | %s" % [RULES.ARMOR_NAMES[tier],"Não está no inventário" if wear<0 else ("Equipada" if active==tier else "%d/%d" % [int(RULES.ARMOR_LIFE[tier])-wear,RULES.ARMOR_LIFE[tier]])]
+	details.armor_icon.texture=PROTECTION_TEXTURES[active]
+	details.armor_slot.tooltip_text=RULES.PROTECTION.description(active)
+	var piece: Dictionary=CARRY.armor_item(carry_state(),slot_key(move_from))
+	buttons.armor_equip.disabled=not can_equip or piece.is_empty()
+	buttons.armor_equip.text="Vestir item selecionado" if piece.is_empty() else "Vestir "+RULES.ARMOR_NAMES[int(piece.tier)]
 
 func update_view() -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.player) or world.data.is_empty(): return
@@ -542,6 +553,9 @@ func update_view() -> void:
 			quick_values[i].text="P: pescar" if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]])
 		elif not CARRY.stack(own,action).is_empty():
 			quick_values[i].text=str(CARRY.stack(own,action).count)
+		elif action.begins_with("armor:"):
+			var piece: Dictionary=CARRY.armor_item(own,action)
+			quick_values[i].text="" if piece.is_empty() else RULES.PROTECTION.condition(int(piece.tier),int(piece.wear))
 		elif action.begins_with("gun:"):
 			quick_values[i].text="%d/%d" % [v.clip,v.capacity] if action=="gun:"+str(own.get("weapon","")) else "Arma"
 		else: quick_values[i].text=""

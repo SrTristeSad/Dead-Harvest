@@ -1,4 +1,6 @@
-# Dead Harvest 0.46 — Modelos de coletes
+# Dead Harvest 0.47 — Animações de pesca
+
+**0.47:** a vara tem movimento de lançamento (0,75 s), espera, fisgada e recolhimento (0,65 s), com mão de apoio visível e movimento da manivela. As poses dependem dos estados de pesca já existentes, sem alterar a espera de 6 a 10 s, janela de fisgada de 3 s, controles, recompensas ou capacidade. Cancelamento, troca de vara, morte e restauração limpam a animação. Ainda não há linha ou boia no mundo. Testes no Godot pendentes.
 
 **0.46:** coletes improvisado e balístico têm modelos 3D procedurais distintos, com painéis de tecido, alças, placas e bolsos. Tab mostra prévia da proteção equipada ou da peça selecionada na mochila, com aparência escurecida conforme o desgaste. A prévia usa um SubViewport isolado, atualizado sob demanda. Caixas com coletes descartados mostram a peça sobre a tampa; a representação é removida se a peça for recolhida, inclusive em retirada parcial. Não altera receitas, atributos, espaços, colisões, IDs ou salvamento 18. Não há avatar vestido completo; os modelos são provisórios. Testes de execução pendentes.
 

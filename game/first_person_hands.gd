@@ -99,9 +99,15 @@ func apply_pose(progress: float, reloading: bool, aim: float) -> void:
 	var tuck: float = clampf(aim,0.0,1.0)*0.05
 	link_arm(right_arm,right_cuff,right+Vector3(0.045,-0.025,0.025),Vector3(0.22-tuck,-0.29,0.39))
 	link_arm(left_arm,left_cuff,left+Vector3(-0.035,-0.025,0.025),Vector3(-0.35+tuck,-0.32,0.40))
-	left_arm.visible=not pick and not resource
-	left_cuff.visible=not pick and not resource
-	left_hand.visible=not pick and not resource
+	left_arm.visible=(not pick and not resource) or equipment_key=="rod_0"
+	left_cuff.visible=left_arm.visible
+	left_hand.visible=left_arm.visible
+
+# Reel movement is cosmetic and applied after the ordinary pose each frame.
+func apply_fishing_reel(offset: Vector3) -> void:
+	if equipment_key!="rod_0" or not is_instance_valid(left_hand): return
+	left_hand.position+=offset
+	link_arm(left_arm,left_cuff,left_hand.position+Vector3(-0.035,-0.025,0.025),Vector3(-0.35,-0.32,0.40))
 
 # Standalone left hand for the second carried item; never drives attack state.
 func configure_support(grip: Vector3) -> void:

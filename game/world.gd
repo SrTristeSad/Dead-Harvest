@@ -1689,6 +1689,14 @@ func update_support_hand(dt: float) -> void:
 	player.support_rig.position=player.support_rig.position.lerp(target,1.0-exp(-dt*15.0))
 	player.support_rig.show()
 
+func update_fishing_viewmodel() -> void:
+	if client_mode or not is_instance_valid(survival): return
+	var pose: Dictionary=survival.homestead.fishing_pose(player.motion_phase)
+	var offset: Vector3=pose.position
+	player.viewmodel.position=PLAYER.VIEWMODEL_REST+offset
+	player.viewmodel.rotation=pose.rotation
+	if is_instance_valid(player.hand_rig): player.hand_rig.apply_fishing_reel(pose.crank)
+
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	player.update_consumption(dt)
@@ -1702,6 +1710,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	if key==player.current_model:
 		if is_instance_valid(player.hand_rig):
 			player.hand_rig.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
+		if key=="rod_0": update_fishing_viewmodel()
 		return
 	player.current_model=key
 	player.hand_rig=null
@@ -1743,6 +1752,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	hands.configure(key,tool_grip)
 	hands.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
 	player.hand_rig=hands
+	if key=="rod_0": update_fishing_viewmodel()
 
 func message(s: String) -> void:
 	notice.text=s

@@ -4,6 +4,9 @@ const RULES = preload("res://game/rules.gd")
 const EGG_TIME := 75.0
 const FISH_TIME := 8.0
 const BITE_TIME := 3.0
+const FISH_MOTION = preload("res://game/fishing_motion.gd")
+var cast_left: float = 0.0
+var reel_left: float = 0.0
 var survival
 var rod := false
 var fish := 0
@@ -67,17 +70,28 @@ func equipped_rod() -> int:
 	if not player.tool_mode or player.empty_hand or player.build_mode or is_instance_valid(player.car): return -1
 	return uid
 
+func cancel_fishing() -> void:
+	fishing=0.0
+	bite=0.0
+	cast_left=0.0
+	reel_left=0.0
+	fishing_rod=-1
+
+func fishing_pose(phase: float) -> Dictionary:
+	return FISH_MOTION.sample(cast_left,fishing,bite,reel_left,phase)
+
 func start_fishing() -> void:
 	var w = survival.world
 	var uid: int=equipped_rod()
-	if uid<0 or ((fishing>0.0 or bite>0.0) and uid!=fishing_rod):
-		fishing=0.0
-		bite=0.0
+	if uid<0 or ((fishing>0.0 or bite>0.0 or reel_left>0.0) and uid!=fishing_rod):
+		cancel_fishing()
 		w.message("Equipe uma vara de pesca na barra rápida (N: fabricar)")
 		return
 	if bite>0.0:
 		bite=0.0
 		if w.player.global_position.distance_to(fishing_at)<=0.9:
+			reel_left=FISH_MOTION.REEL_TIME
+			cast_left=0.0
 			if receive_product("fish",1)==0:
 				w.message("Sem espaço para o peixe. Ele escapou.")
 				return
@@ -88,12 +102,14 @@ func start_fishing() -> void:
 		return
 	if fishing>0.0:
 		w.message("Pescaria cancelada")
-		fishing=0.0
+		cancel_fishing()
 		return
 	if not near_water():
 		w.message("Aproxime-se da margem do rio ou lago")
 		return
 	fishing_rod=uid
+	cast_left=FISH_MOTION.CAST_TIME
+	reel_left=0.0
 	fishing_at=w.player.global_position
 	fishing=randf_range(FISH_TIME-2.0,FISH_TIME+2.0)
 	w.message("Pescando... aguarde a fisgada e pressione P")
@@ -231,19 +247,20 @@ func tend() -> void:
 
 func tick(dt: float) -> void:
 	var w = survival.world
-	if fishing>0.0 or bite>0.0:
+	if fishing>0.0 or bite>0.0 or cast_left>0.0 or reel_left>0.0:
 		if equipped_rod()!=fishing_rod or w.player.global_position.distance_to(fishing_at)>0.9 or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or w.player.build_mode or is_instance_valid(w.player.car):
-			fishing=0.0
-			bite=0.0
+			cancel_fishing()
 			w.message("Pescaria interrompida")
 		elif bite>0.0:
 			bite=maxf(0.0,bite-dt)
 			if bite==0.0: w.message("O peixe escapou")
-		else:
+		elif fishing>0.0:
 			fishing=maxf(0.0,fishing-dt)
 			if fishing==0.0:
 				bite=BITE_TIME
 				w.message("FISGADA! Pressione P agora!")
+	cast_left=maxf(0.0,cast_left-dt)
+	reel_left=maxf(0.0,reel_left-dt)
 	clock+=dt
 	if clock<1.0: return
 	clock=0.0
@@ -273,6 +290,7 @@ func record() -> Dictionary:
 	return {"rod":rod_owned(),"fish":product_count("fish"),"eggs":product_count("eggs"),"chickens":chickens,"pens":saved}
 
 func restore(data: Dictionary) -> void:
+	cancel_fishing()
 	rod=bool(data.get("rod",false))
 	fish=maxi(0,int(data.get("fish",0)))
 	eggs=maxi(0,int(data.get("eggs",0)))

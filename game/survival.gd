@@ -568,8 +568,7 @@ func close_market() -> void:
 
 func on_death() -> void:
 	objectives.death()
-	homestead.fishing=0.0
-	homestead.bite=0.0
+	homestead.cancel_fishing()
 	if market_open: close_market()
 	hunger=80.0
 	thirst=80.0

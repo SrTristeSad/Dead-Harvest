@@ -1,0 +1,57 @@
+extends RefCounted
+## Cosmetic box geometry only. The authoritative collision remains in BuildLayout.
+## Each descriptor is [local center, dimensions, material index].
+const WOOD := 0
+const LIGHT := 1
+const DARK := 2
+const TRIM := 3
+
+static func boards(kind: int, center: Vector3, size: Vector3) -> Array:
+	var result: Array=[]
+	if kind in [2,3,4]:
+		# Stagger end joints across the deck. Leave narrow seams rather than holes.
+		var rows := maxi(1,roundi(size.z/0.38))
+		var width := size.z/rows
+		for row in range(rows):
+			var z := -size.z*0.5+(row+0.5)*width
+			var cut := size.x*(0.35 if row%2==0 else 0.65)
+			var left := cut-0.008
+			var right := size.x-cut-0.008
+			result.append([Vector3(-size.x*0.5+left*0.5,0.022,z),Vector3(left,size.y-0.044,width-0.008),row%3])
+			result.append([Vector3(size.x*0.5-right*0.5,0.022,z),Vector3(right,size.y-0.044,width-0.008),(row+1)%3])
+		for x in [-1.0,0.0,1.0]:
+			result.append([Vector3(x*(size.x*0.5-0.09),-size.y*0.5+0.022,0),Vector3(0.18,0.044,size.z),TRIM])
+		return result
+	if kind==6 and not is_zero_approx(center.x):
+		# Gate posts are continuous columns, not floating horizontal boards.
+		return [[Vector3.ZERO,size,TRIM]]
+	var slats := maxi(1,roundi(size.x/0.30))
+	var step := size.x/slats
+	var depth := size.z*0.76
+	for i in range(slats):
+		result.append([Vector3(-size.x*0.5+(i+0.5)*step,0,0),Vector3(step-0.007,size.y,depth),i%3])
+	# Cross rails on both faces, entirely within the collision envelope.
+	var rail_height := minf(0.16,size.y*0.23)
+	var rail_depth := (size.z-depth)*0.5
+	var rail_levels := [-0.36,0.36]
+	if kind in [6,7,8]: rail_levels=[-0.38,0.0,0.38]
+	for y in rail_levels:
+		for side in [-1.0,1.0]:
+			result.append([Vector3(0,y*size.y,side*(depth*0.5+rail_depth*0.5)),Vector3(size.x,rail_height,rail_depth),TRIM])
+	# Reinforced fences have full-height edge channels; wall jambs stay clear.
+	if kind in [5,6,7,8]:
+		for side in [-1.0,1.0]:
+			result.append([Vector3(side*(size.x*0.5-0.07),0,0),Vector3(0.14,size.y,size.z),TRIM])
+	return result
+
+static func mesh_for(entries: Array, material_index: int) -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var added := false
+	for item in entries:
+		if int(item[2])!=material_index: continue
+		var shape := BoxMesh.new()
+		shape.size=item[1]
+		surface.append_from(shape,0,Transform3D(Basis.IDENTITY,item[0]))
+		added=true
+	return surface.commit() if added else null

@@ -1,5 +1,7 @@
 extends StaticBody3D
 const LAYOUT = preload("res://game/build_layout.gd")
+const VISUAL = preload("res://game/build_visual.gd")
+const WOOD_COLORS := [Color("b88955"),Color("c49a68"),Color("a47a50")]
 var world
 var cell := Vector2i.ZERO
 var kind := 0
@@ -22,6 +24,7 @@ var preview := false
 var ghost_material: StandardMaterial3D
 var timber_material: StandardMaterial3D
 var trim_material: StandardMaterial3D
+var wood_variants: Array[StandardMaterial3D]=[]
 var powered := false
 var wire_material: StandardMaterial3D
 
@@ -40,9 +43,16 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	timber_material=StandardMaterial3D.new()
 	timber_material.albedo_color=Color("b88955")
 	timber_material.roughness=0.95
+	wood_variants=[timber_material]
+	for i in range(1,WOOD_COLORS.size()):
+		var variant := StandardMaterial3D.new()
+		variant.albedo_color=WOOD_COLORS[i]
+		variant.roughness=0.95
+		wood_variants.append(variant)
 	trim_material=StandardMaterial3D.new()
 	trim_material.albedo_color=Color("515955") if kind in [7,8,LAYOUT.REINFORCED_DOOR] else Color("755033")
 	trim_material.roughness=0.9
+	if kind in [7,8,LAYOUT.REINFORCED_DOOR]: trim_material.metallic=0.55
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
 		ghost_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -66,27 +76,16 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if kind==6 and is_zero_approx(p[0].x):
 			gate_panel=pivot
 			if not ghost: gate_collision=get_child(get_child_count()-1) as CollisionShape3D
-		var vertical := LAYOUT.is_wall(kind) or kind>=5
-		var count := maxi(1,roundi((size.y if vertical else size.z)/0.31))
-		for i in range(count):
-			var plank := size
-			var at := Vector3.ZERO
-			if kind in [5,8]:
-				plank=Vector3(size.x,0.16,size.z)
-				at.y=-size.y/2.0+(i+0.5)*size.y/count
-			elif vertical:
-				plank.y=size.y/count-0.012
-				at.y=-size.y/2.0+(i+0.5)*size.y/count
-			else:
-				plank.z=size.z/count-0.012
-				at.z=-size.z/2.0+(i+0.5)*size.z/count
-			board(pivot,at,plank,timber_material)
-		if vertical:
-			for x in [-1.0,1.0]:
-				board(pivot,Vector3(x*(size.x/2.0-0.08),0,0),Vector3(0.14,size.y,0.28),trim_material)
-		else:
-			for x in [-1.0,1.0]:
-				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
+		var entries := VISUAL.boards(kind,p[0],size)
+		for material_index in range(4):
+			var combined := VISUAL.mesh_for(entries,material_index)
+			if combined==null: continue
+			var mesh := MeshInstance3D.new()
+			mesh.mesh=combined
+			var material: StandardMaterial3D=trim_material if material_index==VISUAL.TRIM else wood_variants[material_index]
+			mesh.material_override=ghost_material if ghost else material
+			pivot.add_child(mesh)
+			if ghost: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	if LAYOUT.is_door(kind):
 		make_door()
@@ -228,7 +227,8 @@ func set_valid(ok: bool) -> void:
 
 func set_health(value: int) -> void:
 	hp=clampi(value,0,LAYOUT.HEALTH[kind])
-	if timber_material!=null: timber_material.albedo_color=Color("b88955").darkened(0.40*(1.0-float(hp)/LAYOUT.HEALTH[kind]))
+	for i in range(wood_variants.size()):
+		wood_variants[i].albedo_color=WOOD_COLORS[i].darkened(0.40*(1.0-float(hp)/LAYOUT.HEALTH[kind]))
 
 func hit(amount: int, _attacker: String="") -> void:
 	if preview or world==null or world.client_mode or is_queued_for_deletion() or amount<=0: return

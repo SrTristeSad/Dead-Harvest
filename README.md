@@ -1,3 +1,7 @@
+# Dead Harvest 0.59 — Modelos modulares
+
+**0.59:** paredes e cercas com tábuas verticais e travessas, pisos/tetos/rampas com juntas alternadas e vigas, postes inteiriços. Três tons de madeira, desgaste e geometria agrupada por material. Colisões, encaixe, receitas e salvamento 19 preservados. Ver `CHANGELOG_0.59.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.58 — Encaixe das construções
 
 **0.58:** paredes, portas e cercas encaixam pela borda orientada; a mira usa peças existentes como referência. Pisos e tetos podem ser estendidos mirando perto da borda de uma laje no mesmo nível. O clique usa a célula da prévia, com validação de custo, suporte e colisão pela autoridade. Q continua girando; salvamento 19 e protocolo preservados. Ver `CHANGELOG_0.58.md`. Testes de execução no Godot pendentes.

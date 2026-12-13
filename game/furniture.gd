@@ -312,6 +312,7 @@ func use(kind: String) -> void:
 			w.message(POWER.cost_text(kind))
 			return
 		add_piece(kind,at)
+		w.structure_sound("place",at)
 		w.rules.gain(pack,8,0)
 		match kind:
 			"generator": w.message("Gerador: F11 para abastecer com carvao")
@@ -325,6 +326,7 @@ func use(kind: String) -> void:
 			return
 		pack.stone-=20
 		add_piece(kind,at)
+		w.structure_sound("place",at)
 		w.message("Fornalha construida. Mire e use F9 para abrir.")
 		return
 	var cost := 12 if kind=="chest" else (12 if kind=="bench" else 16)
@@ -332,6 +334,7 @@ func use(kind: String) -> void:
 		w.message("Precisa de %d madeira" % cost)
 		return
 	add_piece(kind,at)
+	w.structure_sound("place",at)
 	if kind=="bed":
 		active_bed=pieces.size()-1
 		update_beds()
@@ -480,6 +483,7 @@ func dismantle() -> void:
 	elif item.kind in ["generator","lamp","sprinkler"]:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
+	w.structure_sound("break",item.at)
 	item.body.collision_layer=0
 	item.node.queue_free()
 	pieces.remove_at(index)
@@ -545,7 +549,9 @@ func open(index: int) -> void:
 	selected_car=null
 	selected_chest=index
 	selected_chest_node=pieces[index].node
-	if chest_access(): open_storage(false)
+	if chest_access():
+		survival.world.structure_sound("chest",pieces[selected_chest].at)
+		open_storage(false)
 
 func chest_access() -> bool:
 	var w=survival.world

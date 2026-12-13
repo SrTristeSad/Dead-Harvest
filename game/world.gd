@@ -18,6 +18,8 @@ const ZOMBIE_AUDIO = preload("res://game/zombie_audio.gd")
 var zombie_audio
 const VEHICLE_AUDIO = preload("res://game/vehicle_audio.gd")
 var vehicle_audio
+const STRUCTURE_AUDIO = preload("res://game/structure_audio.gd")
+var structure_audio
 var ambient_sun_energy := 0.0
 var live_fx: Array[Node3D] = []
 var network
@@ -331,6 +333,8 @@ func start_match(replica: bool) -> void:
 		add_child(zombie_audio)
 		vehicle_audio=VEHICLE_AUDIO.new()
 		add_child(vehicle_audio)
+		structure_audio=STRUCTURE_AUDIO.new()
+		add_child(structure_audio)
 	if network.dedicated:
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
@@ -934,6 +938,10 @@ func make_player() -> void:
 	player.viewmodel=vm
 	add_child(player)
 	player.position=spawn
+func structure_sound(event: String, at: Vector3) -> void:
+	if is_instance_valid(structure_audio) and is_instance_valid(player):
+		structure_audio.emit_sound(event,at,player.global_position)
+
 func zombie_sound(event: String, kind: String, at: Vector3) -> void:
 	if is_instance_valid(zombie_audio) and is_instance_valid(player):
 		zombie_audio.emit_sound(event,kind,at,player.global_position)
@@ -2287,7 +2295,8 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
 	if kind in [7,8]: rules.players[id].iron-=6
 	if kind==8: rules.players[id].copper-=4
-	spawn_build_piece(cell,kind,turn,id,level)
+	var placed := spawn_build_piece(cell,kind,turn,id,level)
+	if is_instance_valid(placed): structure_sound("place",placed.global_position+Vector3.UP*0.7)
 	if rules.survival_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
 	return "%s construída! -%d madeira" % [BUILD.NAMES[kind],BUILD.COSTS[kind]]
@@ -2315,11 +2324,13 @@ func collapse_unsupported() -> void:
 		changed=false
 		for piece in build_pieces.duplicate():
 			if is_instance_valid(piece) and not supported(piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level):
+				structure_sound("break",piece.global_position+Vector3.UP*0.7)
 				discard_piece(piece)
 				changed=true
 
 func destroy_build_piece(piece: Node3D) -> void:
 	if not is_instance_valid(piece) or not build_pieces.has(piece): return
+	structure_sound("break",piece.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	collapse_unsupported()
 
@@ -2406,10 +2417,12 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		if cost==0: return "Estrutura intacta"
 		if not rules.pay_wood(id,cost): return "Madeira insuficiente"
 		piece.set_health(BUILD.HEALTH[piece.kind])
+		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
 		return "Reparada! -%d madeira" % cost
 	if command=="edit_piece" and piece.kind==6:
 		if piece.gate_open and entrance_occupied(piece): return "Portao ocupado"
 		piece.set_gate_open(not piece.gate_open)
+		structure_sound("gate_open" if piece.gate_open else "gate_close",piece.global_position+Vector3.UP*1.05)
 		return "Portao aberto" if piece.gate_open else "Portao fechado"
 	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
 	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
@@ -2420,6 +2433,7 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	# node without invoking collapse between removal and insertion.
 	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level)
 	replacement.set_health(next_hp)
+	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	return "%s editada! -%d madeira" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST]
 

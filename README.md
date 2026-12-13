@@ -1,3 +1,9 @@
+# Dead Harvest 0.51 — Áudio de construções
+
+**0.51:** sons posicionais de portões, construção, reparo, destruição e abertura de baús. Seis fontes reutilizáveis; ações inválidas, prévias e restauração não emitem som. Não há portas articuladas nas entradas de paredes. Receitas, colisões e salvamentos mantidos. Ver `CHANGELOG_0.51.md`. Testes de execução e avaliação auditiva pendentes.
+
+## Histórico 0.50
+
 # Dead Harvest 0.50 — Audio dos veículos
 
 **0.50:** partida, motor contínuo e rodagem em 3D para o veículo ocupado localmente. O tom varia com modelo, velocidade e acelerador; a rodagem acompanha o deslocamento real. O motor silencia quando falta combustível, e os sons são interrompidos ao sair. Três fontes reutilizáveis, volume geral existente. Sons sintéticos provisórios; física, combustível e salvamentos mantidos. Testes no Godot e avaliação auditiva pendentes. Ver `CHANGELOG_0.50.md`.

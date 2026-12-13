@@ -9,7 +9,7 @@ func _initialize() -> void:
 	rules.survival_mode=true
 	var p: Dictionary=rules.join("local")
 	assert(not rules.mine_copper("local",5))
-	p.tool_tier=1
+	rules.add_tool("local","pick",1)
 	assert(rules.mine_copper("local",5) and p.raw_copper==5)
 	p.coal=2
 	var station: Dictionary={}

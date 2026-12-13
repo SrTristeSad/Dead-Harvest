@@ -33,6 +33,8 @@ func _initialize() -> void:
 	assert(g.magazine_capacity("local")==24 and p.ammo==20 and p.clip==0)
 	assert(g.equip_gun("local","pistol") and g.magazine_capacity("local")==16)
 	assert(g.spend_skill("local","maintenance"))
+	var equipped: Dictionary=g.active_tool("local")
+	equipped.wear=180
 	p.tool_wear=180
 	iron=p.iron
 	assert(g.repair_tool("local",true).ends_with("reparada!"))

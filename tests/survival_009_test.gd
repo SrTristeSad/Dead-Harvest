@@ -11,6 +11,7 @@ func _initialize() -> void:
 	assert(g.fire("local")==0 and not g.craft("local"))
 	assert(g.craft_gear("local","stone_tool",false)=="Materiais insuficientes")
 	g.gather_wood("local")
+	g.equip_tool_kind("local","pick")
 	for i in range(3): g.gather_stone("local")
 	assert(p.wood==4 and p.stone==9)
 	assert(g.craft_gear("local","stone_tool",false).ends_with("fabricada!"))

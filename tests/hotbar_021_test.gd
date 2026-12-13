@@ -12,8 +12,8 @@ func run() -> void:
 	var initial := HOTBAR.normalize(null)
 	check(initial==HOTBAR.DEFAULTS,"missing preferences restore defaults")
 	var changed := HOTBAR.assign(initial,0,"fish")
-	check(changed[0]=="fish" and changed[5]=="tool","existing shortcut swaps")
-	check(initial[0]=="tool","original unchanged")
+	check(changed[0]=="fish" and changed[6]=="item:1","existing shortcut swaps")
+	check(initial[0]=="item:1","original unchanged")
 	changed=HOTBAR.assign(changed,2,"bench")
 	check(changed[2]=="bench" and changed.size()==8,"new shortcut replaces selected slot")
 	check(HOTBAR.assign(changed,-1,"eat")==changed,"invalid index ignored")
@@ -22,7 +22,7 @@ func run() -> void:
 	check(normalized.size()==8,"malformed preferences normalized")
 	var seen: Array[String]=[]
 	for action in normalized:
-		check(action in HOTBAR.ACTIONS and not action in seen,"known unique action")
+		check(HOTBAR.valid(action) and (action=="empty" or not action in seen),"known unique action")
 		seen.append(action)
 	var file := "user://hotbar_021_test.cfg"
 	check(HOTBAR.save_layout(changed,file)==OK,"save preferences")

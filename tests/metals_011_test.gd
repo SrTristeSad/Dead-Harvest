@@ -8,7 +8,7 @@ func _initialize() -> void:
 	rules.survival_mode=true
 	var p: Dictionary=rules.join("local")
 	assert(not rules.mine_coal("local",5))
-	p.tool_tier=1
+	rules.add_tool("local","pick",1)
 	assert(rules.mine_coal("local",5) and p.coal==5)
 	assert(rules.mine_raw("local",5))
 	var station: Dictionary={}
@@ -19,7 +19,7 @@ func _initialize() -> void:
 	assert(rules.collect_smelting("local",station) and p.iron==5)
 	assert(not rules.collect_smelting("local",station))
 	assert(not rules.start_smelting("local",station,"steel","coal"))
-	p.tool_tier=2
+	rules.add_tool("local","pick",2)
 	rules.gain(p,300,0)
 	assert(not rules.start_smelting("local",station,"steel","wood"))
 	assert(rules.start_smelting("local",station,"steel","coal"))

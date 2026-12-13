@@ -10,8 +10,9 @@ func _initialize() -> void:
 	assert(not rules.mine_raw("local",5))
 	assert(rules.gather_wood("local",1) and p.wood==1)
 	assert(not rules.gather_wood("local",0) and p.wood==1)
+	rules.equip_tool_kind("local","pick")
 	assert(rules.gather_stone("local",2) and p.stone==2)
-	p.tool_tier=1
+	rules.add_tool("local","pick",1)
 	assert(rules.mine_raw("local",10) and p.raw_iron==10 and p.iron==0)
 	var station: Dictionary={}
 	assert(not rules.start_smelting("local",station))

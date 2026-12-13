@@ -1,4 +1,16 @@
-# Dead Harvest 0.26 — Impactos e texturas recuperadas
+# Dead Harvest 0.27 — Inventário, ferramentas e HUD
+
+## Atualização 0.27
+
+- Tab abre a mochila; no topo, escolha os itens das oito posições. Cada ferramenta tem ID próprio, e os atalhos ficam no salvamento da partida. Posições vazias também são permitidas.
+- 1: machado inicial; 2: picareta inicial; 3: arma; 4: construção; 5: comida; 6: cultivo; 7: pesca; 8: lanterna.
+- Machado coleta madeira; picareta coleta pedra e, a partir do grau de pedra, minérios. Ferramentas de madeira mantêm a reserva básica sem desgaste. Ferramentas melhores quebram e precisam ser trocadas ou reparadas individualmente.
+- N permite fabricar múltiplas ferramentas de madeira/pedra; F8 na bancada mantém ferro/aço e armas. Selecione quantidade (1–100 por pedido, sem limite total de unidades além dos materiais). Cada unidade paga a receita completa.
+- HUD reduzido a vida, fome, sede, relógio e informações contextuais; recursos e XP ficam na mochila. Modelos de ferramentas provisórios menores e distintos.
+- Salvamentos 9/10 são migrados para 11; a ferramenta antiga universal de grau superior torna-se um machado e uma picareta do mesmo grau e desgaste, preservando as capacidades. A barra anterior baseada em ações é substituída pelos padrões de itens.
+- O teste `tests/tools_027_test.gd` cobre instâncias, custo, desgaste, reparo, troca, mineração e migração. Esta versão não foi executada no Godot neste ambiente; resultados 0.26 são históricos.
+
+## Histórico 0.26 — Impactos e texturas recuperadas
 
 ## Nesta versão
 
@@ -20,8 +32,8 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Ciclo jogável
 
-1. Comece com ferramenta de madeira, sem arma de fogo, duas comidas e duas sementes.
-2. Use o atalho de ferramenta (1 por padrão) e clique em árvores para madeira, rochas para pedra. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
+1. Comece com machado e picareta de madeira, sem arma de fogo, duas comidas e duas sementes.
+2. Use o machado (1 por padrão) para árvores e a picareta (2 por padrão) para rochas. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
 3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m abre a interface. Escolha uma receita, aguarde o processamento e retire o produto na mesma fornalha.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
 5. F8 na bancada: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição também exige a bancada física; R recarrega. Trocar de arma devolve o carregador à reserva comum.

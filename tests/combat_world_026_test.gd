@@ -36,6 +36,7 @@ func run() -> void:
 	world.refresh()
 	var origin: Vector3 = world.player.global_position
 
+	world.rules.equip_tool_kind("local","pick")
 	var stone: Dictionary = place_resource("stone", origin + Vector3(0,0,-2), 1)
 	await physics_frame
 	await physics_frame
@@ -54,6 +55,8 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	var wood_before: int = int(state.wood)
+	event = world.resolve_attack("local", world.player, origin, Vector3.FORWARD, true)
+	check(event.get("wrong_tool", "") == "wood" and int(state.wood) == wood_before and world.resource_left(tree.key) == 36, "pickaxe cannot harvest a tree")
 	event = world.resolve_attack("local", world.player, origin, Vector3.FORWARD, false)
 	check(event.get("impact_material", "") == "wood" and event.get("contact", false), "bullet identifies tree surface")
 	check(not event.get("hit", true) and int(state.wood) == wood_before and world.resource_left(tree.key) == 36, "bullet impact does not harvest wood")

@@ -57,6 +57,7 @@ var forage_cells: Dictionary={}
 var saplings: int=0
 const REGROWTH = preload("res://game/resource_regrowth.gd")
 var skill_buttons: Dictionary={}
+var tool_quantity: SpinBox
 var gear_buttons: Dictionary={}
 var ammo_button: Button
 var equipment_buttons: Dictionary={}
@@ -352,10 +353,23 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	column.add_child(market_status)
 	skill_buttons.clear()
 	gear_buttons.clear()
+	tool_quantity=null
 	ammo_button=null
 	equipment_buttons.clear()
 	magazine_buttons.clear()
 	if crafting:
+		var quantity_row:=HBoxContainer.new()
+		column.add_child(quantity_row)
+		var quantity_label:=Label.new()
+		quantity_label.text="Quantidade de ferramentas (até os materiais acabarem)"
+		quantity_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		quantity_row.add_child(quantity_label)
+		tool_quantity=SpinBox.new()
+		tool_quantity.min_value=1
+		tool_quantity.max_value=100
+		tool_quantity.step=1
+		tool_quantity.value=1
+		quantity_row.add_child(tool_quantity)
 		for key in RULES.GEAR:
 			var button := Button.new()
 			button.pressed.connect(trade.bind("gear_"+str(key)))
@@ -428,12 +442,20 @@ func update_market() -> void:
 			equipment_buttons[key].disabled=disabled
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
-			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2) or (key=="steel_tool" and world.rules.tool_tier("local")>=3)
+			var owned: bool=key in p.owned_weapons
 			gear_buttons[key].text=(str(r.name)+" | "+("Equipar" if key in p.owned_weapons else "Fabricada")) if owned else "%s | %d madeira / %d pedra / %d ferro | Nv %d%s" % [r.name,r.wood,r.stone,r.iron,r.level," + bancada" if r.bench else ""]
 			if not owned and int(r.get("steel",0))>0: gear_buttons[key].text+=" | %d aco" % int(r.steel)
+			if r.has("kind"):
+				var count: int=0
+				for item in world.rules.tool_items("local"):
+					if item.kind==r.kind and int(item.tier)==int(r.grade): count+=1
+				gear_buttons[key].text+=" | Na mochila: %d" % count
 			var locked: bool=not owned and not BLUEPRINTS.known(p,str(key))
 			if locked: gear_buttons[key].text+=" | Projeto desconhecido"
-			gear_buttons[key].disabled=locked or (bool(r.bench) and not owned and not bench_access())
+			var affordable: bool=true
+			for material in ["wood","stone","iron","steel"]:
+				if int(p.get(material,0))<int(r.get(material,0)): affordable=false
+			gear_buttons[key].disabled=locked or (not owned and (not affordable or int(p.level)<int(r.level) or world.rules.tool_tier("local")<int(r.tier) or (bool(r.bench) and not bench_access())))
 	else:
 		market_status.text="Nivel %d | XP %d | Pontos disponiveis: %d\nGanhe XP coletando, fabricando, plantando e combatendo." % [int(p.level),int(p.xp),int(p.skill_points)]
 		for key in skill_buttons:
@@ -448,9 +470,22 @@ func trade(kind: String) -> void:
 		trade_feedback.text="Habilidade melhorada" if world.rules.spend_skill("local",kind.trim_prefix("skill_")) else "Sem ponto ou grau maximo"
 	elif active_shop in ["craft","bench"] and kind.begins_with("gear_"):
 		var key := kind.trim_prefix("gear_")
-		trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
-		if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
-		elif key in ["stone_tool","iron_tool","steel_tool"]: world.player.tool_mode=true
+		if RULES.GEAR.has(key) and RULES.GEAR[key].has("kind"):
+			var crafted: int=0
+			var result: String=""
+			var quantity: int=int(tool_quantity.value) if is_instance_valid(tool_quantity) else 1
+			for i in range(quantity):
+				var before: int=world.rules.tool_items("local").size()
+				result=world.rules.craft_gear("local",key,bench_access())
+				if world.rules.tool_items("local").size()==before: break
+				crafted+=1
+			trade_feedback.text="Fabricadas: %d/%d | Tab: coloque na barra" % [crafted,quantity] if crafted>0 else result
+			if crafted>0:
+				world.player.tool_mode=true
+				world.player.build_mode=false
+		else:
+			trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
+			if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
 	elif active_shop=="bench" and kind.begins_with("mag_"):
 		trade_feedback.text=world.rules.upgrade_magazine("local",kind.trim_prefix("mag_"),bench_access())
 	elif active_shop=="bench" and kind in RULES.ARMOR_RECIPES:
@@ -601,7 +636,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and int(raw.get("version",0)) in [9,10] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -630,7 +665,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":10,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":11,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -656,6 +691,7 @@ func restore(record: Dictionary) -> void:
 	var restored_player: Dictionary=world.rules.players["local"]
 	if not restored_player.get("mag_upgrades",[]) is Array: restored_player.mag_upgrades=[]
 	else: restored_player.mag_upgrades=restored_player.get("mag_upgrades",[])
+	world.rules.ensure_tools("local")
 	world.rules.gain(restored_player,0,0)
 	for key in ["raw_iron","coal","steel","raw_copper","copper","fuel","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at

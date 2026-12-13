@@ -82,6 +82,7 @@ func run() -> void:
 	world.update_viewmodel()
 	check(world.player.hand_rig.left_hand.visible, "equipped firearm uses support hand")
 
+	world.rules.equip_tool_kind("local","pick")
 	var source_key: String = ""
 	for key in world.resource_nodes:
 		if world.resource_nodes[key].kind == "stone":
@@ -90,11 +91,12 @@ func run() -> void:
 			check(int(collected.get("amount", 0)) > 0, "resource source can be harvested")
 			break
 	check(not source_key.is_empty(), "stone source available")
+	player_state.item_hotbar=["item:2","item:1","weapon","build","eat","farm","fish","light"]
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
-	check(not saved.is_empty() and int(saved.get("version", 0)) == 10, "save can be read with existing schema")
+	check(not saved.is_empty() and int(saved.get("version", 0)) == 11, "save can be read with current schema")
 	check(world.survival.save_world(false) and FileAccess.file_exists("user://harvest_survival.backup"), "second save preserves backup")
 	# Capture the second save; objective updates are included by the production saver.
 	saved = world.survival.read_save()
@@ -108,7 +110,7 @@ func run() -> void:
 	check(world.map_seed == expected_seed, "saved map seed restored")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	var loaded: Dictionary = world.rules.players["local"]
-	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear"]:
+	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
 	check(world.survival.furniture.pieces.size() == 3, "station and chest count restored")

@@ -52,9 +52,14 @@ const SMELT_RECIPES = {
 }
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const GEAR = {
-	"stone_tool":{"name":"Ferramenta de pedra","wood":4,"stone":8,"iron":0,"tier":0,"level":1,"bench":false},
-	"iron_tool":{"name":"Ferramenta de ferro","wood":6,"stone":0,"iron":12,"tier":1,"level":2,"bench":true},
-	"steel_tool":{"name":"Ferramenta de aco","wood":6,"stone":0,"iron":0,"steel":9,"tier":2,"level":5,"bench":true},
+	"wood_pick":{"name":"Picareta de madeira","kind":"pick","grade":0,"wood":4,"stone":0,"iron":0,"tier":0,"level":1,"bench":false},
+	"wood_axe":{"name":"Machado de madeira","kind":"axe","grade":0,"wood":4,"stone":0,"iron":0,"tier":0,"level":1,"bench":false},
+	"stone_axe":{"name":"Machado de pedra","kind":"axe","grade":1,"wood":4,"stone":8,"iron":0,"tier":0,"level":1,"bench":false},
+	"iron_axe":{"name":"Machado de ferro","kind":"axe","grade":2,"wood":6,"stone":0,"iron":12,"tier":1,"level":2,"bench":true},
+	"steel_axe":{"name":"Machado de aco","kind":"axe","grade":3,"wood":6,"stone":0,"iron":0,"steel":9,"tier":2,"level":5,"bench":true},
+	"stone_tool":{"name":"Picareta de pedra","kind":"pick","grade":1,"wood":4,"stone":8,"iron":0,"tier":0,"level":1,"bench":false},
+	"iron_tool":{"name":"Picareta de ferro","kind":"pick","grade":2,"wood":6,"stone":0,"iron":12,"tier":1,"level":2,"bench":true},
+	"steel_tool":{"name":"Picareta de aco","kind":"pick","grade":3,"wood":6,"stone":0,"iron":0,"steel":9,"tier":2,"level":5,"bench":true},
 	"pistol":{"name":"Pistola","wood":4,"stone":0,"iron":14,"tier":1,"level":2,"bench":true},
 	"rifle":{"name":"Rifle","wood":10,"stone":0,"iron":30,"tier":2,"level":4,"bench":true},
 	"heavy":{"name":"Arma pesada","wood":12,"stone":0,"iron":42,"tier":2,"level":6,"bench":true},
@@ -116,18 +121,91 @@ func spend_skill(id: String, key: String) -> bool:
 func tool_tier(id: String) -> int:
 	return clampi(int(players.get(id,{}).get("tool_tier",0)),0,3)
 
+# Each tool is a separate instance. Legacy tier remains the highest unlocked grade.
+static func item_name(item: Dictionary) -> String:
+	return ("Machado" if item.get("kind", "pick")=="axe" else "Picareta")+" de "+["madeira","pedra","ferro","aço"][clampi(int(item.get("tier",0)),0,3)]
+
+func ensure_tools(id: String) -> void:
+	var p: Dictionary=players.get(id,{})
+	if not survival_mode or p.is_empty() or p.get("tools") is Array: return
+	var legacy: int=clampi(int(p.get("tool_tier",0)),0,3)
+	var wear: int=clampi(int(p.get("tool_wear",0)),0,int(TOOL_LIFE[legacy]))
+	p.tools=[{"id":1,"kind":"axe","tier":0,"wear":0},{"id":2,"kind":"pick","tier":0,"wear":0}]
+	p.next_tool_id=3
+	p.active_tool=1
+	if legacy>0:
+		add_tool(id,"axe",legacy,wear)
+		add_tool(id,"pick",legacy,wear)
+		p.item_hotbar=["item:3","item:4","weapon","build","eat","farm","fish","light"]
+
+func add_tool(id: String, kind: String, tier: int, wear: int=0) -> int:
+	ensure_tools(id)
+	var p: Dictionary=players.get(id,{})
+	if p.is_empty() or not kind in ["axe","pick"]: return -1
+	var uid: int=int(p.get("next_tool_id",3))
+	p.next_tool_id=uid+1
+	p.tools.append({"id":uid,"kind":kind,"tier":tier,"wear":wear})
+	p.tool_tier=maxi(int(p.get("tool_tier",0)),tier)
+	p.active_tool=uid
+	p.tool_wear=wear
+	return uid
+
+func tool_items(id: String) -> Array:
+	ensure_tools(id)
+	return players.get(id,{}).get("tools",[])
+
+func find_tool(id: String, uid: int) -> Dictionary:
+	for item in tool_items(id):
+		if int(item.id)==uid: return item
+	return {}
+
+func active_tool(id: String) -> Dictionary:
+	ensure_tools(id)
+	var p: Dictionary=players.get(id,{})
+	return find_tool(id,int(p.get("active_tool",1)))
+
+func equip_tool(id: String, uid: int) -> bool:
+	var item: Dictionary=find_tool(id,uid)
+	if living(id).is_empty() or item.is_empty(): return false
+	players[id].active_tool=uid
+	players[id].tool_wear=int(item.wear)
+	return true
+
+func equip_tool_kind(id: String, kind: String) -> bool:
+	var best: Dictionary={}
+	for item in tool_items(id):
+		if item.kind!=kind or (int(item.tier)>0 and int(item.wear)>=int(TOOL_LIFE[int(item.tier)])): continue
+		if best.is_empty() or int(item.tier)>int(best.tier) or (int(item.tier)==int(best.tier) and int(item.wear)<int(best.wear)): best=item
+	return not best.is_empty() and equip_tool(id,int(best.id))
+
+func tool_kind(id: String) -> String:
+	return str(active_tool(id).get("kind","pick")) if survival_mode else "pick"
+
 func tool_remaining(id: String) -> int:
-	var tier: int=tool_tier(id)
-	return maxi(0,int(TOOL_LIFE[tier])-int(players.get(id,{}).get("tool_wear",0)))
+	var item: Dictionary=active_tool(id)
+	var tier: int=int(item.get("tier",0))
+	return maxi(0,int(TOOL_LIFE[tier])-int(item.get("wear",0)))
 
 func effective_tool_tier(id: String) -> int:
-	var tier: int=tool_tier(id)
-	return (1 if tier>=2 else 0) if survival_mode and tier>0 and tool_remaining(id)==0 else tier
+	return int(active_tool(id).get("tier",0)) if survival_mode else tool_tier(id)
+
+func usable_tool(id: String) -> bool:
+	if not survival_mode: return true
+	var item: Dictionary=active_tool(id)
+	return not item.is_empty() and (int(item.tier)==0 or tool_remaining(id)>0)
+
+func tool_matches(id: String, material: String) -> bool:
+	if not survival_mode: return true
+	if not usable_tool(id): return false
+	if material=="wood": return tool_kind(id)=="axe"
+	if material in ["stone","ore","coal","copper"]: return tool_kind(id)=="pick"
+	return true
 
 func wear_tool(id: String) -> bool:
-	var p: Dictionary=living(id)
-	if not survival_mode or p.is_empty() or tool_tier(id)==0 or tool_remaining(id)==0: return false
-	p.tool_wear=mini(int(TOOL_LIFE[tool_tier(id)]),int(p.get("tool_wear",0))+1)
+	var item: Dictionary=active_tool(id)
+	if not survival_mode or living(id).is_empty() or item.is_empty() or int(item.tier)==0 or tool_remaining(id)==0: return false
+	item.wear=mini(int(TOOL_LIFE[int(item.tier)]),int(item.wear)+1)
+	players[id].tool_wear=int(item.wear)
 	return tool_remaining(id)==0
 
 func repair_discount(id: String, cost: int) -> int:
@@ -136,14 +214,16 @@ func repair_discount(id: String, cost: int) -> int:
 func repair_tool(id: String, bench: bool) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty() or not bench: return "Use a bancada (F8)"
-	var tier: int=tool_tier(id)
-	if tier==0 or int(p.get("tool_wear",0))<=0: return "Ferramenta nao precisa de reparo"
+	var item: Dictionary=active_tool(id)
+	var tier: int=int(item.get("tier",0))
+	if tier==0 or int(item.get("wear",0))<=0: return "Ferramenta nao precisa de reparo"
 	var key: String=["wood","stone","iron","steel"][tier]
-	var cost: int=maxi(1,ceili(float(p.get("tool_wear",0))*float([0,4,6,4][tier])/float(TOOL_LIFE[tier])))
+	var cost: int=maxi(1,ceili(float(item.get("wear",0))*float([0,4,6,4][tier])/float(TOOL_LIFE[tier])))
 	cost=repair_discount(id,cost)
 	if int(p.get(key,0))<cost: return "Reparo: precisa de %d %s" % [cost,{"stone":"pedra","iron":"ferro","steel":"aco"}[key]]
 	p[key]=int(p.get(key,0))-cost
 	p.tool_wear=0
+	item.wear=0
 	return "Ferramenta reparada!"
 
 func armor_tier(id: String) -> int:
@@ -182,10 +262,11 @@ func repair_armor(id: String, bench: bool) -> String:
 	return "Armadura reparada!"
 
 func equipment_status(id: String) -> String:
-	var tier: int=tool_tier(id)
+	var item: Dictionary=active_tool(id)
+	var tier: int=int(item.get("tier",0))
 	var armor: int=armor_tier(id)
-	var tool_text: String="Madeira: reserva ilimitada" if tier==0 else "%d/%d%s" % [tool_remaining(id),TOOL_LIFE[tier],(" (reserva de pedra ativa)" if tier>=2 else " (reserva de madeira ativa)") if tool_remaining(id)==0 else ""]
-	return "Ferramenta: %s | %s %d/%d" % [tool_text,ARMOR_NAMES[armor],armor_remaining(id),ARMOR_LIFE[armor]]
+	var condition: String="reserva básica" if tier==0 else "%d/%d" % [tool_remaining(id),TOOL_LIFE[tier]]
+	return "%s: %s | %s %d/%d" % [item_name(item),condition,ARMOR_NAMES[armor],armor_remaining(id),ARMOR_LIFE[armor]]
 
 func tool_damage(id: String) -> int:
 	return roundi(float([10,18,28,40][effective_tool_tier(id)])*(1.0+0.15*skill_rank(id,"combat"))) if survival_mode else 12
@@ -198,7 +279,7 @@ func wood_amount(id: String) -> int:
 
 func gather_stone(id: String, limit: int=2147483647) -> bool:
 	var p := living(id)
-	if p.is_empty(): return false
+	if p.is_empty() or not tool_matches(id,"stone"): return false
 	var amount := mini(stone_amount(id),limit)
 	if amount<=0: return false
 	p.stone=int(p.get("stone",0))+amount
@@ -222,10 +303,10 @@ func equip_gun(id: String, key: String) -> bool:
 func craft_gear(id: String, key: String, bench: bool) -> String:
 	var p := living(id)
 	if p.is_empty() or not GEAR.has(key): return "Receita indisponivel"
+	ensure_tools(id)
 	if key in p.get("owned_weapons",[]):
 		equip_gun(id,key)
 		return "Arma equipada. R recarrega."
-	if key=="stone_tool" and tool_tier(id)>=1 or key=="iron_tool" and tool_tier(id)>=2 or key=="steel_tool" and tool_tier(id)>=3: return "Ferramenta ja fabricada"
 	var r: Dictionary=GEAR[key]
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
@@ -233,20 +314,13 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	for material in ["wood","stone","iron","steel"]:
 		if int(p.get(material,0))<int(r.get(material,0)): return "Materiais insuficientes"
 	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))
-	if key=="stone_tool":
-		p.tool_tier=1
-		p.tool_wear=0
-	elif key=="iron_tool":
-		p.tool_tier=2
-		p.tool_wear=0
-	elif key=="steel_tool":
-		p.tool_tier=3
-		p.tool_wear=0
+	if r.has("kind"):
+		add_tool(id,str(r.kind),int(r.grade))
 	else:
 		p.owned_weapons.append(key)
 		equip_gun(id,key)
 	gain(p,15+int(r.iron),0)
-	return "%s fabricada!" % str(r.name)
+	return "%s %s!" % [str(r.name),"fabricado" if r.get("kind", "") == "axe" else "fabricada"]
 
 
 func has_perk(id: String, perk: String) -> bool:
@@ -277,21 +351,21 @@ func mine(id: String, amount: int) -> bool:
 
 func mine_raw(id: String, amount: int) -> bool:
 	var p := living(id)
-	if not survival_mode or p.is_empty() or effective_tool_tier(id)<1 or amount<=0: return false
+	if not survival_mode or p.is_empty() or not tool_matches(id,"ore") or effective_tool_tier(id)<1 or amount<=0: return false
 	p.raw_iron=int(p.get("raw_iron",0))+amount
 	gain(p,amount*2,0)
 	return true
 
 func mine_coal(id: String, amount: int) -> bool:
 	var p := living(id)
-	if not survival_mode or p.is_empty() or effective_tool_tier(id)<1 or amount<=0: return false
+	if not survival_mode or p.is_empty() or not tool_matches(id,"ore") or effective_tool_tier(id)<1 or amount<=0: return false
 	p.coal=int(p.get("coal",0))+amount
 	gain(p,amount*2,0)
 	return true
 
 func mine_copper(id: String, amount: int) -> bool:
 	var p: Dictionary=living(id)
-	if not survival_mode or p.is_empty() or effective_tool_tier(id)<1 or amount<=0: return false
+	if not survival_mode or p.is_empty() or not tool_matches(id,"ore") or effective_tool_tier(id)<1 or amount<=0: return false
 	p.raw_copper=int(p.get("raw_copper",0))+amount
 	gain(p,amount*2,0)
 	return true
@@ -325,7 +399,7 @@ func collect_smelting(id: String, station: Dictionary) -> bool:
 
 func gather_wood(id: String, limit: int=2147483647) -> bool:
 	var p := living(id)
-	if p.is_empty(): return false
+	if p.is_empty() or not tool_matches(id,"wood"): return false
 	var amount := mini(wood_amount(id),limit)
 	if amount<=0: return false
 	p.wood += amount

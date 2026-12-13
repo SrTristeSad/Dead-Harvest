@@ -210,6 +210,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	var left := resource_left(key)
 	if left<=0: return {}
 	var kind := str(resource_nodes[key].kind)
+	if not rules.tool_matches(id,kind): return {"wrong_tool":kind}
 	var amount: int=0
 	var ok: bool=false
 	match kind:
@@ -329,6 +330,7 @@ func start_match(replica: bool) -> void:
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
+		rules.ensure_tools("local")
 		player.tool_mode=not rules.gun_owned("local")
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
@@ -337,7 +339,7 @@ func start_match(replica: bool) -> void:
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
-	message("Dead Harvest | 1: coletar | N: fabricar | F7: habilidades | F5: salvar")
+	message("Dead Harvest | 1: machado | 2: picareta | Tab: mochila | N: fabricar")
 
 func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	var car := Node3D.new()
@@ -1029,11 +1031,14 @@ func attack(pick: bool) -> void:
 		worn_out=bool(event.get("hit",false)) and rules.wear_tool("local")
 	else: player.kick_weapon()
 	publish_attack(event)
-	if worn_out: message("Ferramenta desgastada! Reserva basica ativa. Repare na bancada (F8).")
+	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (F8).")
 	refresh()
 
 func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direction: Vector3, pick: bool) -> Dictionary:
 	if client_mode or rules.living(id).is_empty() or is_instance_valid(source.get("car")): return {}
+	if pick and not rules.usable_tool(id):
+		if id=="local": message("Ferramenta quebrada. Equipe outra ou repare na bancada.")
+		return {}
 	var damage: int=rules.tool_damage(id) if pick else rules.fire(id)
 	if damage<=0: return {}
 	var endpoint := origin+direction.normalized()*(3.5 if pick else 75.0)
@@ -1049,6 +1054,9 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	# Capture the surface before harvesting can remove an exhausted resource.
 	# This also describes a bullet contact or a strike with an insufficient tool.
 	event.impact_material=impact_material_for(target)
+	if pick and not rules.tool_matches(id,str(event.impact_material)):
+		event.wrong_tool=event.impact_material
+		return event
 	if pick and rules.survival_mode and target.has_meta("resource_key"):
 		var gathered := take_resource(id,target)
 		if gathered.get("requires_stone",false): event.requires_stone=true
@@ -1132,7 +1140,8 @@ func render_attack(event: Dictionary) -> void:
 func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
 	if event.hit: show_hit(event.critical)
-	if event.get("requires_stone",false): message("Minerio: fabrique uma ferramenta de pedra primeiro (N)")
+	if event.has("wrong_tool"): message("Use um machado para madeira." if event.wrong_tool=="wood" else "Use uma picareta para minerar.")
+	elif event.get("requires_stone",false): message("Minério: fabrique uma picareta de pedra (N)")
 	elif event.has("resource_left"):
 		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
 		var amount := int(event.wood_gain)+int(event.stone_gain)+int(event.ore_gain)
@@ -1175,7 +1184,8 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear"]: rules.players["local"][key]=old.get(key,0)
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar"]:
+			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
 		rules.players["local"].ammo=0
@@ -1532,20 +1542,22 @@ func update_interaction_hint(dt: float) -> void:
 		var kind := str(resource_nodes[key].kind)
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
 		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
-		if kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
-			interaction_hint.text=label+(" | repare a ferramenta na bancada (F8)" if rules.tool_tier("local")>0 else " | requer ferramenta de pedra (N)")
+		if not player.tool_mode or not rules.tool_matches("local",kind):
+			interaction_hint.text=label+" | "+("Machado necessário" if kind=="wood" else "Picareta necessária")
+		elif kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
+			interaction_hint.text=label+" | Requer picareta de pedra (N)"
 		elif player.tool_mode:
 			interaction_hint.text="%s: %d restantes | CLIQUE +%d" % [label,left,mini(left,amount)]
 		else: interaction_hint.text="1: equipar ferramenta | %s" % label
 		return
 	if not hit.is_empty() and hit.collider.has_meta("wood_source"):
-		interaction_hint.text="CLIQUE • +%d madeira" % rules.wood_amount("local") if player.tool_mode else "1 • equipar ferramenta para coletar madeira"
+		interaction_hint.text="CLIQUE • +%d madeira" % rules.wood_amount("local") if player.tool_mode and rules.tool_matches("local","wood") else "Machado necessário"
 		return
 	if not hit.is_empty() and hit.collider.has_meta("stone_source"):
-		interaction_hint.text="CLIQUE • +%d pedra" % rules.stone_amount("local") if player.tool_mode else "1 • equipar ferramenta"
+		interaction_hint.text="CLIQUE • +%d pedra" % rules.stone_amount("local") if player.tool_mode and rules.tool_matches("local","stone") else "Picareta necessária"
 		return
 	if not hit.is_empty() and hit.collider.has_meta("iron_node"):
-		interaction_hint.text=("CLIQUE • +%d pedra | ferramenta de pedra libera ferro" % rules.stone_amount("local") if rules.effective_tool_tier("local")==0 else "CLIQUE • +%d ferro" % rules.mining_amount("local")) if player.tool_mode else "1 • equipar ferramenta para minerar"
+		interaction_hint.text=("CLIQUE • +%d pedra | ferramenta de pedra libera ferro" % rules.stone_amount("local") if rules.effective_tool_tier("local")==0 else "CLIQUE • +%d ferro" % rules.mining_amount("local")) if player.tool_mode and rules.tool_matches("local","ore") else "Picareta necessária"
 		return
 
 func update_feedback(dt: float) -> void:
@@ -1569,7 +1581,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
 	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
-	var key: String="pick_%d" % rules.effective_tool_tier("local") if player.tool_mode else str(data.get("weapon","pistol"))
+	var key: String="%s_%d" % [rules.tool_kind("local"),rules.effective_tool_tier("local")] if player.tool_mode else str(data.get("weapon","pistol"))
 	if key==player.current_model:
 		if is_instance_valid(player.hand_rig):
 			player.hand_rig.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
@@ -1581,17 +1593,23 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		player.viewmodel.remove_child(child)
 		child.queue_free()
 	var tool_grip: Vector3=Vector3.ZERO
-	if key.begins_with("pick_"):
+	if key.begins_with("pick_") or key.begins_with("axe_"):
 		var tool:=Node3D.new()
 		player.viewmodel.add_child(tool)
 		tool.rotation_degrees=Vector3(8,0,-28)
+		tool.scale=Vector3.ONE*0.70
 		tool_grip=tool.transform*Vector3(0,-0.055,0)
 		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
 		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][rules.effective_tool_tier("local")]
-		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
-		for side in [-1.0,1.0]:
-			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
-			tip.rotation.z=-side*0.35
+		if key.begins_with("axe_"):
+			box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
+			box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
+			box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
+		else:
+			box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
+			for side in [-1.0,1.0]:
+				var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
+				tip.rotation.z=-side*0.35
 		box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
 	else:
 		var paths={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
@@ -1647,8 +1665,9 @@ func make_hud() -> void:
 	health_bar=make_bar(stack,Color("68c991"))
 	hud=Label.new()
 	stack.add_child(hud)
-	hud.add_theme_font_size_override("font_size",18)
+	hud.add_theme_font_size_override("font_size",14)
 	xp_bar=make_bar(stack,Color("61a6ee"))
+	xp_bar.hide()
 	evolution_panel=PanelContainer.new()
 	overlay.add_child(evolution_panel)
 	evolution_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -1742,7 +1761,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1–8 Atalhos configuráveis | Tab Mochila | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | F5 Salvar"
+	controls.text="1–8 Equipar  •  Tab Inventário  •  N Fabricar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -1773,7 +1792,7 @@ func make_hud() -> void:
 func make_bar(parent: Control, color: Color) -> ProgressBar:
 	var bar:=ProgressBar.new()
 	parent.add_child(bar)
-	bar.custom_minimum_size=Vector2(270,16)
+	bar.custom_minimum_size=Vector2(205,10)
 	bar.show_percentage=false
 	var bg:=StyleBoxFlat.new()
 	bg.bg_color=Color("34404c")
@@ -1811,9 +1830,9 @@ func refresh() -> void:
 	evolution_history.visible=false
 	evolution_history.text=""
 	var upgrade_text := ""
-	var weapon_text: String=str(RULES.TOOL_NAMES[rules.effective_tool_tier("local")]) if player!=null and player.tool_mode else str(data.weapon).to_upper()
+	var weapon_text: String=RULES.item_name(rules.active_tool("local")) if player!=null and player.tool_mode else str(data.weapon).to_upper()
 	var ammo_text: String="RECARREGANDO %d%%" % roundi(float(data.reload_progress)*100.0) if data.reloading else "%d / %s"%[data.clip,"INF" if data.legend else str(data.ammo)]
-	if player!=null and player.tool_mode: ammo_text="Coleta | %d usos" % rules.tool_remaining("local") if rules.tool_tier("local")>0 and rules.tool_remaining("local")>0 else "Coleta | reserva basica"
+	if player!=null and player.tool_mode: ammo_text="%d usos" % rules.tool_remaining("local") if rules.effective_tool_tier("local")>0 else ""
 	if player!=null and player.build_mode:
 		weapon_text="CONSTRUÇÃO"
 		ammo_text="Andar %d | B sair | V peça | Q girar | Z/X altura" % (player.build_level+1)
@@ -1831,8 +1850,10 @@ func refresh() -> void:
 			foot_offset=car_size.y/2.0
 		if terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
 			ammo_text+=" | AGUA: velocidade reduzida"
-	hud.text="HP %d / %d\nNível %d   XP %d\n%s   %s%s%s"%[data.hp,data.max_hp,lv,data.xp,weapon_text,ammo_text,legend_text,upgrade_text]
-	if is_instance_valid(survival): hud.text+="\n"+survival.status_text()
+	hud.text="Vida %d/%d" % [data.hp,data.max_hp]
+	if is_instance_valid(survival): hud.text+="\nFome %d%%   Sede %d%%" % [roundi(survival.hunger),roundi(survival.thirst)]
+	if player!=null and (not player.tool_mode or player.build_mode or is_instance_valid(player.car)):
+		hud.text+="\n%s %s" % [weapon_text,ammo_text]
 func make_map_texture() -> void:
 	var image := Image.create(120,120,false,Image.FORMAT_RGB8)
 	var colors := {"forest":Color("365640"),"grove":Color("57734d"),"meadow":Color("82905d")}

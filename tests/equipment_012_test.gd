@@ -6,19 +6,17 @@ func _initialize() -> void:
 	rules.survival_mode=true
 	var p: Dictionary=rules.join("local")
 	assert(rules.tool_remaining("local")==0 and not rules.wear_tool("local"))
-	p.tool_tier=1
-	p.tool_wear=89
+	rules.add_tool("local","pick",1,89)
 	assert(rules.wear_tool("local"))
-	assert(rules.effective_tool_tier("local")==0 and not rules.mine_raw("local",2))
+	assert(not rules.usable_tool("local") and not rules.mine_raw("local",2))
 	assert(not rules.wear_tool("local"))
 	p.stone=4
 	assert(rules.repair_tool("local",false).contains("bancada") and p.stone==4)
 	assert(rules.repair_tool("local",true).contains("reparada") and p.stone==0)
 	assert(rules.tool_remaining("local")==90)
-	p.tool_tier=2
-	p.tool_wear=179
+	rules.add_tool("local","pick",2,179)
 	assert(rules.wear_tool("local"))
-	assert(rules.effective_tool_tier("local")==1 and rules.mine_raw("local",2))
+	assert(not rules.usable_tool("local") and not rules.mine_raw("local",2))
 	assert(not rules.wear_tool("local"))
 	p.iron=6
 	assert(rules.repair_tool("local",true).contains("reparada") and p.iron==0)
@@ -35,7 +33,7 @@ func _initialize() -> void:
 	assert(rules.repair_armor("local",false).contains("bancada") and p.iron==8)
 	assert(rules.repair_armor("local",true).contains("reparada") and p.iron==0)
 	assert(rules.armor_remaining("local")==100)
-	p.tool_tier=3
+	rules.add_tool("local","pick",3)
 	p.steel=12
 	RULES.BLUEPRINTS.learn(p,["steel_armor"])
 	assert(rules.craft_armor("local","steel_armor",true).contains("equipada") and p.steel==0)

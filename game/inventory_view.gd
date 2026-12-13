@@ -132,7 +132,7 @@ func _ready() -> void:
 	body.add_child(pieces)
 	for i in range(BUILD.NAMES.size()):
 		var b := Button.new()
-		b.text="%s\n%d madeira" % [BUILD.NAMES[i],BUILD.COSTS[i]]
+		b.text="%s\n%d madeira%s" % [BUILD.NAMES[i],BUILD.COSTS[i]," + 6 ferro" if i==7 else ""]
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		pieces.add_child(b)
 		b.pressed.connect(select_piece.bind(i))

@@ -7,6 +7,9 @@ var turn := 0
 var level := 0
 var builder_id := ""
 var hp := 0
+var gate_open := false
+var gate_panel: Node3D
+var gate_collision: CollisionShape3D
 var preview := false
 var ghost_material: StandardMaterial3D
 var timber_material: StandardMaterial3D
@@ -28,7 +31,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	timber_material.albedo_color=Color("b88955")
 	timber_material.roughness=0.95
 	trim_material=StandardMaterial3D.new()
-	trim_material.albedo_color=Color("755033")
+	trim_material.albedo_color=Color("515955") if kind==7 else Color("755033")
 	trim_material.roughness=0.9
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
@@ -50,7 +53,10 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			add_child(col)
 			col.position=p[0]
 			col.rotation.x=p[2]
-		var vertical := kind<=1 or kind==5
+		if kind==6 and is_zero_approx(p[0].x):
+			gate_panel=pivot
+			if not ghost: gate_collision=get_child(get_child_count()-1) as CollisionShape3D
+		var vertical := kind<=1 or kind>=5
 		var count := maxi(1,roundi((size.y if vertical else size.z)/0.31))
 		for i in range(count):
 			var plank := size
@@ -71,6 +77,13 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		else:
 			for x in [-1.0,1.0]:
 				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
+
+func set_gate_open(value: bool) -> void:
+	if kind!=6 or preview or not is_instance_valid(gate_panel): return
+	gate_open=value
+	gate_panel.position.y=3.35 if value else 1.05
+	if is_instance_valid(gate_collision): gate_collision.position.y=gate_panel.position.y
+	if is_instance_valid(world): world.navigation_dirty=true
 
 func board(parent: Node3D, at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()
@@ -97,10 +110,11 @@ func hit(amount: int, _attacker: String="") -> void:
 func nav_rects() -> Array:
 	if level>0: return [] # Ground navigation does not project upper floors onto terrain.
 	if kind==4: return [LAYOUT.footprint(cell,kind,turn)]
-	if kind>1 and kind!=5: return []
+	if kind>1 and kind<5: return []
 	var result: Array=[]
 	for p in LAYOUT.parts(kind):
-		if p[0].y>2.2: continue
+		if kind==6 and gate_open and is_zero_approx(p[0].x): continue
+		if p[0].y>2.2 and kind!=6: continue
 		var point: Vector3=to_global(p[0])
 		var sz: Vector3=p[1]
 		var size := Vector2(sz.x,sz.z) if turn%2==0 else Vector2(sz.z,sz.x)

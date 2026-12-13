@@ -1,4 +1,4 @@
-# Dead Harvest 0.03 — Sobrevivência rural
+# Dead Harvest 0.04 — Sobrevivência rural
 
 Jogo 3D em primeira pessoa, offline, derivado de Urban IO 0.33. Abra project.godot no Godot 4.6, execute com F5 ou use JOGAR.bat no Windows. A importação inicial dos modelos FBX acontece pelo editor. Não é preciso servidor.
 
@@ -16,7 +16,7 @@ Comece com quatro sementes, 15 moedas, comida e madeira. Plante em solo plano, a
 - Agricultura simples (uma cultura genérica). Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas são provisórios e estáticos.
 - Fogueira, barracas e adereços FBX de Quaternius; pacote CC0 contém 53 modelos, dos quais apenas alguns já são utilizados.
 - Salvamento de mapa/seed, relógio, inventário, progressão, construções/HP, plantações, fogueiras, veículos, minério e caixas. Zumbis reaparecem ao carregar; posição em veículo restaura jogador a pé no ponto inicial. Não é persistência integral de cada entidade.
-- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Portão móvel, cidade maior, relacionamentos, NPCs mortais, animais e pesca ainda pendentes.
+- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Cidade maior, relacionamentos, NPCs mortais, animais e pesca ainda pendentes.
 - Godot 4.6 indisponível no ambiente de preparação; não houve execução, teste de importação FBX nem teste de jogabilidade. O arquivo é um projeto-fonte experimental.
 
 ## Referências de design
@@ -35,3 +35,11 @@ Essas referências orientam as escolhas; não comprovam retenção do nosso jogo
 - Salvamento v3 registra os contratos, locais recuperados e identificação das caixas. Mundos v2 mantêm o posto antigo e terreno anterior para não sobrepor construções; o povoado e locais novos requerem iniciar um mundo novo. Novo mundo sobrescreve o slot ao salvar; faça backup antes.
 - Sem simulação social, sem novos modelos humanos. Não há NPCs mortais ou relacionamentos nesta versão.
 - Teste headless de posicionamento incluído em tests/town_003_test.gd (`godot --headless --path . --script tests/town_003_test.gd`). Não executado aqui: Godot indisponível.
+
+## Novidades 0.04
+- B/V: portão de madeira (12 madeira, 180 HP) e cerca reforçada (10 madeira + 6 ferro, 240 HP). G abre/fecha o portão ao mirar; fechamento verifica ocupação. A abertura eleva o painel e atualiza a navegação. H repara.
+- J mirando o solo: instala armadilha por 4 ferro e 2 madeira ou rearma uma existente. Usa os modelos de armadilha do Survival Pack. Causa 45 de dano a um zumbi e precisa ser rearmada manualmente.
+- O seleciona hortaliças, cenouras ou tomates; I mirando o solo planta ou colhe. Cada cultura tem sementes, estoque, tempo e preço próprios. Loja agrícola vende sementes e compra toda a produção pelo preço de cada cultura. Representação visual provisória.
+- Ataques noturnos selecionam uma defesa fechada próxima ao jogador, em vez de sempre selecionar a primeira estrutura construída.
+- Salvamento v4 mantém portões abertos/fechados, armadilhas armadas/disparadas e culturas. Carregamento de v2/v3 preservado por valores padrão. Faça backup antes de atualizar; versões antigas não leem v4.
+- Teste `godot --headless --path . --script tests/harvest_004_test.gd` incluído, não executado: Godot indisponível neste ambiente. Sem teste de jogabilidade ou de colisão real; valores de balanceamento são iniciais.

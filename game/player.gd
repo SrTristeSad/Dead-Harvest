@@ -64,6 +64,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					world.message("Lanterna ligada" if flashlight_enabled else "Lanterna desligada")
 			KEY_I:
 				if is_instance_valid(world.survival): world.survival.request("farm")
+			KEY_O:
+				if is_instance_valid(world.survival): world.survival.request("cycle_crop")
+			KEY_J:
+				if is_instance_valid(world.survival): world.survival.request("trap")
 			KEY_M:
 				if is_instance_valid(world.survival): world.survival.request("market")
 			KEY_K:

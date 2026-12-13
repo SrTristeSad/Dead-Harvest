@@ -4,6 +4,36 @@ const SAVE := "user://harvest.save"
 const BACKUP := "user://harvest.backup"
 const TEMP := "user://harvest.tmp"
 const GROW_SECONDS := 95.0
+const CROPS := {
+	"greens":{"name":"Hortalicas","grow":95.0,"yield":3,"price":5,"seed_cost":6,"color":Color("649946")},
+	"carrot":{"name":"Cenouras","grow":65.0,"yield":2,"price":6,"seed_cost":8,"color":Color("df8739")},
+	"tomato":{"name":"Tomates","grow":140.0,"yield":4,"price":8,"seed_cost":12,"color":Color("c84a3b")}
+}
+const CROP_ORDER := ["greens","carrot","tomato"]
+var selected_crop := "greens"
+var extra_seeds := {"carrot":0,"tomato":0}
+var extra_crops := {"carrot":0,"tomato":0}
+var traps: Array[Dictionary]=[]
+var trap_clock := 0.0
+
+func seed_count(kind: String) -> int:
+	return seeds if kind=="greens" else int(extra_seeds.get(kind,0))
+
+func crop_count(kind: String) -> int:
+	return crops if kind=="greens" else int(extra_crops.get(kind,0))
+
+func add_seed(kind: String, amount: int) -> void:
+	if kind=="greens": seeds+=amount
+	else: extra_seeds[kind]=seed_count(kind)+amount
+
+func add_crop(kind: String, amount: int) -> void:
+	if kind=="greens": crops+=amount
+	else: extra_crops[kind]=crop_count(kind)+amount
+
+func cycle_crop() -> void:
+	selected_crop=CROP_ORDER[(CROP_ORDER.find(selected_crop)+1)%CROP_ORDER.size()]
+	world.message("Selecionado: %s (%d sementes)" % [CROPS[selected_crop].name,seed_count(selected_crop)])
+
 const ASSETS := "res://assets/survival/"
 const SETTLEMENT = preload("res://game/settlement.gd")
 var settlement = SETTLEMENT.new()
@@ -81,11 +111,11 @@ func nearby_shop() -> String:
 	return selected
 
 func status_text() -> String:
-	var goal := "I: plante uma semente"
+	var goal := "I: mire no solo e plante uma semente"
 	if harvested>0: goal="M: venda colheita na cidade (amarelo)"
 	if sold>=6 and not farm_reward_claimed: goal="M: receba o contrato de colheita"
 	if farm_reward_claimed: goal="Explore locais laranja e fortifique sua base" if town_layout else "Fortifique sua base"
-	return "Fome %d%% | Sede %d%%\n$ %d | Sementes %d | Colheita %d\n%s" % [roundi(hunger),roundi(thirst),money,seeds,crops,goal]
+	return "Fome %d%% | Sede %d%%\n$ %d | %s: %d sementes (O troca) | Colheita %d\n%s" % [roundi(hunger),roundi(thirst),money,CROPS[selected_crop].name,seed_count(selected_crop),crops+crop_count("carrot")+crop_count("tomato"),goal]
 
 func request(command: String) -> void:
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or world.player.build_mode or is_instance_valid(world.player.car):
@@ -96,15 +126,17 @@ func hint() -> String:
 	if not nearby_shop().is_empty(): return "M: negociar | " + {"farm":"Sementes e colheita","supply":"Suprimentos e contratos","clinic":"Tratamento e agua","all":"Mercado"}[nearby_shop()]
 	var plot := nearest_plot()
 	if not plot.is_empty():
-		var left := maxf(0.0,GROW_SECONDS-(world.rules.time-float(plot.planted)))
-		return "I: colher" if left<=0 else "Plantacao | pronta em %d s" % ceili(left)
+		var left := maxf(0.0,float(CROPS[plot.kind].grow)-(world.rules.time-float(plot.planted)))
+		return "I: colher " + str(CROPS[plot.kind].name) if left<=0 else "%s | pronta em %d s" % [CROPS[plot.kind].name,ceili(left)]
 	return ""
 
 func nearest_plot() -> Dictionary:
 	var closest: Dictionary={}
-	var best := 2.7
+	var at := ground_target()
+	if at==Vector3.INF: return closest
+	var best := 0.9
 	for plot in plots:
-		var dist: float=world.player.global_position.distance_to(plot.pos)
+		var dist: float=at.distance_to(plot.pos)
 		if dist<best:
 			best=dist
 			closest=plot
@@ -128,9 +160,12 @@ func free_spot(at: Vector3) -> bool:
 		if at.distance_to(plot.pos)<1.65: return false
 	for camp in camps:
 		if is_instance_valid(camp) and at.distance_to(camp.position)<2.0: return false
+	for trap in traps:
+		if at.distance_to(trap.pos)<1.5: return false
 	return true
 
-func add_plot(at: Vector3, planted: float) -> void:
+func add_plot(at: Vector3, planted: float, kind: String="greens") -> void:
+	if not CROPS.has(kind): kind="greens"
 	var node := Node3D.new()
 	world.add_child(node)
 	node.position=at
@@ -144,39 +179,41 @@ func add_plot(at: Vector3, planted: float) -> void:
 			mesh.radius=0.23
 			mesh.height=0.42
 			leaf.mesh=mesh
-			leaf.material_override=world.color_mat(Color("649946"))
+			leaf.material_override=world.color_mat(CROPS[kind].color)
 			plants.add_child(leaf)
 			leaf.position=Vector3(x,0.23,z)
-	plots.append({"pos":at,"planted":planted,"node":node,"plants":plants})
+	plots.append({"pos":at,"planted":planted,"kind":kind,"node":node,"plants":plants})
 	update_plot(plots.back())
 
 func update_plot(plot: Dictionary) -> void:
-	var growth := clampf((world.rules.time-float(plot.planted))/GROW_SECONDS,0.15,1.0)
+	var growth := clampf((world.rules.time-float(plot.planted))/float(CROPS[plot.kind].grow),0.15,1.0)
 	plot.plants.scale=Vector3(1,growth,1)
 
 func farm() -> void:
 	var plot := nearest_plot()
 	if not plot.is_empty():
-		if world.rules.time-float(plot.planted)<GROW_SECONDS:
+		if world.rules.time-float(plot.planted)<float(CROPS[plot.kind].grow):
 			world.message("Ainda crescendo")
 			return
-		crops+=3
-		harvested+=3
-		seeds+=1
+		var kind: String=plot.kind
+		var amount: int=CROPS[kind]["yield"]
+		add_crop(kind,amount)
+		harvested+=amount
+		add_seed(kind,1)
 		plot.node.queue_free()
 		plots.erase(plot)
-		world.message("+3 hortalicas e +1 semente. Venda no posto!")
+		world.message("+%d %s e +1 semente. Venda na cidade!" % [amount,CROPS[kind].name])
 		return
-	if seeds<=0 or plots.size()>=64:
+	if seed_count(selected_crop)<=0 or plots.size()>=64:
 		world.message("Sem sementes ou limite de 64 plantacoes")
 		return
 	var at := ground_target()
 	if not free_spot(at):
 		world.message("Mire em solo plano e livre para plantar")
 		return
-	seeds-=1
-	add_plot(at,world.rules.time)
-	world.message("Plantado! Colheita em 95 segundos")
+	add_seed(selected_crop,-1)
+	add_plot(at,world.rules.time,selected_crop)
+	world.message("%s plantadas! Colheita em %d segundos" % [CROPS[selected_crop].name,int(CROPS[selected_crop].grow)])
 
 func add_camp(at: Vector3) -> void:
 	var node := Node3D.new()
@@ -228,9 +265,12 @@ func open_market() -> void:
 	var center := CenterContainer.new()
 	bg.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size=Vector2(560,560)
+	center.add_child(scroll)
 	var column := VBoxContainer.new()
-	column.custom_minimum_size=Vector2(400,0)
-	center.add_child(column)
+	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(column)
 	var title := Label.new()
 	title.text={"farm":"SEMENTES E COLHEITAS","supply":"ARMAZEM","clinic":"POSTO MEDICO","all":"POSTO DOS SOBREVIVENTES"}[active_shop]
 	title.add_theme_font_size_override("font_size",27)
@@ -239,7 +279,9 @@ func open_market() -> void:
 	column.add_child(market_status)
 	var rows: Array=[]
 	if active_shop in ["farm","all"]:
-		rows.append_array([["Comprar 3 sementes - $6","seed"],["Vender 1 hortalica + $5","crop"],["Vender toda a colheita","crop_all"],["Contrato: vender 6 hortalicas (+$25)","farm_reward"]])
+		for kind in CROP_ORDER:
+			rows.append(["Comprar 3 sementes de %s - $%d" % [CROPS[kind].name,CROPS[kind].seed_cost],"seed_"+kind])
+		rows.append_array([["Vender toda a colheita (precos por cultura)","crop_all"],["Contrato: vender 6 produtos (+$25)","farm_reward"]])
 	if active_shop in ["supply","all"]:
 		rows.append_array([["Comprar comida - $5","food"],["Comprar 12 balas - $12","ammo"],["Comprar 12 madeira - $10","wood"],["Comprar 8 ferro - $12","iron"]])
 		if town_layout and not settlement.sites.is_empty(): rows.append(["Contrato: explorar 1 local (+$30)","explore_reward"])
@@ -260,16 +302,25 @@ func open_market() -> void:
 
 func update_market() -> void:
 	if is_instance_valid(market_status):
-		market_status.text=status_text()+"\nContrato de colheita: %s | Exploracao: %s" % ["recebido" if farm_reward_claimed else "%d/6" % mini(sold,6),"recebido" if exploration_reward_claimed else "%d/1" % mini(recovered_sites.size(),1)]
+		market_status.text=status_text()+"\nEstoque: %d hortalicas ($5), %d cenouras ($6), %d tomates ($8)" % [crops,crop_count("carrot"),crop_count("tomato")]+"\nContrato de colheita: %s | Exploracao: %s" % ["recebido" if farm_reward_claimed else "%d/6" % mini(sold,6),"recebido" if exploration_reward_claimed else "%d/1" % mini(recovered_sites.size(),1)]
 
 func trade(kind: String) -> void:
 	if not market_open or nearby_shop()!=active_shop: return
 	var state: Dictionary=world.rules.living("local")
 	if state.is_empty(): return
-	if kind=="crop_all" and crops>0:
-		money+=crops*5
-		sold+=crops
-		crops=0
+	if kind=="crop_all" and crops+crop_count("carrot")+crop_count("tomato")>0:
+		for crop_kind in CROP_ORDER:
+			var amount := crop_count(crop_kind)
+			money+=amount*int(CROPS[crop_kind].price)
+			sold+=amount
+			add_crop(crop_kind,-amount)
+	elif kind.begins_with("seed_"):
+		var crop_kind := kind.trim_prefix("seed_")
+		if not CROPS.has(crop_kind) or money<int(CROPS[crop_kind].seed_cost):
+			trade_feedback.text="Sem dinheiro"
+			return
+		money-=int(CROPS[crop_kind].seed_cost)
+		add_seed(crop_kind,3)
 	elif kind=="farm_reward" and sold>=6 and not farm_reward_claimed:
 		farm_reward_claimed=true
 		money+=25
@@ -325,10 +376,16 @@ func tick(dt: float) -> void:
 		pending=""
 		match cmd:
 			"farm": farm()
+			"cycle_crop": cycle_crop()
+			"trap": place_or_reset_trap()
 			"camp": camp()
 			"drink": drink()
 			"market": open_market()
 			"save": save_world()
+	trap_clock+=dt
+	if trap_clock>=0.15:
+		trap_clock=0.0
+		check_traps()
 	hunger=maxf(0.0,hunger-dt*0.045)
 	thirst=maxf(0.0,thirst-dt*0.075)
 	damage_clock+=dt
@@ -346,9 +403,16 @@ func tick(dt: float) -> void:
 		var night := floori((world.rules.time+240.0)/720.0)
 		var hour: float=world.DAY_CYCLE.hour_at(world.rules.time)
 		if hour>=19.0 and night!=last_night and world.mobs.size()<18 and not world.build_pieces.is_empty() and world.player.position.distance_to(market_pos)>12.0:
-			last_night=night
-			var anchor: Vector3=world.build_pieces[0].position
-			if anchor.distance_to(world.player.position)<35.0:
+			var target: Node3D
+			var best := 35.0
+			for piece in world.build_pieces:
+				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4] or (piece.kind==6 and piece.gate_open): continue
+				var distance: float=piece.position.distance_to(world.player.position)
+				if distance<best:
+					best=distance
+					target=piece
+			if is_instance_valid(target):
+				var anchor: Vector3=target.position
 				var count := 0
 				for i in range(16):
 					var angle := float(i)*TAU/16.0
@@ -357,10 +421,12 @@ func tick(dt: float) -> void:
 					world.spawn_mob(world.terrain.grounded(at),false)
 					var raider=world.mobs.back()
 					raider.set_meta("raid",true)
-					raider.raid_target=world.build_pieces[0]
+					raider.raid_target=target
 					count+=1
 					if count>=3 or world.mobs.size()>=18: break
-				if count>0: world.message("Zumbis se aproximam da propriedade!")
+				if count>0:
+					last_night=night
+					world.message("Zumbis se aproximam da propriedade!")
 	autosave+=dt
 	if autosave>=90.0:
 		autosave=0.0
@@ -371,16 +437,16 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0) in [2,3] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and raw.get("version",0) in [2,3,4] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
 	if not is_instance_valid(world.player): return false
 	var pieces: Array=[]
 	for piece in world.build_pieces:
-		if is_instance_valid(piece) and not piece.is_queued_for_deletion(): pieces.append([piece.cell,piece.kind,piece.turn,piece.level,piece.hp])
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion(): pieces.append([piece.cell,piece.kind,piece.turn,piece.level,piece.hp,piece.gate_open])
 	var crop_records: Array=[]
-	for plot in plots: crop_records.append([plot.pos,plot.planted])
+	for plot in plots: crop_records.append([plot.pos,plot.planted,plot.kind])
 	var camp_records: Array=[]
 	for node in camps:
 		if is_instance_valid(node): camp_records.append(node.position)
@@ -397,7 +463,9 @@ func save_world(notify: bool=true) -> bool:
 	if is_instance_valid(world.player.car):
 		# Restore on foot at a safe clearing instead of inside the parked car.
 		at=world.spawn
-	var record := {"version":3,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var trap_records: Array=[]
+	for trap in traps: trap_records.append([trap.pos,trap.armed])
+	var record := {"version":4,"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -432,10 +500,18 @@ func restore(record: Dictionary) -> void:
 	recovered_sites.assign(record.get("recovered_sites",[]))
 	farm_reward_claimed=bool(record.get("farm_reward_claimed",false))
 	exploration_reward_claimed=bool(record.get("exploration_reward_claimed",false))
+	selected_crop=str(record.get("selected_crop","greens"))
+	if not CROPS.has(selected_crop): selected_crop="greens"
+	for kind in ["carrot","tomato"]:
+		extra_seeds[kind]=int(record.get("extra_seeds",{}).get(kind,0))
+		extra_crops[kind]=int(record.get("extra_crops",{}).get(kind,0))
+	for item in record.get("traps",[]): add_trap(item[0],bool(item[1]))
 	for item in record.pieces:
 		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]))
-		if is_instance_valid(piece): piece.set_health(int(item[4]))
-	for item in record.plots: add_plot(item[0],float(item[1]))
+		if is_instance_valid(piece):
+			piece.set_health(int(item[4]))
+			if item.size()>5 and piece.kind==6: piece.set_gate_open(bool(item[5]))
+	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")
 	for at in record.camps: add_camp(at)
 	for at in record.ores: world.spawn_iron(at)
 	for item in record.cars:
@@ -444,3 +520,56 @@ func restore(record: Dictionary) -> void:
 	for item in record.loot:
 		var crate: Node3D=world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))
 		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))
+
+
+func add_trap(at: Vector3, armed: bool=true) -> void:
+	var node := Node3D.new()
+	world.add_child(node)
+	node.position=at
+	var open_model: Node3D=world.model(node,ASSETS+"BearTrap_Open.fbx",Vector3.ZERO,0.2,0.85)
+	var closed_model: Node3D=world.model(node,ASSETS+"BearTrap_Closed.fbx",Vector3.ZERO,0.25,0.85)
+	var trap := {"pos":at,"node":node,"open":open_model,"closed":closed_model,"armed":armed}
+	traps.append(trap)
+	set_trap_armed(trap,armed)
+
+func set_trap_armed(trap: Dictionary, armed: bool) -> void:
+	trap.armed=armed
+	if is_instance_valid(trap.open): trap.open.visible=armed
+	if is_instance_valid(trap.closed): trap.closed.visible=not armed
+
+func place_or_reset_trap() -> void:
+	var at := ground_target()
+	if at==Vector3.INF:
+		world.message("Mire no solo para colocar ou rearmar armadilha")
+		return
+	for trap in traps:
+		if at.distance_to(trap.pos)<1.0:
+			if trap.armed: world.message("Armadilha ja armada")
+			else:
+				set_trap_armed(trap,true)
+				world.message("Armadilha rearmada")
+			return
+	var state: Dictionary=world.rules.living("local")
+	if state.is_empty(): return
+	if traps.size()>=24 or not free_spot(at):
+		world.message("Solo ocupado ou limite de 24 armadilhas")
+		return
+	if int(state.iron)<4 or int(state.wood)<2:
+		world.message("Armadilha: 4 ferro e 2 madeira")
+		return
+	state.iron-=4
+	state.wood-=2
+	add_trap(at)
+	world.message("Armadilha instalada. J para rearmar apos disparo")
+
+func check_traps() -> void:
+	for trap in traps:
+		if not trap.armed: continue
+		for mob in world.mobs.duplicate():
+			if not is_instance_valid(mob) or mob.dead: continue
+			var delta: Vector3=mob.global_position-trap.pos
+			if absf(delta.y)>2.0 or Vector2(delta.x,delta.z).length()>0.65: continue
+			set_trap_armed(trap,false)
+			mob.hit(45,"local")
+			world.message("Armadilha disparada!")
+			break

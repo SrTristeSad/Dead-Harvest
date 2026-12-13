@@ -1203,12 +1203,15 @@ func update_interaction_hint(dt: float) -> void:
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty() and hit.collider in build_pieces:
-		var piece = hit.collider
+	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
+	if not is_instance_valid(aimed) or aimed not in build_pieces: aimed=near_open_gate(player,origin,direction)
+	if is_instance_valid(aimed) and aimed in build_pieces:
+		var piece = aimed
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
 		if piece.builder_id=="local":
 			var cost := BUILD.repair_cost(piece.kind,piece.hp)
 			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
+			if piece.kind==6: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -1695,10 +1698,12 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
-	if kind==5 and level!=0: return "Cerca apenas no solo"
+	if kind>=5 and level!=0: return "Defesa apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
+	if kind==6: high=low+4.5
+	if kind==7: high=low+2.2
 	if kind==2: high=low+0.18
 	elif kind==3:
 		low=high
@@ -1706,6 +1711,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var nearest_y := clampf(pos.y,low,high)
 	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
 	if int(rules.living(id).get("wood",0))<BUILD.COSTS[kind]: return "Madeira insuficiente"
+	if kind==7 and int(rules.living(id).get("iron",0))<6: return "Precisa de 6 ferro"
 	var count := 0
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
@@ -1744,6 +1750,7 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	var error := build_error(actor,id,cell,kind,turn,level)
 	if not error.is_empty(): return error
 	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
+	if kind==7: rules.players[id].iron-=6
 	spawn_build_piece(cell,kind,turn,id,level)
 	navigation_dirty=true
 	return "%s construída! -%d madeira" % [BUILD.NAMES[kind],BUILD.COSTS[kind]]
@@ -1804,8 +1811,23 @@ func maintain_aimed_piece(actor: CharacterBody3D, id: String, command: String) -
 		direction=Basis(Vector3.UP,actor.yaw)*Vector3(0,sin(actor.pitch),-cos(actor.pitch))
 	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[actor.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not hit.collider in build_pieces: return "Mire em uma peça sua"
-	return maintain_piece(actor,id,hit.collider,command)
+	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
+	if not is_instance_valid(aimed) or aimed not in build_pieces:
+		if command=="edit_piece": aimed=near_open_gate(actor,origin,direction)
+	if not is_instance_valid(aimed) or aimed not in build_pieces: return "Mire em uma peça sua"
+	return maintain_piece(actor,id,aimed,command)
+
+func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3) -> Node3D:
+	var best: Node3D
+	var distance := BUILD.MAINTENANCE_REACH
+	for piece in build_pieces:
+		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.kind!=6 or not piece.gate_open: continue
+		var delta: Vector3=piece.global_position+Vector3.UP*1.05-origin
+		if delta.length()>distance or delta.normalized().dot(direction)<0.65: continue
+		if not clear_shot(actor,piece): continue
+		best=piece
+		distance=delta.length()
+	return best
 
 func maintenance_distance(actor: Node3D, piece: Node3D) -> float:
 	# Distance to the piece bounds, not its ground-level pivot.
@@ -1823,17 +1845,17 @@ func entrance_occupied(piece: Node3D) -> bool:
 	# Closing adds wood in the opening. Ignore the existing frame and floor,
 	# but never trap a player, zombie or vehicle intersecting the new wall.
 	var shape := BoxShape3D.new()
-	shape.size=Vector3(1.70,2.32,0.28)
+	shape.size=Vector3(3.3,2.1,0.38) if piece.kind==6 else Vector3(1.70,2.32,0.28)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape=shape
-	q.transform=Transform3D(piece.global_transform.basis,piece.to_global(Vector3(0,1.16,0)))
+	q.transform=Transform3D(piece.global_transform.basis,piece.to_global(Vector3(0,1.05 if piece.kind==6 else 1.16,0)))
 	q.collision_mask=15
 	q.exclude=[piece.get_rid()]
 	q.margin=0.02
 	for result in get_world_3d().direct_space_state.intersect_shape(q,64):
 		var node: Node3D=result.collider
 		if node==player or node in mobs or node in remote_players.values(): return true
-		if node.get_parent() in cars: return true
+		if node in cars or node.get_parent() in cars: return true
 	return false
 
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
@@ -1848,6 +1870,10 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		if not rules.pay_wood(id,cost): return "Madeira insuficiente"
 		piece.set_health(BUILD.HEALTH[piece.kind])
 		return "Reparada! -%d madeira" % cost
+	if command=="edit_piece" and piece.kind==6:
+		if piece.gate_open and entrance_occupied(piece): return "Portao ocupado"
+		piece.set_gate_open(not piece.gate_open)
+		return "Portao aberto" if piece.gate_open else "Portao fechado"
 	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
 	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
 	if not rules.pay_wood(id,BUILD.EDIT_COST): return "Madeira insuficiente"
@@ -1880,7 +1906,7 @@ func update_build_preview() -> void:
 	build_preview.show()
 	var error := build_error(player,"local",cell,kind,turn,level)
 	build_preview.set_valid(error.is_empty())
-	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind],level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
+	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind]+(" (+6 ferro)" if kind==7 else ""),level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
 
 func submit_build() -> void:
 	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
@@ -1900,7 +1926,7 @@ func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
 	var result := get_world_3d().direct_space_state.intersect_ray(q)
 	if result.is_empty(): return null
 	var piece: Node3D=result.collider
-	if piece in build_pieces and not piece.is_queued_for_deletion() and (piece.get("kind")<=1 or piece.get("kind")==5): return piece
+	if piece in build_pieces and not piece.is_queued_for_deletion() and (piece.get("kind")<=1 or piece.get("kind")>=5): return piece
 	return null
 
 

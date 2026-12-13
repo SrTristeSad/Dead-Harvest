@@ -6,6 +6,7 @@ const PEOPLE := {
 	"clinic":{"name":"Helena","role":"Medica","lines":["Nao posso salvar todo mundo, mas posso tentar.","Um lugar tranquilo para dormir seria um luxo."],"gift":"carrot"}
 }
 const REPLACEMENTS := {"farm":["Livia","Rosa","Nina"],"supply":["Rafael","Davi","Lucas"],"clinic":["Sofia","Alice","Marina"]}
+const RESIDENT = preload("res://game/resident.gd")
 const DAY := 720.0
 const DATE_SCORE := 20
 const MARRY_SCORE := 45
@@ -26,7 +27,7 @@ func fresh(id: String, generation: int=0) -> Dictionary:
 		var names: Array=REPLACEMENTS[id]
 		name_value=names[(generation-1)%names.size()]
 		if generation>names.size(): name_value+=" %d" % generation
-	return {"name":name_value,"generation":generation,"hp":100,"bond":0,"relation":"conhecido","talk_day":-1,"gift_day":-1,"dead_at":-1.0,"at_home":false}
+	return {"name":name_value,"generation":generation,"hp":100,"bond":0,"relation":"conhecido","talk_day":-1,"gift_day":-1,"dead_at":-1.0,"at_home":false,"help_farm":false}
 
 func register(id: String, at: Vector3) -> void:
 	var entry := fresh(id)
@@ -38,11 +39,29 @@ func spawn_visual(id: String) -> void:
 	var r: Dictionary=residents[id]
 	if int(r.hp)<=0: return
 	var w=survival.world
-	var node := Node3D.new()
+	var node=RESIDENT.new()
+	node.world=w
+	node.collision_layer=8
+	node.collision_mask=1 | 2 | 4 | 8
+	node.floor_snap_length=0.45
+	var shape := CapsuleShape3D.new()
+	shape.height=1.8
+	shape.radius=0.38
+	var collider := CollisionShape3D.new()
+	collider.shape=shape
+	node.add_child(collider)
 	node.set_meta("resident_id",id)
 	w.add_child(node)
-	node.position=(home if bool(r.at_home) and home!=Vector3.INF else r.work)+Vector3(0,0.9,0)
-	w.model(node,"res://assets/characters/Characters_Sam.gltf",Vector3(0,-0.9,0),1.75)
+	var start: Vector3=r.get("position",(home if bool(r.at_home) and home!=Vector3.INF else r.work)+Vector3(0,0.9,0))
+	node.position=start
+	var art: Node3D=w.model(node,"res://assets/characters/Characters_Sam.gltf",Vector3(0,-0.9,0),1.75)
+	if is_instance_valid(art):
+		var anims := art.find_children("*","AnimationPlayer",true,false)
+		if not anims.is_empty():
+			node.animation=anims[0]
+			for key in node.animation.get_animation_list():
+				if str(key).get_file() in ["Idle","Walk","Run"]: node.animation.get_animation(key).loop_mode=Animation.LOOP_LINEAR
+			node.play_anim("Idle")
 	var label := Label3D.new()
 	label.position=Vector3(0,1.15,0)
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -56,18 +75,22 @@ func spawn_visual(id: String) -> void:
 func update_label(id: String) -> void:
 	var r: Dictionary=residents[id]
 	if is_instance_valid(r.get("label")):
-		r.label.text="%s | %s\n%d HP | F7 conversar" % [r.name,PEOPLE[id].role,int(r.hp)]
+		r.label.text="%s | %s\n%d HP | %s" % [r.name,PEOPLE[id].role,int(r.hp),r.node.mode]
 
 func alive(id: String) -> bool:
 	return residents.has(id) and int(residents[id].hp)>0
 
 func available(id: String) -> bool:
-	return alive(id) and not bool(residents[id].at_home)
+	if not alive(id): return false
+	var r: Dictionary=residents[id]
+	if bool(r.at_home): return false
+	if not is_instance_valid(r.get("node")): return true # state-only tests
+	return r.node.mode=="trabalho" and RESIDENT.flat(r.node.global_position,r.work).length()<1.5
 
 func targets() -> Array[Node3D]:
 	var result: Array[Node3D]=[]
 	for id in residents:
-		if alive(id) and is_instance_valid(residents[id].get("node")):
+		if alive(id) and is_instance_valid(residents[id].get("node")) and not residents[id].node.is_queued_for_deletion():
 			result.append(residents[id].node)
 	return result
 
@@ -164,7 +187,10 @@ func damage(id: String, amount: int, t: float) -> bool:
 	r.dead_at=t
 	memorial.append({"name":r.name,"role":PEOPLE[id].role,"relation":r.relation,"day":day_at(t)})
 	if partner==id: partner=""
-	if is_instance_valid(r.get("node")): r.node.queue_free()
+	if is_instance_valid(r.get("node")):
+		r.node.set_deferred("collision_layer",0)
+		r.node.set_deferred("collision_mask",0)
+		r.node.queue_free()
 	r.erase("node")
 	r.erase("label")
 	return true
@@ -183,39 +209,67 @@ func replace_due(id: String, t: float) -> bool:
 	residents[id]=replacement
 	return true
 
+func toggle_help(id: String) -> String:
+	if not alive(id) or partner!=id or residents[id].relation!="casamento": return "Apenas seu conjuge pode ajudar na fazenda."
+	var r: Dictionary=residents[id]
+	r.help_farm=not bool(r.help_farm)
+	return "Vou colher quando estiver em casa e em seguranca." if r.help_farm else "Deixo a colheita por sua conta."
+
 func tick(dt: float) -> void:
 	clock+=dt
-	if clock<1.0: return
-	clock=0.0
+	var refresh_labels := clock>=1.0
+	if refresh_labels: clock=0.0
 	var w=survival.world
 	var t: float=w.rules.time
 	var hour: float=w.DAY_CYCLE.hour_at(t)
 	for id in residents.keys():
 		if not alive(id):
-			if replace_due(id,t):
+			if refresh_labels and replace_due(id,t):
 				spawn_visual(id)
 				w.message("%s chegou a cidade e assumiu o comercio." % residents[id].name)
 			continue
 		var r: Dictionary=residents[id]
+		var node=r.get("node")
+		if not is_instance_valid(node): continue
 		var wants_home: bool=id==partner and r.relation=="casamento" and home!=Vector3.INF and (hour>=18.0 or hour<8.0)
-		if wants_home==bool(r.at_home): continue
-		# Do not teleport out of an ongoing encounter or conversation.
-		if survival.market_open and (survival.active_shop==id or survival.social_id==id): continue
-		var threatened := false
-		for mob in w.mobs:
-			if is_instance_valid(mob) and not mob.dead and mob.global_position.distance_to(r.node.global_position)<10.0:
-				threatened=true
-				break
-		if threatened: continue
-		r.at_home=wants_home
-		r.node.position=(home if wants_home else r.work)+Vector3(0,0.9,0)
+		var goal: Vector3=home if wants_home else r.work
+		var interacting: bool=survival.market_open and (survival.active_shop==id or survival.social_id==id)
+		node.perceive(dt)
+		if node.panic>0.0:
+			if interacting:
+				survival.close_market()
+				w.message("%s percebeu perigo e interrompeu o atendimento!" % r.name)
+			goal=node.flee_goal(goal)
+			var defending: bool=node.defend(dt)
+			node.mode="defendendo" if defending or node.defend_cooldown>0.75 else "fugindo"
+			node.move_to(goal,dt,true,defending or node.defend_cooldown>0.85)
+		else:
+			var reached: bool=RESIDENT.flat(node.global_position,goal).length()<0.85
+			if reached: r.at_home=wants_home
+			elif not wants_home: r.at_home=false
+			var help_plot: Dictionary={}
+			if wants_home and bool(r.at_home) and bool(r.help_farm) and not interacting and node.help_cooldown<=0:
+				help_plot=survival.resident_harvest_target(home,node.global_position)
+			if not help_plot.is_empty():
+				node.mode="colhendo"
+				goal=help_plot.pos
+				if RESIDENT.flat(node.global_position,goal).length()<1.25 and absf(node.global_position.y-goal.y)<1.8:
+					var ray := PhysicsRayQueryParameters3D.create(node.global_position,goal+Vector3(0,0.3,0),1,[node.get_rid()])
+					if w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+						survival.harvest_plot(help_plot,str(r.name))
+						node.help_cooldown=3.0
+			else:
+				node.mode=("em casa" if wants_home else "trabalho") if reached else ("indo para casa" if wants_home else "indo trabalhar")
+			node.move_to(goal,dt,false,interacting)
+		if refresh_labels: update_label(id)
 
 func record() -> Dictionary:
 	var saved := {}
 	for id in residents:
 		var r: Dictionary=residents[id]
 		var data := {}
-		for key in ["name","generation","hp","bond","relation","talk_day","gift_day","dead_at","at_home"]: data[key]=r[key]
+		for key in ["name","generation","hp","bond","relation","talk_day","gift_day","dead_at","at_home","help_farm"]: data[key]=r[key]
+		if is_instance_valid(r.get("node")): data["position"]=r.node.global_position
 		saved[id]=data
 	return {"residents":saved,"partner":partner,"home":home,"memorial":memorial.duplicate(true)}
 
@@ -227,10 +281,14 @@ func restore(data: Dictionary) -> void:
 		var r: Dictionary=residents[id]
 		var old: Dictionary=data.get("residents",{}).get(id,{})
 		if old.is_empty(): continue
-		if is_instance_valid(r.get("node")): r.node.queue_free()
+		if is_instance_valid(r.get("node")):
+			r.node.set_deferred("collision_layer",0)
+			r.node.set_deferred("collision_mask",0)
+			r.node.queue_free()
 		r.erase("node")
 		r.erase("label")
-		for key in ["name","generation","hp","bond","relation","talk_day","gift_day","dead_at","at_home"]:
+		for key in ["name","generation","hp","bond","relation","talk_day","gift_day","dead_at","at_home","help_farm"]:
 			if old.has(key): r[key]=old[key]
+		if old.has("position"): r.position=old.position
 		spawn_visual(id)
 	if not alive(partner): partner=""

@@ -1,4 +1,4 @@
-# Dead Harvest 0.06 — Sobrevivência rural
+# Dead Harvest 0.07 — Sobrevivência rural
 
 Jogo 3D em primeira pessoa, offline, derivado de Urban IO 0.33. Abra project.godot no Godot 4.6, execute com F5 ou use JOGAR.bat no Windows. A importação inicial dos modelos FBX acontece pelo editor. Não é preciso servidor.
 
@@ -13,7 +13,7 @@ Comece com quatro sementes, 15 moedas, comida e madeira. Plante em solo plano, a
 - F5 dentro do jogo salva; F10 salva e retorna ao menu. Continue mundo salvo no menu inicial. Salvamento automático a cada 90 segundos. Um único slot, novo jogo substitui o anterior ao salvar. Ao fechar diretamente, mudanças desde o último salvamento podem ser perdidas.
 
 ## Estado e limites
-- Agricultura com três culturas. Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas têm identidade e estado persistente; modelos e deslocamento por troca de turno são provisórios.
+- Agricultura com três culturas. Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas têm identidade e estado persistente; modelos provisórios, deslocamento por navegação física a partir da v0.07.
 - Fogueira, barracas e adereços FBX de Quaternius; pacote CC0 contém 53 modelos, dos quais apenas alguns já são utilizados.
 - Salvamento de mapa/seed, relógio, inventário, progressão, construções/HP, plantações, fogueiras, veículos, minério e caixas. Zumbis reaparecem ao carregar; posição em veículo restaura jogador a pé no ponto inicial. Não é persistência integral de cada entidade.
 - Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Cidade maior ainda pendente. Relacionamentos, morte de NPCs, pesca e galinhas estão em implementação inicial.
@@ -60,3 +60,12 @@ Essas referências orientam as escolhas; não comprovam retenção do nosso jogo
 - Zumbis podem detectar e atacar residentes visíveis, com o mesmo alcance, memória e verificação de obstáculos dos ataques ao jogador. Sem morte aleatória. Perda de vida é persistente. Se um NPC morrer, o relacionamento termina, o estabelecimento fecha, a identidade fica no memorial e o jogo salva. Dois dias de jogo depois, um novo residente assume a profissão com outro nome e afinidade zero; não ressuscita o anterior. A última perda aparece no menu social. Não há combate do jogador contra NPCs nem defesa ativa deles nesta etapa.
 - Salvamento v6 mantém identidade, vida, afinidade, namoro/casamento, residência e memorial. Saves v3-v5 com povoado recebem os NPCs automaticamente. Mundos antigos com posto comercial legado não têm o sistema social; para eles é necessário iniciar novo mundo. Faça backup antes de atualizar.
 - Teste `godot --headless --path . --script tests/social_006_test.gd` incluído. Godot indisponível aqui; teste não executado, apenas inspeção estática e integridade do ZIP. Balanceamento e colisões precisam de validação jogável.
+
+
+## Novidades 0.07 — sobreviventes ativos
+- NPCs agora usam CharacterBody3D, cápsula física, gravidade, navegação A* do mundo e animações de caminhada/corrida. O cônjuge caminha entre loja e lar. Cercas e portas bloqueiam a passagem; o NPC não abre portões sozinho, portanto deixe uma entrada acessível quando necessário. Sem teleporte de rotina.
+- Detectam zumbis próximos com linha de visão, procuram afastar-se por rotas transitáveis e se defendem com golpes corporais de curto alcance (12 HP, recarga de 1,15 s). Não há armas equipáveis para NPCs nesta versão. Ataques dos residentes não geram experiência para o jogador. Atendimento é interrompido quando há perigo ou o comerciante está em trânsito. Retomam suas rotinas após a ameaça.
+- F7: nova opção de alternar ajuda na colheita para o cônjuge. Desativada por padrão. Quando estiver no lar sem ameaça, ele procura culturas maduras até 12 m do lar, caminha até elas e colhe apenas se estiver ao alcance, sem parede entre os dois. Colheita e semente vão para o inventário do jogador; não planta automaticamente e não gasta recursos. A colheita manual usa a mesma função e impede duplicação.
+- Salvamento v7 registra posição real e preferência de ajuda dos NPCs, além dos campos anteriores; carrega v2-v6 com valores padrão. Rotas e ameaças são recalculadas após abrir o mundo. Faça backup antes de atualizar. Morte permanente, reposição profissional e memorial permanecem.
+- Modelos humanos e zumbis continuam provisórios. Navegação planar pode ficar bloqueada por terreno irregular, veículos estacionados ou construções fechadas; não é uma simulação completa de abrigo. As rotas são recalculadas, mas não há garantia de encontrar saída. Testes de locomoção, colisão e balanceamento exigem Godot 4.6.
+- Teste de estado: `godot --headless --path . --script tests/resident_007_test.gd`. Não executado neste ambiente (Godot indisponível). Verificação estática do pacote realizada.

@@ -204,20 +204,33 @@ func update_plot(plot: Dictionary) -> void:
 	var growth := clampf((world.rules.time-float(plot.planted))/float(CROPS[plot.kind].grow),0.15,1.0)
 	plot.plants.scale=Vector3(1,growth,1)
 
+func resident_harvest_target(home: Vector3, at: Vector3) -> Dictionary:
+	var result: Dictionary={}
+	var best := INF
+	for plot in plots:
+		if home.distance_to(plot.pos)>12.0 or world.rules.time-float(plot.planted)<float(CROPS[plot.kind].grow): continue
+		var distance: float=at.distance_to(plot.pos)
+		if distance<best:
+			best=distance
+			result=plot
+	return result
+
+func harvest_plot(plot: Dictionary, helper: String="") -> bool:
+	if not plots.has(plot) or world.rules.time-float(plot.planted)<float(CROPS[plot.kind].grow): return false
+	var kind: String=plot.kind
+	var amount: int=CROPS[kind]["yield"]
+	add_crop(kind,amount)
+	harvested+=amount
+	add_seed(kind,1)
+	plot.node.queue_free()
+	plots.erase(plot)
+	world.message((helper+": " if not helper.is_empty() else "")+"+%d %s e +1 semente. Venda na cidade!" % [amount,CROPS[kind].name])
+	return true
+
 func farm() -> void:
 	var plot := nearest_plot()
 	if not plot.is_empty():
-		if world.rules.time-float(plot.planted)<float(CROPS[plot.kind].grow):
-			world.message("Ainda crescendo")
-			return
-		var kind: String=plot.kind
-		var amount: int=CROPS[kind]["yield"]
-		add_crop(kind,amount)
-		harvested+=amount
-		add_seed(kind,1)
-		plot.node.queue_free()
-		plots.erase(plot)
-		world.message("+%d %s e +1 semente. Venda na cidade!" % [amount,CROPS[kind].name])
+		if not harvest_plot(plot): world.message("Ainda crescendo")
 		return
 	if seed_count(selected_crop)<=0 or plots.size()>=64:
 		world.message("Sem sementes ou limite de 64 plantacoes")
@@ -486,7 +499,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0) in [2,3,4,5,6] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and raw.get("version",0) in [2,3,4,5,6,7] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -514,7 +527,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":6,"social":social.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var record := {"version":7,"social":social.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -653,7 +666,7 @@ func open_social() -> void:
 	market_status.add_theme_font_size_override("font_size",22)
 	column.add_child(market_status)
 	var gift_name: String={"farm":"tomate","supply":"peixe","clinic":"cenoura"}[id]
-	for row in [["Conversar","talk"],["Dar presente: 1 "+gift_name,"gift"],["Pedir em namoro","date"],["Pedir em casamento","marry"],["Cuidar (+20 vida, 1 comida)","care"]]:
+	for row in [["Conversar","talk"],["Dar presente: 1 "+gift_name,"gift"],["Pedir em namoro","date"],["Pedir em casamento","marry"],["Cuidar (+20 vida, 1 comida)","care"],["Alternar ajuda na colheita","help"]]:
 		var button := Button.new()
 		button.text=row[0]
 		button.pressed.connect(social_action.bind(str(row[1])))
@@ -672,6 +685,7 @@ func update_social() -> void:
 	if not social.alive(social_id): return
 	var r: Dictionary=social.residents[social_id]
 	market_status.text="%s - %s\nAfinidade: %d/100 | %s | Vida: %d/100" % [r.name,social.PEOPLE[social_id].role,int(r.bond),r.relation,int(r.hp)]
+	if r.relation=="casamento": market_status.text+="\nAjuda na colheita: "+("ativa" if r.help_farm else "desativada")
 	if not social.memorial.is_empty():
 		var lost: Dictionary=social.memorial.back()
 		market_status.text+="\nEm memoria: %s (%s)" % [lost.name,lost.role]
@@ -686,6 +700,7 @@ func social_action(action: String) -> void:
 		"date": reply=social.date_person(social_id)
 		"marry": reply=social.marry(social_id)
 		"care": reply=social.care(social_id)
+		"help": reply=social.toggle_help(social_id)
 	trade_feedback.text=reply
 	update_social()
 	world.refresh()

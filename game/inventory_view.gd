@@ -9,6 +9,11 @@ const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
 const PROTECTION_TEXTURES = [preload("res://assets/ui/armor.svg"),preload("res://assets/ui/vest_improvised.svg"),preload("res://assets/ui/vest_ballistic.svg")]
 var carry_buttons: Array[Button]=[]
 var carry_grid: GridContainer
+var reserve_title: Label
+var selection_label: Label
+var totals_panel: VBoxContainer
+var build_panel: VBoxContainer
+var icon_cache: Dictionary={}
 var carry_title: Label
 var move_from: int=-1
 var carry_signature: String=""
@@ -69,8 +74,8 @@ static func view(state: Dictionary, perks: Array, normal_weapon: String, tool: b
 
 func style(selected: bool=false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color=Color("293d50") if selected else Color(0.055,0.09,0.13,0.94)
-	s.border_color=Color("f4c76a") if selected else Color("53697b")
+	s.bg_color=Color("34433a") if selected else Color(0.075,0.10,0.11,0.97)
+	s.border_color=Color("e4c77f") if selected else Color("48534e")
 	s.set_border_width_all(2 if selected else 1)
 	s.set_corner_radius_all(7)
 	s.content_margin_left=10
@@ -87,9 +92,33 @@ func label(parent: Control, value: String, font_size: int=16) -> Label:
 	parent.add_child(l)
 	return l
 
+func item_texture(key: String) -> Texture2D:
+	if not icon_cache.has(key):
+		icon_cache[key]=load("res://assets/ui/%s.svg" % key) as Texture2D
+	return icon_cache[key] as Texture2D
+
+# Only the first two physical spaces are available without a pack. The same
+# indices appear in the HUD and in the inventory; never create duplicate slots.
+static func is_quick_position(index: int) -> bool:
+	return index>=0 and index<CARRY.QUICK
+
+func toggle_section(section: Control, button: Button, heading: String) -> void:
+	section.visible=not section.visible
+	button.text=("− " if section.visible else "+ ")+heading
+
+func item_icon(key: String) -> String:
+	if key.is_empty(): return ""
+	if key.begins_with("armor:"): return RULES.PROTECTION.icon(int(key.trim_prefix("armor:")))
+	var item: Dictionary=item_for(key)
+	if not item.is_empty(): return str({"axe":"axe","pick":"tool","rod":"rod"}.get(item.get("kind",""),"tool"))
+	var stack: Dictionary=CARRY.stack(carry_state(),key)
+	for card in RESOURCE_CARDS:
+		if card[0]==stack.get("kind",""): return str(card[2])
+	return "weapon" if key.begins_with("gun:") else ""
+
 func icon_rect(parent: Control, key: String, pixels: int=24) -> TextureRect:
 	var t := TextureRect.new()
-	t.texture=load("res://assets/ui/%s.svg" % key) as Texture2D
+	t.texture=item_texture(key)
 	t.custom_minimum_size=Vector2(pixels,pixels)
 	t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -109,7 +138,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	center.offset_left=-520
 	center.offset_right=520
-	center.offset_top=-102
+	center.offset_top=-110
 	center.offset_bottom=-35
 	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	quick=HBoxContainer.new()
@@ -118,7 +147,7 @@ func _ready() -> void:
 	center.add_child(quick)
 	for i in range(layout.size()):
 		var card := PanelContainer.new()
-		card.custom_minimum_size=Vector2(95,64)
+		card.custom_minimum_size=Vector2(84,72)
 		card.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		card.add_theme_stylebox_override("panel",style())
 		quick.add_child(card)
@@ -130,7 +159,7 @@ func _ready() -> void:
 		top.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		stack.add_child(top)
 		label(top,str(i+1),14).modulate=Color("f4c76a")
-		quick_icons.append(icon_rect(top,"tool",22))
+		quick_icons.append(icon_rect(top,"tool",28))
 		var heading := label(stack,"",12)
 		heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -140,7 +169,7 @@ func _ready() -> void:
 		val.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		quick_values.append(val)
 	panel=ColorRect.new()
-	panel.color=Color(0.025,0.045,0.07,0.96)
+	panel.color=Color(0.025,0.035,0.04,0.92)
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var middle := CenterContainer.new()
@@ -159,7 +188,7 @@ func _ready() -> void:
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	add_button(header,"close","Voltar [Tab / Esc]",close)
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
-	label(outer,"1–2: mãos | 3–8: mochila equipada | arraste ou clique em dois espaços.",14).modulate=Color("b5c9d9")
+	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=Color("b5c9d9")
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size=Vector2(875,500)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -168,9 +197,19 @@ func _ready() -> void:
 	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
-	carry_title=label(body,"MÃOS",18)
+	carry_title=label(body,"BARRA RÁPIDA",18)
 	var hands := HBoxContainer.new()
+	hands.add_theme_constant_override("separation",4)
 	body.add_child(hands)
+	selection_label=label(body,"Nenhum item selecionado",14)
+	selection_label.modulate=Color("e4c77f")
+	selection_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var stack_actions := HBoxContainer.new()
+	body.add_child(stack_actions)
+	add_button(stack_actions,"split_stack","Dividir pilha",split_selected)
+	add_button(stack_actions,"drop_stack","Largar item",drop_selected)
+	reserve_title=label(body,"RESERVA DA MOCHILA",14)
+	reserve_title.modulate=Color("b5c9d9")
 	carry_grid=GridContainer.new()
 	carry_grid.columns=8
 	carry_grid.add_theme_constant_override("h_separation",4)
@@ -180,11 +219,17 @@ func _ready() -> void:
 		var button=SLOT_BUTTON.new()
 		button.inventory=self
 		button.slot_index=i
-		button.custom_minimum_size=Vector2(101,58)
+		button.custom_minimum_size=Vector2(101,76)
+		button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		button.add_theme_constant_override("icon_max_width",28)
+		button.add_theme_stylebox_override("normal",style())
+		button.add_theme_stylebox_override("hover",style(true))
+		button.add_theme_stylebox_override("pressed",style(true))
 		button.add_theme_font_size_override("font_size",12)
 		button.pressed.connect(click_slot.bind(i))
 		button.clip_text=true
-		if i<CARRY.HANDS: hands.add_child(button)
+		if is_quick_position(i): hands.add_child(button)
 		else: carry_grid.add_child(button)
 		carry_buttons.append(button)
 	label(body,"PROTEÇÃO  /  TORSO",16).modulate=Color("b5c9d9")
@@ -198,24 +243,24 @@ func _ready() -> void:
 	body.add_child(armor_choices)
 	add_button(armor_choices,"armor_equip","Vestir item selecionado",equip_selected_armor)
 	add_button(body,"backpack","Fabricar mochila: 12 madeira",craft_backpack)
-	var stack_actions := HBoxContainer.new()
-	body.add_child(stack_actions)
-	add_button(stack_actions,"split_stack","Dividir pilha",split_selected)
-	add_button(stack_actions,"drop_stack","Largar item",drop_selected)
 	tool_list=VBoxContainer.new()
 	body.add_child(tool_list)
-	label(body,"RECURSOS — totais e itens ainda em migração",14)
+	add_button(body,"basic_craft","Fabricação básica",open_basic_craft)
+	add_button(body,"totals_toggle","+ Recursos e estado do jogador",func(): toggle_section(totals_panel,buttons.totals_toggle,"Recursos e estado do jogador"))
+	totals_panel=VBoxContainer.new()
+	body.add_child(totals_panel)
+	totals_panel.hide()
 	add_button(body,"journal","Diário de sobrevivência — mostrar / ocultar",toggle_journal)
 	journal_label=label(body,"",15)
 	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	journal_label.hide()
 	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21]]:
-		label(body,str(category[0]),16).modulate=Color("b5c9d9")
+		label(totals_panel,str(category[0]),16).modulate=Color("b5c9d9")
 		var grid := GridContainer.new()
 		grid.columns=5
 		grid.add_theme_constant_override("h_separation",6)
 		grid.add_theme_constant_override("v_separation",6)
-		body.add_child(grid)
+		totals_panel.add_child(grid)
 		for index in range(int(category[1]),int(category[2])):
 			var item: Array=RESOURCE_CARDS[index]
 			var card := PanelContainer.new()
@@ -233,10 +278,10 @@ func _ready() -> void:
 			column.add_child(content)
 			icon_rect(content,item[2],22)
 			details[item[0]]=label(content,"0",19)
-	details.hp=label(body,"Vida",16)
-	details.equipment=label(body,"",15)
-	details.weapon=label(body,"Arma",18)
-	details.ammo_status=label(body,"Munição",16)
+	details.hp=label(totals_panel,"Vida",16)
+	details.equipment=label(totals_panel,"",15)
+	details.weapon=label(totals_panel,"Arma",18)
+	details.ammo_status=label(totals_panel,"Munição",16)
 	var equip := HBoxContainer.new()
 	body.add_child(equip)
 	add_button(equip,"pick","Equipar última ferramenta",func(): select_equipment(true))
@@ -244,13 +289,16 @@ func _ready() -> void:
 	var actions := HBoxContainer.new()
 	body.add_child(actions)
 	add_button(actions,"craft","Fabricar",func(): request("craft"))
-	add_button(actions,"basic_craft","Fabricação básica",open_basic_craft)
 	add_button(actions,"reload","Recarregar",func(): request("reload"))
 	add_button(actions,"eat","Comer",func(): request("eat"))
-	label(body,"CONSTRUÇÃO  /  selecione uma peça",16).modulate=Color("b5c9d9")
+	add_button(body,"build_toggle","+ Construção",func(): toggle_section(build_panel,buttons.build_toggle,"Construção"))
+	build_panel=VBoxContainer.new()
+	body.add_child(build_panel)
+	build_panel.hide()
+	label(build_panel,"Selecione uma peça para posicionar no terreno",14).modulate=Color("b5c9d9")
 	var pieces := GridContainer.new()
 	pieces.columns=3
-	body.add_child(pieces)
+	build_panel.add_child(pieces)
 	for i in range(BUILD.NAMES.size()):
 		var b := Button.new()
 		b.text="%s  |  %d madeira%s" % [BUILD.NAMES[i],BUILD.COSTS[i]," + 6 ferro + 4 cobre" if i==8 else (" + 6 ferro" if i==7 else "")]
@@ -258,8 +306,8 @@ func _ready() -> void:
 		pieces.add_child(b)
 		b.pressed.connect(select_piece.bind(i))
 		piece_buttons.append(b)
-	hint=label(body,"",14)
-	layout_note=label(outer,"Itens ocupam espaços reais; algumas reservas antigas ainda são compatíveis.",13)
+	hint=label(build_panel,"",14)
+	layout_note=label(outer,"",13)
 	buttons.pick.hide()
 	buttons.gun.hide()
 	for card in slots: card.hide()
@@ -364,17 +412,18 @@ func refresh_carry(own: Dictionary) -> void:
 		layout.append(key)
 		slots[i].visible=i<count
 		quick_titles[i].text=action_name(key) if not key.is_empty() else "Vazio"
-		var item: Dictionary=item_for(key)
-		var icon: String=str({"axe":"axe","pick":"tool","rod":"rod"}.get(item.get("kind",""),"weapon"))
-		if key.begins_with("armor:"): icon=RULES.PROTECTION.icon(int(key.trim_prefix("armor:")))
-		var stack: Dictionary=CARRY.stack(own,key)
-		if not stack.is_empty():
-			for card in RESOURCE_CARDS:
-				if card[0]==stack.kind: icon=str(card[2])
-		quick_icons[i].visible=not key.is_empty()
-		if not key.is_empty(): quick_icons[i].texture=load("res://assets/ui/%s.svg" % icon) as Texture2D
+		var icon: String=item_icon(key)
+		quick_icons[i].visible=not icon.is_empty()
+		if not icon.is_empty(): quick_icons[i].texture=item_texture(icon)
 	var tier: int=CARRY.pack_tier(own)
-	carry_title.text="Mãos (1–2) + %s (%d espaços)" % [CARRY.PACK_NAMES[tier],CARRY.pack_size(own)] if tier>0 else "Mãos (1–2) — sem mochila"
+	carry_title.text="BARRA RÁPIDA  ·  mãos 1–2" if tier>0 else "MÃOS  ·  sem mochila"
+	reserve_title.visible=tier>0
+	carry_grid.visible=tier>0
+	var used: int=0
+	for key in current:
+		if not str(key).is_empty(): used+=1
+	reserve_title.text="RESERVA DA MOCHILA  ·  %s" % CARRY.PACK_NAMES[tier]
+	layout_note.text="%d / %d espaços ocupados  ·  %s" % [used,current.size(),CARRY.PACK_NAMES[tier]]
 	var recipe: Dictionary=CARRY.next_pack_recipe(own)
 	buttons.backpack.visible=not recipe.is_empty()
 	if not recipe.is_empty():
@@ -394,13 +443,15 @@ func refresh_carry(own: Dictionary) -> void:
 		var stack: Dictionary=CARRY.stack(own,key)
 		if not stack.is_empty(): condition=" ×%d" % int(stack.count)
 		if not item.is_empty() and int(item.tier)>0: condition=" %d/%d" % [maxi(0,int(RULES.TOOL_LIFE[int(item.tier)])-int(item.wear)),RULES.TOOL_LIFE[int(item.tier)]]
-		button.text=("Mão %d" % (i+1) if i<2 else ("Atalho %d" % (i+1) if i<count else "Mochila %d" % (i-1)))+"\n"+action_name(key)+condition
-		button.tooltip_text=action_name(key)+condition
-		button.icon=null
-		if key.begins_with("armor:"):
-			button.icon=load("res://assets/ui/%s.svg" % RULES.PROTECTION.icon(int(key.trim_prefix("armor:")))) as Texture2D
-			button.add_theme_constant_override("icon_max_width",20)
-		button.modulate=Color("f4c76a") if i==move_from else Color.WHITE
+		var prefix: String="Mão %d" % (i+1) if i<2 else (str(i+1) if i<count else "")
+		var item_label: String=action_name(key)
+		button.text=prefix+("\n" if not prefix.is_empty() else "")+(item_label if not key.is_empty() else "—")+condition
+		button.tooltip_text=item_label+condition
+		var icon: String=item_icon(key)
+		button.icon=item_texture(icon) if not icon.is_empty() else null
+		button.add_theme_stylebox_override("normal",style(i==move_from))
+		button.modulate=Color(0.72,0.76,0.74) if key.is_empty() else Color.WHITE
+	selection_label.text="Nenhum item selecionado" if slot_key(move_from).is_empty() else "Selecionado: "+carry_buttons[move_from].tooltip_text
 	for child in tool_list.get_children():
 		tool_list.remove_child(child)
 		child.queue_free()
@@ -590,6 +641,11 @@ func open() -> void:
 	quick.hide()
 	move_from=-1
 	carry_signature=""
+	totals_panel.hide()
+	buttons.totals_toggle.text="+ Recursos e estado do jogador"
+	build_panel.hide()
+	buttons.build_toggle.text="+ Construção"
+	journal_label.hide()
 	update_view()
 
 func close() -> void:

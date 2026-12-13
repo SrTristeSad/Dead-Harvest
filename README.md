@@ -1,3 +1,9 @@
+# Dead Harvest 0.42 — Inventário visual
+
+A interface Tab organiza os mesmos oito atalhos do HUD em uma única fila, com apenas as duas mãos visíveis sem mochila. A reserva contém os espaços físicos restantes (sem duplicação de capacidade). Ícones de recursos, ferramentas, armas e coletes, indicador de ocupação, seleção destacada e ações de pilha logo abaixo dos atalhos. Os totais de recursos e estado do jogador, diário e construção ficam recolhidos ao abrir; continuam acessíveis pelos botões. Não foram alterados receitas, danos, capacidade, regras de transferência ou formato do salvamento. A aparência e a compilação precisam de validação no Godot.
+
+## Histórico 0.41
+
 # Dead Harvest 0.41 — Proteção tática
 
 Coletes modernos de sobrevivência, não conjuntos medievais: colete improvisado e armadura balística (colete tático com placas). Tab: selecione a peça na grade e clique em Vestir; Retirar devolve a peça ao inventário se houver espaço. Ícones distintos no torso, mochila, barra e recipientes. A redução de dano e a durabilidade são valores fictícios de jogo, não especificações balísticas. Receitas, níveis, IDs internos e formato de salvamento 18 mantidos; peças antigas são apresentadas com os novos nomes e preservam desgaste. Não foram adicionados modelos 3D de roupas nem peças para cabeça e pernas.

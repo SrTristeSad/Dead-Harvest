@@ -1,4 +1,14 @@
-# Dead Harvest 0.31 — Agricultura no inventário
+# Dead Harvest 0.32 — Pesca, ovos e mudas no inventário
+
+## Atualização 0.32
+
+- Peixes e ovos ocupam pilhas de 16; mudas, de 32. São movidos, divididos, descartados, recolhidos e incluídos nas caixas de morte como os outros recursos.
+- Pescar exige espaço para o peixe. A coleta de ovos é parcial quando necessário; o restante permanece no ninho. Cozinhar peixe ou ovo verifica se a refeição cabe depois de consumir o ingrediente.
+- A busca por sementes (M) prioriza a semente; só concede a muda adicional quando há espaço e o limite anterior de 32 mudas não é excedido. Shift+M consome uma muda após plantar com sucesso.
+- Salvamento 16 aceita versões 9–16; os três contadores legados são migrados uma vez, sem descartar excedentes. A vara de pesca, galinhas e armazenamento em baús/veículos ainda não foram convertidos em espaços físicos.
+- Teste `tests/production_slots_032_test.gd` cobre capacidade, cozinha, descarte, migração e espólio de morte. Godot indisponível neste ambiente; compilação e execução dos testes pendentes.
+
+## Histórico 0.31
 
 ## Atualização 0.31
 

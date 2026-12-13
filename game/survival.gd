@@ -36,6 +36,23 @@ func initialize_farm_inventory(p: Dictionary, fresh: bool) -> void:
 			totals["seed_"+kind]=seeds if kind=="greens" else int(extra_seeds.get(kind,0))
 			totals[kind]=crops if kind=="greens" else int(extra_crops.get(kind,0))
 	RULES.CARRY.migrate_farming(p,totals)
+	RULES.CARRY.migrate_homestead(p,{} if fresh else {"fish":homestead.fish,"eggs":homestead.eggs,"saplings":saplings})
+
+func production_state() -> Dictionary:
+	if not is_instance_valid(world): return {}
+	var p: Dictionary=world.rules.players.get("local",{})
+	return p if p.get("homestead_slots",false) else {}
+
+func sapling_count() -> int:
+	var p := production_state()
+	return int(p.get("saplings",0)) if not p.is_empty() else saplings
+
+func add_sapling(amount: int) -> bool:
+	if sapling_count()+amount<0 or (amount>0 and sapling_count()+amount>REGROWTH.MAX_SAPLINGS): return false
+	var p := production_state()
+	if not p.is_empty(): return RULES.CARRY.try_change(p,{"saplings":amount})
+	saplings+=amount
+	return true
 
 func seed_count(kind: String) -> int:
 	var p := farming_state()
@@ -168,7 +185,7 @@ func objective_journal() -> String:
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
 	var goal: String=objectives.next_hint(objective_progress)
-	return "Combustivel: %d galoes | F1 veiculo\nMudas: %d | Shift+M plantar\n" % [int(p.get("fuel",0)),saplings] + "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s\nMeta: %s | Tab: diário" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,blueprint_status(p),goal]
+	return "Combustivel: %d galoes | F1 veiculo\nMudas: %d | Shift+M plantar\n" % [int(p.get("fuel",0)),sapling_count()] + "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s\nMeta: %s | Tab: diário" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.product_count("fish"),homestead.product_count("eggs"),blueprint_status(p),goal]
 
 func forage() -> void:
 	var at := ground_target()
@@ -188,22 +205,22 @@ func forage() -> void:
 	forage_cells[cell]=world.rules.time
 	var state: Dictionary=world.rules.living("local")
 	if not state.is_empty(): world.rules.gain(state,3,0)
-	saplings=mini(REGROWTH.MAX_SAPLINGS,saplings+1)
-	world.message("+1 semente de %s | Mudas: %d" % [CROPS[kind].name,saplings])
+	var found_sapling: bool=add_sapling(1)
+	world.message("+1 semente de %s%s" % [CROPS[kind].name," | +1 muda" if found_sapling else " | Sem espaço ou limite de mudas"])
 	if rng.randf()<0.08 and homestead.chickens+homestead.pens.size()<8:
 		homestead.chickens+=1
 		world.message("Encontrou uma galinha selvagem! Y para instalar.")
 
 func replant_tree() -> void:
 	if world.rules.living("local").is_empty(): return
-	if saplings<=0:
+	if sapling_count()<=0:
 		world.message("Sem mudas. Procure sementes com M.")
 		return
 	var at := ground_target()
 	if not world.plant_tree(at):
 		world.message("Solo ocupado, muito perto ou limite de 64 arvores plantadas.")
 		return
-	saplings-=1
+	add_sapling(-1)
 	world.message("Muda plantada. Cresce em 6 minutos de jogo ativo, se houver espaco.")
 
 func request(command: String) -> void:
@@ -459,7 +476,7 @@ func update_market() -> void:
 	if p.is_empty(): return
 	if active_shop in ["craft","bench"]:
 		if is_instance_valid(ammo_button): ammo_button.disabled=not bench_access() or int(p.iron)<RULES.SURVIVAL_AMMO_COST
-		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crop_count("greens"),crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
+		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crop_count("greens"),crop_count("carrot"),crop_count("tomato"),homestead.product_count("fish"),homestead.product_count("eggs")]
 		market_status.text+="\nCarvao %d | Aco %d | Cobre bruto %d | Cobre %d" % [int(p.get("coal",0)),int(p.get("steel",0)),int(p.get("raw_copper",0)),int(p.get("copper",0))]
 		market_status.text+="\n"+world.rules.equipment_status("local")
 		market_status.text+="\n"+blueprint_status(p)
@@ -678,7 +695,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13,14,15] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13,14,15,16] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -708,7 +725,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":15,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":16,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")

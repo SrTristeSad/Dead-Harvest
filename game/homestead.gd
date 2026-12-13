@@ -18,6 +18,27 @@ var clock := 0.0
 func state() -> Dictionary:
 	return survival.world.rules.living("local")
 
+# Keep old counters for loading legacy saves and standalone callers.
+func product_count(kind: String) -> int:
+	if kind not in ["fish","eggs"]: return 0
+	var p: Dictionary=survival.production_state() if is_instance_valid(survival) else {}
+	if not p.is_empty(): return int(p.get(kind,0))
+	return fish if kind=="fish" else eggs
+
+func receive_product(kind: String, amount: int) -> int:
+	if kind not in ["fish","eggs"] or amount<=0: return 0
+	var p: Dictionary=survival.production_state() if is_instance_valid(survival) else {}
+	if not p.is_empty():
+		if not p.get("alive",false): return 0
+		var count: int=mini(amount,RULES.CARRY.space_for(p,kind))
+		if count<=0: return 0
+		var change: Dictionary={}
+		change[kind]=count
+		return count if RULES.CARRY.try_change(p,change) else 0
+	if kind=="fish": fish+=amount
+	else: eggs+=amount
+	return amount
+
 func near_water() -> bool:
 	var w = survival.world
 	var p: Vector3 = w.player.global_position
@@ -33,7 +54,9 @@ func start_fishing() -> void:
 	if bite>0.0:
 		bite=0.0
 		if w.player.global_position.distance_to(fishing_at)<=0.9:
-			fish+=1
+			if receive_product("fish",1)==0:
+				w.message("Sem espaço para o peixe. Ele escapou.")
+				return
 			w.message("+1 peixe. Cozinhe na fogueira.")
 			var p := state()
 			if not p.is_empty(): w.rules.gain(p,5,0)
@@ -81,13 +104,16 @@ func craft(kind: String) -> String:
 			return "Refeicao preparada. F para comer."
 		"cook_fish", "cook_egg":
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
-			if kind=="cook_fish":
-				if fish<=0: return "Sem peixe"
-				fish-=1
+			var product: String="fish" if kind=="cook_fish" else "eggs"
+			if product_count(product)<=0: return "Sem peixe" if product=="fish" else "Sem ovos"
+			if p.get("homestead_slots",false):
+				var change: Dictionary={"food":1}
+				change[product]=-1
+				if not RULES.CARRY.try_change(p,change): return "Sem espaço para a refeição"
 			else:
-				if eggs<=0: return "Sem ovos"
-				eggs-=1
-			p.food+=1
+				if product=="fish": fish-=1
+				else: eggs-=1
+				p.food+=1
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"ammo":
@@ -151,9 +177,9 @@ func tend() -> void:
 	var pen := near_pen(at,1.5) if at!=Vector3.INF else {}
 	if not pen.is_empty():
 		if int(pen.stock)>0:
-			eggs+=int(pen.stock)
-			w.message("+%d ovos" % int(pen.stock))
-			pen.stock=0
+			var count: int=receive_product("eggs",int(pen.stock))
+			pen.stock-=count
+			w.message("+%d ovos | %d no ninho" % [count,int(pen.stock)] if count>0 else "Sem espaço para ovos. Permanecem no ninho.")
 		elif float(pen.fed)>w.rules.time:
 			w.message("Galinha alimentada: aguarde os ovos")
 		elif survival.crop_count("greens")>0:
@@ -217,7 +243,7 @@ func tick(dt: float) -> void:
 func record() -> Dictionary:
 	var saved: Array=[]
 	for pen in pens: saved.append([pen.pos,pen.fed,pen.stock,pen.hp])
-	return {"rod":rod,"fish":fish,"eggs":eggs,"chickens":chickens,"pens":saved}
+	return {"rod":rod,"fish":product_count("fish"),"eggs":product_count("eggs"),"chickens":chickens,"pens":saved}
 
 func restore(data: Dictionary) -> void:
 	rod=bool(data.get("rod",false))

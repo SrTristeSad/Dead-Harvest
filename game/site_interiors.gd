@@ -28,7 +28,10 @@ static func footprint(item: Dictionary) -> Rect2:
 	return Rect2(Vector2(p.x-s.x*0.5,p.z-s.z*0.5),Vector2(s.x,s.z))
 
 static func render(world, parent: Node3D, site_id: int) -> void:
-	for item in furniture(site_id):
+	render_items(world,parent,furniture(site_id))
+
+static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> void:
+	for item in items:
 		var at: Vector3=item.at
 		var size: Vector3=item.size
 		# Same solid/navigation bounds in headless and graphical sessions.

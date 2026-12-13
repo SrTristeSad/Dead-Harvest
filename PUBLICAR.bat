@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || goto :fail
 set "SRC=%CD%"
-set "REPO=https://github.com/SrTristeSad/Dead-Harvest-2.git"
+set "REPO=https://github.com/SrTristeSad/Dead-Harvest.git"
 set "STAGE=%TEMP%\DeadHarvest-publicar-%RANDOM%-%RANDOM%"
 
 echo === Dead Harvest - Publicar no GitHub ===
@@ -60,7 +60,7 @@ if errorlevel 1 (
     goto :fail
 )
 echo.
-echo Projeto publicado com sucesso: https://github.com/SrTristeSad/Dead-Harvest-2
+echo Projeto publicado com sucesso: https://github.com/SrTristeSad/Dead-Harvest
 goto :cleanup
 
 :unchanged

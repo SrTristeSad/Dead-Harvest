@@ -1,3 +1,13 @@
+# Dead Harvest 0.66 — Casas rurais residenciais
+
+**0.66:** mundos novos usam o layout 7, com até duas residências abandonadas adicionais (até 11 locais no total, conforme o terreno). Casas com telhado inclinado, janelas, sala/cozinha, quarto, passagem interna e móveis dos assets existentes. Os suprimentos das casas ficam no quarto, acessíveis pelo corredor central. As entradas permanecem abertas; não há novas portas interativas nesta etapa.
+
+Salvamentos no layout 1–6 mantêm a geração anterior. Formato de salvamento 21 e inventário preservados. Os BATs de publicação apontam para o repositório oficial `SrTristeSad/Dead-Harvest`. Testes GDScript escritos e revisão estática realizada; execução no Godot e avaliação visual pendentes.
+
+- [Notas da versão 0.66](docs/CHANGELOG_0.66.md)
+- Teste: `godot --headless --path . --editor --import` e depois `godot --headless --path . -s tests/rural_houses_066_test.gd`.
+- Os changelogs antigos removidos da raiz permanecem disponíveis no histórico do Git; as referências históricas abaixo não são links ativos.
+
 # Dead Harvest 0.65 — Veículos abandonados nas estradas
 
 **0.65:** até três dos nove carros iniciais podem aparecer nas margens de caminhos rurais, com pouco combustível e pequenos suprimentos. Trechos retos, planos e livres; vagas espaçadas e posição determinística. Salvamentos restauram os carros existentes sem gerar outros. Ver `CHANGELOG_0.65.md`. Testes no Godot pendentes.

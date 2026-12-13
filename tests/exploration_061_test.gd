@@ -9,7 +9,7 @@ func _initialize() -> void:
 	assert(SITES.reward_for(6).seed_carrot==3)
 	assert(SITES.reward_for(7).fuel==2)
 	assert(SITES.reward_for(8).food==8)
-	assert(SITES.reward_for(9).is_empty() and SITES.xp_for(9)==0)
+	assert(SITES.reward_for(11).is_empty() and SITES.xp_for(9)==0)
 	for id in range(6,9):
 		assert(SITES.reward_for(id)==LOOT.contents(SITES.reward_for(id)))
 		assert(BP.for_site(id,9).is_empty())

@@ -6,4 +6,4 @@ Abra PUBLICAR.bat na pasta que contem project.godot. O script clona a branch mai
 
 O repositorio e publico: confira a licenca dos assets e se existem dados privados antes de confirmar. O script exclui caches, arquivos compactados, arquivos .env e chaves comuns, mas isso nao substitui a revisao.
 
-Destino oficial: https://github.com/SrTristeSad/Dead-Harvest-2 (main).
+Destino oficial: https://github.com/SrTristeSad/Dead-Harvest (main).

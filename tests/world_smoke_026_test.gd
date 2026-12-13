@@ -96,7 +96,7 @@ func run() -> void:
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
-	check(not saved.is_empty() and int(saved.get("version", 0)) == 11, "save can be read with current schema")
+	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
 	check(world.survival.save_world(false) and FileAccess.file_exists("user://harvest_survival.backup"), "second save preserves backup")
 	# Capture the second save; objective updates are included by the production saver.
 	saved = world.survival.read_save()

@@ -6,13 +6,16 @@ const RURAL_LAYOUT := 3
 const TRACK_LAYOUT := 4
 const BRIDGE_LAYOUT := 5
 const INTERIOR_LAYOUT := 6
+const RESIDENTIAL_LAYOUT := 7
+const HOUSES = preload("res://game/rural_houses.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
-const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada"]
-const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6}]
-const SITE_XP := [25,25,25,30,35,40,30,35,30]
+const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada","Casa rural abandonada","Residencia da fazenda"]
+const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6},{"food":4,"wood":4,"seed_carrot":2},{"food":3,"seed_greens":3,"seed_tomato":2,"wood":4}]
+const SITE_XP := [25,25,25,30,35,40,30,35,30,25,25]
 
 static func site_limit(layout_version: int) -> int:
-	if layout_version>=RURAL_LAYOUT: return SITE_NAMES.size()
+	if layout_version>=RESIDENTIAL_LAYOUT: return SITE_NAMES.size()
+	if layout_version>=RURAL_LAYOUT: return 9
 	return 6 if layout_version>=EXPANDED_LAYOUT else 3
 
 static func reward_for(id: int) -> Dictionary:
@@ -51,7 +54,7 @@ func cabin(parent: Node3D, tint: Color) -> void:
 
 # Separate deterministic planning from rendering so it can be tested headlessly.
 static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array[Dictionary]:
-	# Keep layout 1/2 sampling exactly as it was; layout 3 appends to layout 2.
+	# Keep layouts 1-6 sampling exactly as before; layout 7 only extends the same sequence.
 	var result: Array[Dictionary]=[]
 	if layout_version>=RURAL_LAYOUT:
 		result=choose_sites(terrain,seed_value,EXPANDED_LAYOUT)
@@ -75,6 +78,10 @@ static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array
 	return result
 
 func render_site(node: Node3D, index: int, layout_version: int=LEGACY_LAYOUT) -> void:
+	if layout_version>=RESIDENTIAL_LAYOUT and index in HOUSES.IDS:
+		HOUSES.render(world,node,index)
+		label_at(node,Vector3(0,3.1,4.32),SITE_NAMES[index],Color("e5b18a"))
+		return
 	if layout_version>=INTERIOR_LAYOUT and index in INTERIORS.CABINS:
 		var tint := Color("6e6c61") if index<3 else (Color("a1a99f") if index==3 else Color("9a8875"))
 		cabin(node,tint)
@@ -147,7 +154,10 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 		node.position=site.at
 		render_site(node,int(site.id),layout_version)
 
+static func loot_offset(site_id: int) -> Vector3:
+	return HOUSES.LOOT_AT if site_id in HOUSES.IDS else Vector3(0,0,0.5)
+
 func spawn_site_loot() -> void:
 	for site in sites:
-		var crate: Node3D=world.spawn_loot_crate(site.at+Vector3(0,0,0.5),reward_for(int(site.id)),0.0,true)
+		var crate: Node3D=world.spawn_loot_crate(site.at+loot_offset(int(site.id)),reward_for(int(site.id)),0.0,true)
 		crate.set_meta("site_id",int(site.id))

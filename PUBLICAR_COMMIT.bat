@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || goto :fail
 where git >nul 2>&1 || goto :fail
 if not exist .git goto :fail
-git remote set-url origin https://github.com/SrTristeSad/Dead-Harvest-2.git || goto :fail
+git remote set-url origin https://github.com/SrTristeSad/Dead-Harvest.git || goto :fail
 for /f "delims=" %%S in ('git status --porcelain') do goto :fail
 git log -1 --oneline main || goto :fail
 echo Enviando o commit existente, sem recriar o historico.

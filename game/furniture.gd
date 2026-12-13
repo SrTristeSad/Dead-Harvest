@@ -6,6 +6,8 @@ const POWER = preload("res://game/power.gd")
 const VEHICLES = preload("res://game/vehicle_survival.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const LOOT = preload("res://game/loot.gd")
+const STORAGE_CARD = preload("res://game/storage_card_button.gd")
+const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings"]
 const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas"}
 var survival
@@ -18,6 +20,7 @@ var storage_grid: GridContainer
 var transfer_amount: OptionButton
 var storage_notice: Label
 var storage_signature := ""
+var storage_session: int=0
 var selected_car: Node3D
 var refuel_button: Button
 var summary: Label
@@ -552,6 +555,7 @@ func chest_access() -> bool:
 	return false
 
 func open_storage(vehicle: bool) -> void:
+	storage_session+=1
 	survival.market_open=true
 	survival.active_shop="vehicle_storage" if vehicle else "storage"
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -588,7 +592,7 @@ func open_storage(vehicle: bool) -> void:
 	var controls := HBoxContainer.new()
 	col.add_child(controls)
 	var instruction := Label.new()
-	instruction.text="Clique em um item para transferir para o outro lado. Quantidade:"
+	instruction.text="Clique ou arraste para o outro lado. Quantidade:"
 	instruction.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	controls.add_child(instruction)
 	transfer_amount=OptionButton.new()
@@ -598,8 +602,8 @@ func open_storage(vehicle: bool) -> void:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation",16)
 	col.add_child(columns)
-	player_grid=make_storage_grid(columns,"MÃOS / MOCHILA  →  GUARDAR")
-	storage_grid=make_storage_grid(columns,"RECIPIENTE  →  RETIRAR")
+	player_grid=make_storage_grid(columns,"MÃOS / MOCHILA  →  GUARDAR",true)
+	storage_grid=make_storage_grid(columns,"RECIPIENTE  →  RETIRAR",false)
 	var note := Label.new()
 	note.text="O recipiente ainda tem capacidade em unidades; as pilhas são uma visualização."
 	note.modulate=Color("b5c9d9")
@@ -611,12 +615,12 @@ func open_storage(vehicle: bool) -> void:
 		col.add_child(refuel_button)
 	else: refuel_button=null
 	storage_notice=Label.new()
-	storage_notice.text="Selecione uma pilha ou equipamento."
+	storage_notice.text="Clique ou arraste uma pilha ou equipamento para o outro painel."
 	col.add_child(storage_notice)
 	storage_signature=""
 	update_ui()
 
-func make_storage_grid(parent: Control, heading: String) -> GridContainer:
+func make_storage_grid(parent: Control, heading: String, deposit: bool) -> GridContainer:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	parent.add_child(column)
@@ -628,7 +632,13 @@ func make_storage_grid(parent: Control, heading: String) -> GridContainer:
 	scroll.custom_minimum_size=Vector2(506,350)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
-	var grid := GridContainer.new()
+	var grid := STORAGE_GRID.new()
+	grid.storage=self
+	grid.deposit=deposit
+	grid.mouse_filter=Control.MOUSE_FILTER_PASS
+	grid.custom_minimum_size=Vector2(492,340)
+	grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	grid.columns=4
 	grid.add_theme_constant_override("h_separation",4)
 	grid.add_theme_constant_override("v_separation",4)
@@ -645,7 +655,10 @@ func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: b
 		grid.remove_child(child)
 		child.queue_free()
 	for card in cards:
-		var button := Button.new()
+		var button := STORAGE_CARD.new()
+		button.storage=self
+		button.card=card.duplicate(true)
+		button.deposit=deposit
 		button.custom_minimum_size=Vector2(120,62)
 		button.add_theme_font_size_override("font_size",12)
 		button.clip_text=true
@@ -655,19 +668,24 @@ func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: b
 			prefix=("Mão %d" % (index+1) if index<2 else "Espaço %d" % (index+1))+"  |  "
 		if card.kind=="empty":
 			button.text=prefix+"Vazio"
-			button.disabled=true
+			button.focus_mode=Control.FOCUS_NONE
+			button.tooltip_text="Espaço vazio: solte um item do outro painel."
 		else:
 			var description: String=LOOT.describe({"equipment":card.item}) if card.kind=="equipment" else "%s ×%d" % [LABELS[card.key],int(card.count)]
 			if card.kind=="reserve": prefix="Reserva | "
 			button.text=description
-			button.tooltip_text=prefix+description+"\nClique para "+("guardar" if deposit else "retirar")
+			button.tooltip_text=prefix+description+"\nClique ou arraste para "+("guardar" if deposit else "retirar")
 			button.icon=load("res://assets/ui/%s.svg" % card_icon(card)) as Texture2D
 			button.add_theme_constant_override("icon_max_width",22)
-			button.pressed.connect(move_card.bind(card.duplicate(true),deposit))
 		grid.add_child(button)
 	if cards.is_empty():
-		var empty := Label.new()
+		var empty := STORAGE_CARD.new()
+		empty.storage=self
+		empty.deposit=deposit
 		empty.text="Vazio"
+		empty.tooltip_text="Solte itens aqui."
+		empty.custom_minimum_size=Vector2(120,62)
+		empty.focus_mode=Control.FOCUS_NONE
 		grid.add_child(empty)
 
 func update_ui() -> void:
@@ -692,6 +710,35 @@ func update_ui() -> void:
 	storage_signature=signature
 	fill_storage_grid(player_grid,left,true)
 	fill_storage_grid(storage_grid,right,false)
+
+# Drag payloads are scoped to this storage session and its displayed contents.
+# Dropping onto a pane transfers to that inventory, not to a specific slot.
+static func drag_matches(data: Variant, target_deposit: bool, owner: int, session: int, signature: String) -> bool:
+	if not data is Dictionary: return false
+	if data.get("storage_owner",-1)!=owner or data.get("session",-1)!=session: return false
+	if data.get("signature",null)!=signature: return false
+	if not data.get("deposit") is bool or data.deposit==target_deposit: return false
+	var card: Variant=data.get("card")
+	return card is Dictionary and card.get("kind","") in ["resource","equipment","reserve"]
+
+func make_storage_drag(card: Dictionary, deposit: bool) -> Dictionary:
+	if not storage_access() or card.get("kind","") not in ["resource","equipment","reserve"]: return {}
+	return {"storage_owner":get_instance_id(),"session":storage_session,"signature":storage_signature,"card":card.duplicate(true),"deposit":deposit}
+
+func storage_access() -> bool:
+	if not is_instance_valid(survival) or not survival.market_open: return false
+	if survival.active_shop=="vehicle_storage": return vehicle_access()
+	return survival.active_shop=="storage" and chest_access()
+
+func can_storage_drop(data: Variant, target_deposit: bool) -> bool:
+	return storage_access() and drag_matches(data,target_deposit,get_instance_id(),storage_session,storage_signature)
+
+func drop_storage_drag(data: Variant, target_deposit: bool) -> void:
+	if not can_storage_drop(data,target_deposit): return
+	# Refresh before transfer to reject stale source identities or quantities.
+	update_ui()
+	if not can_storage_drop(data,target_deposit): return
+	move_card(data.card,data.deposit)
 
 func move_card(card: Dictionary, deposit: bool) -> void:
 	if not survival.market_open: return

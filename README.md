@@ -2,6 +2,8 @@
 
 **0.69:** chuva usa gotas verticais em MultiMesh com altura de impacto calculada pela física, respeitando superfícies sólidas (telhados de casas, pisos e tetos construídos). Mantém os presets gráficos e o clima original. A fabricação (N/F8) agora mostra receitas em grade por categoria, ícones, materiais, requisitos, quantidade e botão de ação. Bancada e baú custam 12 madeira cada; selecionar Posicionar abre uma prévia no chão/piso livre, clique confirma, Esc/botão direito cancela sem custo. Atalhos F2/F8 continuam funcionais; receitas e inventário permanecem os mesmos.
 
+**Validação Godot 4.6.2:** 171 scripts verificados, 0 falhas; 12 testes de regressão e 74 verificações de mundo aprovados. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49176098749). A avaliação gráfica e de desempenho no Windows permanece pendente.
+
 [Notas da versão 0.69](docs/CHANGELOG_0.69.md)
 
 # Dead Harvest 0.68 — Distribuição de recursos

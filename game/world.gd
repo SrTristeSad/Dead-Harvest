@@ -808,7 +808,7 @@ func _process(dt: float) -> void:
 			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)
 	if is_instance_valid(vehicle_audio):
 		var current_car: Node3D=player.car if is_instance_valid(player) else null
-		var engine_running := is_instance_valid(current_car) and (not rules.survival_mode or float(current_car.get_meta("fuel",0.0))>0.0)
+		var engine_running: bool = is_instance_valid(current_car) and (not rules.survival_mode or float(current_car.get_meta("fuel",0.0))>0.0)
 		vehicle_audio.update_ride(dt,current_car,engine_running)
 
 func make_headlights(car: Node3D, size: Vector3) -> void:
@@ -1292,7 +1292,7 @@ func confirm_attack(event: Dictionary) -> void:
 	elif event.get("inventory_full",false): message("Sem espaço para este recurso. Libere um espaço ou fabrique uma mochila.")
 	elif event.get("requires_stone",false): message("Minério: fabrique uma picareta de pedra (N)")
 	elif event.has("resource_left"):
-		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
+		var label: String = "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
 		var amount := int(event.wood_gain)+int(event.stone_gain)+int(event.ore_gain)
 		message("+%d %s | %s" % [amount,label,"fonte esgotada" if int(event.resource_left)==0 else "%d restantes" % int(event.resource_left)])
 	elif int(event.get("stone_gain",0))>0: message("+%d pedra | N: fabricar" % int(event.stone_gain))
@@ -1710,7 +1710,7 @@ func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
-	var target := local_interaction_target() if rules.survival_mode else {}
+	var target: Dictionary = local_interaction_target() if rules.survival_mode else {}
 	var hit: Dictionary=target.get("hit",{})
 	var nearby: Node3D=target.get("node") if target.get("kind")=="loot" else (nearest_loot(player) if not rules.survival_mode else null)
 	if is_instance_valid(survival) and (survival.homestead.bite>0.0 or survival.homestead.fishing>0.0):
@@ -1774,7 +1774,7 @@ func refresh_interaction_hint() -> void:
 		if left>0: highlight_candidate=resource_nodes[key].node
 		var kind := str(resource_nodes[key].kind)
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
-		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
+		var amount: int = rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
 		if not player.tool_mode or not rules.tool_matches("local",kind):
 			var support: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
 			var support_kind: String=str(support.get("kind",""))

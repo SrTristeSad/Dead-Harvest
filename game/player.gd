@@ -74,6 +74,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if is_instance_valid(world.survival): world.survival.request("fish")
 			KEY_Y:
 				if is_instance_valid(world.survival): world.survival.request("chicken")
+			KEY_F7:
+				if is_instance_valid(world.survival): world.survival.request("social")
+			KEY_F8:
+				if is_instance_valid(world.survival): world.survival.request("home")
 			KEY_M:
 				if is_instance_valid(world.survival): world.survival.request("market")
 			KEY_K:

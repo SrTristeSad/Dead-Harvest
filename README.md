@@ -1,4 +1,4 @@
-# Dead Harvest 0.05 — Sobrevivência rural
+# Dead Harvest 0.06 — Sobrevivência rural
 
 Jogo 3D em primeira pessoa, offline, derivado de Urban IO 0.33. Abra project.godot no Godot 4.6, execute com F5 ou use JOGAR.bat no Windows. A importação inicial dos modelos FBX acontece pelo editor. Não é preciso servidor.
 
@@ -13,10 +13,10 @@ Comece com quatro sementes, 15 moedas, comida e madeira. Plante em solo plano, a
 - F5 dentro do jogo salva; F10 salva e retorna ao menu. Continue mundo salvo no menu inicial. Salvamento automático a cada 90 segundos. Um único slot, novo jogo substitui o anterior ao salvar. Ao fechar diretamente, mudanças desde o último salvamento podem ser perdidas.
 
 ## Estado e limites
-- Agricultura com três culturas. Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas são provisórios e estáticos.
+- Agricultura com três culturas. Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas têm identidade e estado persistente; modelos e deslocamento por troca de turno são provisórios.
 - Fogueira, barracas e adereços FBX de Quaternius; pacote CC0 contém 53 modelos, dos quais apenas alguns já são utilizados.
 - Salvamento de mapa/seed, relógio, inventário, progressão, construções/HP, plantações, fogueiras, veículos, minério e caixas. Zumbis reaparecem ao carregar; posição em veículo restaura jogador a pé no ponto inicial. Não é persistência integral de cada entidade.
-- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Cidade maior, relacionamentos e NPCs mortais ainda pendentes. Pesca e galinhas estão em implementação inicial.
+- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Cidade maior ainda pendente. Relacionamentos, morte de NPCs, pesca e galinhas estão em implementação inicial.
 - Godot 4.6 indisponível no ambiente de preparação; não houve execução, teste de importação FBX nem teste de jogabilidade. O arquivo é um projeto-fonte experimental.
 
 ## Referências de design
@@ -51,3 +51,12 @@ Essas referências orientam as escolhas; não comprovam retenção do nosso jogo
 - Galinhas têm 100 HP e podem morrer se um zumbi estiver ao alcance sem barreira. O modelo de galinha é provisório (malhas arredondadas), sem animação de caminhada; não há simulação animal completa.
 - Salvamento v5 registra vara, peixe, ovos, animais comprados, ninho, saúde e produção. Carrega saves v2-v4 com valores padrão. Pesca em andamento não é salva. Faça backup antes da atualização.
 - Teste de lógica incluído: `godot --headless --path . --script tests/homestead_005_test.gd`. Não executado neste ambiente, sem Godot. Os preços e tempos são provisórios.
+
+
+## Novidades 0.06 — sobreviventes e relacionamentos
+- Clara (agricultura), Miguel (armazém) e Helena (posto médico) são os primeiros NPCs com nome, profissão, vida e afinidade. Nomes e falas provisórios. Todos ainda usam o modelo legado Sam; a aparência não é definitiva.
+- F7 perto de um NPC: conversar (+6 afinidade por dia de jogo), dar presente preferido (+4 por dia), cuidar (+20 HP por unidade de comida), pedir namoro (20 afinidade) ou casamento (45 afinidade, namoro prévio). Um relacionamento por vez. Não há separação nesta versão.
+- F8, após casamento, mirando solo livre fora da cidade: marcar o lar. O cônjuge trabalha de 08h a 18h e fica no lar à noite. A loja fecha quando ele está ausente. Mudança de local simplificada por turno, sem caminhada real; transição adiada se há zumbis próximos ou interação aberta. O lar deve ser protegido pelo jogador. NPCs marcados em lilás no minimapa.
+- Zumbis podem detectar e atacar residentes visíveis, com o mesmo alcance, memória e verificação de obstáculos dos ataques ao jogador. Sem morte aleatória. Perda de vida é persistente. Se um NPC morrer, o relacionamento termina, o estabelecimento fecha, a identidade fica no memorial e o jogo salva. Dois dias de jogo depois, um novo residente assume a profissão com outro nome e afinidade zero; não ressuscita o anterior. A última perda aparece no menu social. Não há combate do jogador contra NPCs nem defesa ativa deles nesta etapa.
+- Salvamento v6 mantém identidade, vida, afinidade, namoro/casamento, residência e memorial. Saves v3-v5 com povoado recebem os NPCs automaticamente. Mundos antigos com posto comercial legado não têm o sistema social; para eles é necessário iniciar novo mundo. Faça backup antes de atualizar.
+- Teste `godot --headless --path . --script tests/social_006_test.gd` incluído. Godot indisponível aqui; teste não executado, apenas inspeção estática e integridade do ZIP. Balanceamento e colisões precisam de validação jogável.

@@ -248,6 +248,9 @@ func zombie_spawn_position() -> Vector3:
 		for id in rules.players:
 			var n: Node3D=competitor_node(id)
 			if is_instance_valid(n) and Vector2(p.x-n.position.x,p.z-n.position.z).length()<14.0: spaced=false
+		if is_instance_valid(survival):
+			for resident in survival.social.targets():
+				if Vector2(p.x-resident.position.x,p.z-resident.position.z).length()<14.0: spaced=false
 		if spaced: return terrain.grounded(p)
 	return Vector3.INF
 
@@ -1524,6 +1527,10 @@ func draw_map() -> void:
 	if is_instance_valid(survival):
 		minimap.draw_circle(map_pos(survival.market_pos),5,Color("f3d165"))
 		if survival.town_layout:
+			for resident in survival.social.targets():
+				minimap.draw_circle(map_pos(resident.position),2.5,Color("d8a9e8"))
+			if survival.social.home!=Vector3.INF:
+				minimap.draw_arc(map_pos(survival.social.home),6,0,TAU,20,Color("efb1e1"),1.5)
 			for site in survival.settlement.sites:
 				var mark:=map_pos(site.at)
 				minimap.draw_circle(mark,4,Color("8a9999") if int(site.id) in survival.recovered_sites else Color("e9a15d"))

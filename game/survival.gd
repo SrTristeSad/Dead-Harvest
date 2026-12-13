@@ -39,9 +39,13 @@ const SETTLEMENT = preload("res://game/settlement.gd")
 var settlement = SETTLEMENT.new()
 const HOMESTEAD = preload("res://game/homestead.gd")
 var homestead = HOMESTEAD.new()
+const SOCIAL = preload("res://game/social.gd")
+var social = SOCIAL.new()
+var social_id := ""
 
 func _ready() -> void:
 	homestead.survival=self
+	social.survival=self
 var town_layout := true
 var recovered_sites: Array[int]=[]
 var farm_reward_claimed := false
@@ -130,6 +134,9 @@ func request(command: String) -> void:
 func hint() -> String:
 	if homestead.bite>0.0: return "FISGADA! P para recolher (%d s)" % ceili(homestead.bite)
 	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | P cancela"
+	var person: String=social.nearby() if town_layout else ""
+	if not person.is_empty(): return "F7: conversar com %s | M: comercio" % social.residents[person].name
+	if town_layout and not nearby_shop().is_empty() and not social.available(nearby_shop()): return "Estabelecimento fechado: comerciante ausente ou falecido"
 	if not nearby_shop().is_empty(): return "M: negociar | " + {"farm":"Sementes e colheita","supply":"Suprimentos e contratos","clinic":"Tratamento e agua","all":"Mercado"}[nearby_shop()]
 	var plot := nearest_plot()
 	if not plot.is_empty():
@@ -260,6 +267,9 @@ func open_market(crafting: bool=false) -> void:
 		world.message("Cidade: ponto amarelo no minimapa")
 		return
 	if market_open: return
+	if town_layout and shop!="craft" and not social.available(shop):
+		world.message("Estabelecimento fechado: comerciante ausente ou falecido")
+		return
 	active_shop=shop
 	market_open=true
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -323,6 +333,9 @@ func trade(kind: String) -> void:
 		world.refresh()
 		return
 	if nearby_shop()!=active_shop: return
+	if town_layout and not social.available(active_shop):
+		trade_feedback.text="Comerciante indisponivel"
+		return
 	var state: Dictionary=world.rules.living("local")
 	if state.is_empty(): return
 	if kind=="chicken" and money>=22 and homestead.chickens+homestead.pens.size()<8:
@@ -388,6 +401,7 @@ func trade(kind: String) -> void:
 
 func close_market() -> void:
 	market_open=false
+	social_id=""
 	if is_instance_valid(market_layer): market_layer.queue_free()
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
@@ -412,8 +426,11 @@ func tick(dt: float) -> void:
 			"craft_menu": open_market(true)
 			"fish": homestead.start_fishing()
 			"chicken": homestead.tend()
+			"social": open_social()
+			"home": social.set_home()
 			"save": save_world()
 	homestead.tick(dt)
+	if town_layout: social.tick(dt)
 	trap_clock+=dt
 	if trap_clock>=0.15:
 		trap_clock=0.0
@@ -469,7 +486,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0) in [2,3,4,5] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and raw.get("version",0) in [2,3,4,5,6] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -497,7 +514,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":5,"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var record := {"version":6,"social":social.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -546,6 +563,7 @@ func restore(record: Dictionary) -> void:
 	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")
 	for at in record.camps: add_camp(at)
 	homestead.restore(record.get("homestead",{}))
+	social.restore(record.get("social",{}))
 	for at in record.ores: world.spawn_iron(at)
 	for item in record.cars:
 		var car: Node3D=world.spawn_car(item[0],int(item[2]))
@@ -606,3 +624,68 @@ func check_traps() -> void:
 			mob.hit(45,"local")
 			world.message("Armadilha disparada!")
 			break
+
+
+func open_social() -> void:
+	if market_open or not town_layout: return
+	var id: String=social.nearby()
+	if id.is_empty():
+		world.message("Aproxime-se de um sobrevivente para conversar")
+		return
+	social_id=id
+	active_shop="social"
+	market_open=true
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	market_layer=CanvasLayer.new()
+	market_layer.layer=30
+	add_child(market_layer)
+	var bg := ColorRect.new()
+	bg.color=Color(0.03,0.06,0.07,0.92)
+	market_layer.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	bg.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.custom_minimum_size=Vector2(560,0)
+	center.add_child(column)
+	market_status=Label.new()
+	market_status.add_theme_font_size_override("font_size",22)
+	column.add_child(market_status)
+	var gift_name: String={"farm":"tomate","supply":"peixe","clinic":"cenoura"}[id]
+	for row in [["Conversar","talk"],["Dar presente: 1 "+gift_name,"gift"],["Pedir em namoro","date"],["Pedir em casamento","marry"],["Cuidar (+20 vida, 1 comida)","care"]]:
+		var button := Button.new()
+		button.text=row[0]
+		button.pressed.connect(social_action.bind(str(row[1])))
+		column.add_child(button)
+	trade_feedback=Label.new()
+	trade_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	trade_feedback.custom_minimum_size=Vector2(560,80)
+	column.add_child(trade_feedback)
+	var close := Button.new()
+	close.text="Voltar"
+	close.pressed.connect(close_market)
+	column.add_child(close)
+	update_social()
+
+func update_social() -> void:
+	if not social.alive(social_id): return
+	var r: Dictionary=social.residents[social_id]
+	market_status.text="%s - %s\nAfinidade: %d/100 | %s | Vida: %d/100" % [r.name,social.PEOPLE[social_id].role,int(r.bond),r.relation,int(r.hp)]
+	if not social.memorial.is_empty():
+		var lost: Dictionary=social.memorial.back()
+		market_status.text+="\nEm memoria: %s (%s)" % [lost.name,lost.role]
+
+func social_action(action: String) -> void:
+	if not market_open or active_shop!="social" or not social.alive(social_id): return
+	if social.nearby()!=social_id: return
+	var reply := ""
+	match action:
+		"talk": reply=social.talk(social_id,world.rules.time)
+		"gift": reply=social.gift(social_id,world.rules.time)
+		"date": reply=social.date_person(social_id)
+		"marry": reply=social.marry(social_id)
+		"care": reply=social.care(social_id)
+	trade_feedback.text=reply
+	update_social()
+	world.refresh()

@@ -44,7 +44,7 @@ func build_town() -> void:
 		world.add_child(node)
 		node.position=origin
 		cabin(node,shop.color)
-		world.model(node,"res://assets/characters/Characters_Sam.gltf",Vector3(0,0,-1.6),1.75)
+		if is_instance_valid(world.survival): world.survival.social.register(str(shop.id),origin+Vector3(0,0,-1.6))
 		world.model(node,"res://assets/furniture/table.glb",Vector3(-1.6,0,-0.8),0.85)
 		world.collider(node,Vector3(-1.6,0.43,-0.8),Vector3(1.1,0.86,0.7))
 		world.mark_solid(origin+Vector3(-1.6,0.43,-0.8),Vector3(1.1,0.86,0.7))

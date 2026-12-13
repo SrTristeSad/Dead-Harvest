@@ -53,7 +53,8 @@ func run() -> void:
 	player_state.wood=world.RULES.CARRY.PACK_WOOD
 	check(world.RULES.CARRY.upgrade_pack(player_state), "basic backpack crafted for fixture")
 	check(world.RULES.CARRY.capacity(player_state)>2, "backpack provides physical slots")
-	check(world.rules.add_tool("local","pick",0)>0, "pickaxe added to fixture")
+	var pick_uid: int=world.rules.add_tool("local","pick",0)
+	check(pick_uid>0, "pickaxe added to fixture")
 	player_state.iron = 30
 	player_state.wood = 20
 	player_state.raw_iron = 5
@@ -85,12 +86,19 @@ func run() -> void:
 	world.survival.close_market()
 	world.player.position = Vector3(0, 0.95, 0)
 	world.player.velocity = Vector3.ZERO
-	world.player.tool_mode = false
+	var gun_slot: int=player_state.carry_slots.find("gun:pistol")
+	check(gun_slot>=0 and gun_slot<world.RULES.CARRY.quick_count(player_state), "firearm in quick slots")
+	if gun_slot>=0: player_state.carry_selected=gun_slot
+	world.inventory.apply_selected()
 	world.refresh()
 	world.update_viewmodel()
-	check(world.player.hand_rig.left_hand.visible, "equipped firearm uses support hand")
+	check(is_instance_valid(world.player.hand_rig) and world.player.hand_rig.left_hand.visible, "equipped firearm uses support hand")
 
-	check(world.rules.equip_tool_kind("local","pick"), "owned pickaxe equipped")
+	var pick_slot: int=player_state.carry_slots.find("item:%d" % pick_uid)
+	check(pick_slot>=0 and pick_slot<world.RULES.CARRY.quick_count(player_state), "pickaxe in quick slots")
+	if pick_slot>=0: player_state.carry_selected=pick_slot
+	world.inventory.apply_selected()
+	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "owned pickaxe equipped through physical selection")
 	check(world.RULES.CARRY.space_for(player_state,"stone")>0, "room for mined stone")
 	var source_key: String = ""
 	for key in world.resource_nodes:
@@ -100,7 +108,7 @@ func run() -> void:
 			check(int(collected.get("amount", 0)) > 0, "resource source can be harvested")
 			break
 	check(not source_key.is_empty(), "stone source available")
-	player_state.item_hotbar=["item:2","item:1","weapon","build","eat","farm","fish","light"]
+	world.RULES.CARRY.sync(player_state)
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
 	check(world.survival.save_world(false), "world save succeeds")
@@ -119,8 +127,9 @@ func run() -> void:
 	check(world.map_seed == expected_seed, "saved map seed restored")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	var loaded: Dictionary = world.rules.players["local"]
-	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar"]:
+	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
+	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "selected pickaxe restored through physical inventory")
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
 	check(world.survival.furniture.pieces.size() == 3, "station and chest count restored")
 	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")

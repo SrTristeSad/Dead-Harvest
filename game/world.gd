@@ -78,6 +78,8 @@ var hud: Label
 var notice: Label
 var notice_time := 0.0
 var minimap: Control
+const PRESENTATION_CADENCE = preload("res://game/presentation_cadence.gd")
+var minimap_cadence := PRESENTATION_CADENCE.new()
 var boss_actor
 var mobs: Array = []
 var cars: Array = []
@@ -1642,7 +1644,7 @@ func _physics_process(dt: float) -> void:
 	update_rain(dt)
 	if client_mode:
 		update_viewmodel(dt)
-		minimap.queue_redraw()
+		update_minimap(dt)
 		update_feedback(dt)
 		update_interaction_hint(dt)
 		update_build_preview()
@@ -1690,7 +1692,7 @@ func _physics_process(dt: float) -> void:
 	update_feedback(dt)
 	if not network.dedicated:
 		update_viewmodel(dt)
-		minimap.queue_redraw()
+		update_minimap(dt)
 		update_interaction_hint(dt)
 		update_build_preview()
 		if furniture_placement_active(): survival.furniture.update_placement()
@@ -2291,6 +2293,10 @@ func make_map_texture() -> void:
 			if h>0.5 and fposmod(h,2.0)<0.20: color=color.darkened(0.18)
 			image.set_pixel(x,z,color)
 	map_texture=ImageTexture.create_from_image(image)
+
+func update_minimap(dt: float) -> void:
+	if is_instance_valid(minimap) and minimap_cadence.due(dt):
+		minimap.queue_redraw()
 
 func draw_map() -> void:
 	if not is_instance_valid(player): return

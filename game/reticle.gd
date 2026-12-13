@@ -10,14 +10,16 @@ var reload_progress := 0.0
 var tint := Color(0.96,0.98,1.0,0.95)
 var style := 0
 var scale_factor := 1.0
+var last_visual: Array=[]
 
 func configure(color: Color, kind: int, factor: float) -> void:
 	tint=color
 	style=clampi(kind,0,2)
 	scale_factor=clampf(factor,0.7,1.6)
+	last_visual=[]
 	queue_redraw()
 
-func update_state(blend: float, pick: bool, in_car: bool, moving: float, kick: float = 0.0, reload_active: bool = false, progress: float = 0.0) -> void:
+func update_state(blend: float, pick: bool, in_car: bool, moving: float, kick: float = 0.0, reload_active: bool = false, progress: float = 0.0) -> bool:
 	aim_blend=blend
 	mining=pick
 	driving=in_car
@@ -25,7 +27,19 @@ func update_state(blend: float, pick: bool, in_car: bool, moving: float, kick: f
 	recoil=kick
 	reloading=reload_active
 	reload_progress=clampf(progress,0.0,1.0)
+	# Cache only what the draw method actually uses in the active mode.
+	# Keep all source values and the center ray untouched.
+	var visual: Array
+	if driving: visual=["hidden"]
+	elif mining: visual=["dot"]
+	elif reloading: visual=["reload",reload_progress]
+	elif style==1: visual=["dot_only"]
+	else:
+		visual=["aim",lerpf(7.0+clampf(movement,0,1)*3.0,3.0,aim_blend)+recoil*35.0,lerpf(9.0,5.0,aim_blend)]
+	if visual==last_visual: return false
+	last_visual=visual
 	queue_redraw()
+	return true
 
 func _draw() -> void:
 	if driving: return

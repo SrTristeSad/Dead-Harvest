@@ -4,6 +4,10 @@ const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const HOTBAR = preload("res://game/hotbar.gd")
 const CARRY = preload("res://game/carry_slots.gd")
+const SYNC_CACHE = preload("res://game/carry_sync_cache.gd")
+var sync_cache := SYNC_CACHE.new()
+var normal_style: StyleBoxFlat
+var selected_style: StyleBoxFlat
 const LOOT = preload("res://game/loot.gd")
 const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
 const PROTECTION_TEXTURES = [preload("res://assets/ui/armor.svg"),preload("res://assets/ui/vest_improvised.svg"),preload("res://assets/ui/vest_ballistic.svg")]
@@ -77,6 +81,8 @@ static func view(state: Dictionary, perks: Array, normal_weapon: String, tool: b
 	return {"weapon":WEAPON_NAMES.get(weapon,weapon) if owned else "Sem arma", "owned":owned,"stone":int(state.get("stone",0)),"raw_iron":int(state.get("raw_iron",0)),"coal":int(state.get("coal",0)),"steel":int(state.get("steel",0)),"raw_copper":int(state.get("raw_copper",0)),"copper":int(state.get("copper",0)),"tool_tier":int(state.get("tool_tier",0)),"equipment_status":str(state.get("equipment_status","")),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(state.get("capacity",active.capacity)),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and not survival and owned and iron>=cost,"survival":survival,"can_reload":alive and owned and not loading and clip<int(state.get("capacity",active.capacity)) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
 
 func style(selected: bool=false) -> StyleBoxFlat:
+	var existing: StyleBoxFlat=selected_style if selected else normal_style
+	if is_instance_valid(existing): return existing
 	var s := StyleBoxFlat.new()
 	s.bg_color=Color("34433a") if selected else Color(0.075,0.10,0.11,0.97)
 	s.border_color=Color("e4c77f") if selected else Color("48534e")
@@ -86,6 +92,8 @@ func style(selected: bool=false) -> StyleBoxFlat:
 	s.content_margin_right=10
 	s.content_margin_top=5
 	s.content_margin_bottom=5
+	if selected: selected_style=s
+	else: normal_style=s
 	return s
 
 func label(parent: Control, value: String, font_size: int=16) -> Label:
@@ -621,7 +629,7 @@ func update_view() -> void:
 	var p=world.player
 	var own: Dictionary=world.rules.players.get("local",{})
 	if own.is_empty(): return
-	CARRY.sync(own)
+	sync_cache.reconcile(own)
 	# Consumption, transfers and auto-placement may change the active slot.
 	if slot_key(int(own.carry_selected))!=equipped_slot_key or p.held_resource!=CARRY.selected_stack_kind(own):
 		apply_selected()
@@ -654,14 +662,16 @@ func update_view() -> void:
 	v.carry_selected=int(own.carry_selected)
 	v.backpack=bool(own.backpack)
 	v.backpack_tier=CARRY.pack_tier(own)
-	buttons.backpack.disabled=not v.can_equip or not CARRY.can_upgrade_pack(own)
-	refresh_armor_slot(bool(v.can_equip))
+	if opened:
+		buttons.backpack.disabled=not v.can_equip or not CARRY.can_upgrade_pack(own)
+		refresh_armor_slot(bool(v.can_equip))
 	if v==last_view: return
 	last_view=v
 	for i in range(layout.size()):
 		var action: String=layout[i]
 		var item: Dictionary=item_for(action)
-		slots[i].add_theme_stylebox_override("panel",style(i==v.carry_selected and not p.build_mode and not is_instance_valid(p.car)))
+		var slot_style: StyleBoxFlat=style(i==v.carry_selected and not p.build_mode and not is_instance_valid(p.car))
+		if slots[i].get_theme_stylebox("panel")!=slot_style: slots[i].add_theme_stylebox_override("panel",slot_style)
 		if not item.is_empty():
 			var tier: int=int(item.tier)
 			quick_values[i].text="P: pescar" if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]])
@@ -673,6 +683,9 @@ func update_view() -> void:
 		elif action.begins_with("gun:"):
 			quick_values[i].text="%d/%d" % [v.clip,v.capacity] if action=="gun:"+str(own.get("weapon","")) else "Arma"
 		else: quick_values[i].text=""
+	# Hidden detail panels do not need text, theme or button updates.
+	# open() invalidates the full view before displaying them.
+	if not opened: return
 	for item in RESOURCE_CARDS:
 		var key: String=item[0]
 		var amount: int=int(v.get(key,0))

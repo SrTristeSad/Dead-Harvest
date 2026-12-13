@@ -1,6 +1,14 @@
+# Dead Harvest 0.74 — Otimização da apresentação
+
+**0.74:** reduz o trabalho repetido na interface. Minimap atualizado aproximadamente 12 vezes por segundo, separado da simulação física. Mira redesenhada apenas quando seu estado visual muda; mira e disparos mantêm a precisão original. Reconciliação do inventário usa comparação exata dos campos relevantes e cópia profunda após mudanças; a rotina original continua responsável por todos os dados. Estilos reutilizados e detalhes do inventário atualizados somente quando abertos. Não há redução da frequência de física, combate ou IA.
+
+[Notas da versão 0.74](docs/CHANGELOG_0.74.md)
+
 # Dead Harvest 0.73 — Interface de sobrevivência
 
 **0.73:** HUD com barras de vida, saciedade, hidratação e experiência; durabilidade da ferramenta equipada e proteção quando presentes. Mostra item nas mãos, munição, estado do veículo, espaços ocupados no inventário físico e pontos de habilidade. Alertas de necessidades baixas, desgaste e falta de espaços livres. Dicas de interação em painel discreto, com nome do local, recurso restante, móvel ou veículo. Os comandos e as regras permanecem os mesmos.
+
+**Validação 0.73 (Godot 4.6.2):** 179 scripts verificados sem falhas, 22 testes de regressão aprovados, 17 verificações do HUD e 92 do mundo aprovadas. [Execução](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49179113443).
 
 [Notas da versão 0.73](docs/CHANGELOG_0.73.md)
 

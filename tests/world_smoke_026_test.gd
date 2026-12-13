@@ -75,6 +75,8 @@ func run() -> void:
 		await physics_frame
 	await process_frame
 	check(world.rules.time > initial_time, "world simulation advanced")
+	check(world.minimap_cadence.updates>0 and world.minimap_cadence.updates<30,"minimap redraws are capped independently of physics")
+	check(world.inventory.sync_cache.runs>0,"inventory reconciliation cache used in world")
 	check(world.player.global_position.is_finite(), "player transform remains finite")
 	check(world.survival.exploration_layout==world.survival.SETTLEMENT.COMMUNITY_LAYOUT,"new community layout enabled")
 	var community_count: int=0

@@ -1,4 +1,6 @@
-# Dead Harvest 0.52 — Portas funcionais
+# Dead Harvest 0.53 — Portas animadas
+
+**0.53:** portas giram progressivamente em 0,45 s, com colisão acompanhando a folha. O movimento pausa ao detectar obstáculos no trecho seguinte e retoma quando liberado. A verificação inclui móveis e recursos com colisão. A navegação reserva o arco durante o movimento, e o salvamento registra ângulo e destino quando a porta está em transição. G continua alternando portas paradas; novas interações durante a animação não reiniciam o movimento. Portões antigos mantêm a mecânica original. Testes no Godot pendentes. Ver `CHANGELOG_0.53.md`.
 
 **0.52:** nova peça Parede com porta (14 madeiras, 150 HP), disponível em V no modo construção ou no menu de construção. G abre/fecha a folha a 90 graus sem gastar madeira. Colisão acompanha a folha e navegação é recalculada. A interação verifica o arco de abertura/fechamento contra personagens, veículos e outras peças estruturais. Entradas antigas continuam abertas e editáveis; portões mantêm comportamento anterior. A porta mantém suporte estrutural e seu estado é salvo no formato 18 existente. Sons de portão reutilizados; rotação instantânea, sem animação gradual. Testes de execução pendentes. Ver `CHANGELOG_0.52.md`.
 

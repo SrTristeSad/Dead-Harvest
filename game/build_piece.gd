@@ -12,6 +12,11 @@ var gate_panel: Node3D
 var gate_collision: CollisionShape3D
 var door_panel: Node3D
 var door_collision: CollisionShape3D
+const DOOR_SECONDS := 0.45
+var door_angle := 0.0
+var door_target := 0.0
+var door_moving := false
+var door_blocked := false
 var preview := false
 var ghost_material: StandardMaterial3D
 var timber_material: StandardMaterial3D
@@ -113,11 +118,48 @@ func make_door() -> void:
 		add_child(door_collision)
 		door_collision.transform=door_panel.transform
 
+func apply_door_angle(angle: float) -> void:
+	door_angle=clampf(angle,0.0,PI/2.0)
+	door_panel.transform=LAYOUT.door_transform(door_angle)
+	if is_instance_valid(door_collision): door_collision.transform=door_panel.transform
+
+# Immediate setter is reserved for restore and existing scripted callers.
 func set_door_open(value: bool) -> void:
 	if kind!=LAYOUT.DOOR or preview or not is_instance_valid(door_panel): return
-	gate_open=value # Shared persisted state; legacy gates keep their original behavior.
-	door_panel.transform=LAYOUT.door_transform(PI/2.0 if value else 0.0)
-	if is_instance_valid(door_collision): door_collision.transform=door_panel.transform
+	gate_open=value
+	door_target=PI/2.0 if value else 0.0
+	door_moving=false
+	door_blocked=false
+	apply_door_angle(door_target)
+	if is_instance_valid(world): world.navigation_dirty=true
+
+func begin_door_motion(value: bool) -> void:
+	if kind!=LAYOUT.DOOR or preview or door_moving: return
+	door_target=PI/2.0 if value else 0.0
+	door_moving=not is_equal_approx(door_angle,door_target)
+	door_blocked=false
+	if is_instance_valid(world): world.navigation_dirty=true
+
+func tick_door(dt: float) -> void:
+	if not door_moving or not is_instance_valid(world) or dt<=0.0: return
+	var next_angle := move_toward(door_angle,door_target,PI/2.0*minf(dt,0.05)/DOOR_SECONDS)
+	door_blocked=world.door_sweep_occupied(self,door_angle,next_angle)
+	if door_blocked: return
+	apply_door_angle(next_angle)
+	if is_equal_approx(door_angle,door_target): set_door_open(door_target>0.0)
+
+func door_motion_record() -> Array:
+	return [door_angle,door_target] if door_moving else []
+
+func restore_door_motion(record: Array) -> void:
+	if kind!=LAYOUT.DOOR or record.size()!=2: return
+	var angle := float(record[0])
+	var target := float(record[1])
+	if not is_finite(angle) or not is_finite(target): return
+	door_target=PI/2.0 if target>PI/4.0 else 0.0
+	apply_door_angle(angle)
+	door_moving=not is_equal_approx(door_angle,door_target)
+	if not door_moving: set_door_open(door_target>0.0)
 	if is_instance_valid(world): world.navigation_dirty=true
 
 func set_powered(value: bool) -> void:
@@ -169,8 +211,20 @@ func nav_rects() -> Array:
 		var size := Vector2(sz.x,sz.z) if turn%2==0 else Vector2(sz.z,sz.x)
 		result.append(Rect2(Vector2(point.x,point.z)-size/2,size))
 	if kind==LAYOUT.DOOR and is_instance_valid(door_panel):
-		var point: Vector3=to_global(door_panel.position)
-		var along_x: bool=(turn%2==0)!=gate_open
-		var size := Vector2(LAYOUT.DOOR_SIZE.x,0.24) if along_x else Vector2(0.24,LAYOUT.DOOR_SIZE.x)
-		result.append(Rect2(Vector2(point.x,point.z)-size/2.0,size))
+		# Reserve the swing envelope while moving (including a blocked pause).
+		# Rebuild navigation only at start/end, not on every animation frame.
+		var angles: Array[float]=[door_angle]
+		if door_moving:
+			angles.clear()
+			for i in range(13): angles.append(float(i)*PI/24.0)
+		var envelope := Rect2()
+		var first := true
+		for angle in angles:
+			var pose: Transform3D=global_transform*LAYOUT.door_transform(angle)
+			var half := Vector2(absf(pose.basis.x.x)*LAYOUT.DOOR_SIZE.x+absf(pose.basis.z.x)*0.24,absf(pose.basis.x.z)*LAYOUT.DOOR_SIZE.x+absf(pose.basis.z.z)*0.24)*0.5
+			var center := Vector2(pose.origin.x,pose.origin.z)
+			var rect := Rect2(center-half,half*2.0)
+			envelope=rect if first else envelope.merge(rect)
+			first=false
+		result.append(envelope)
 	return result

@@ -36,7 +36,8 @@ func run() -> void:
 	var closed_nav: Array=door.nav_rects()
 	await physics_frame
 	await physics_frame
-	check(world.maintain_piece(world.player,"local",door,"edit_piece")=="Porta aberta","open via maintenance")
+	check(world.maintain_piece(world.player,"local",door,"edit_piece")=="Abrindo porta","open via maintenance")
+	for i in range(12): door.tick_door(0.05)
 	check(door.gate_open and door.door_collision.transform.is_equal_approx(door.door_panel.transform),"open leaf collision follows model")
 	check(not door.door_collision.transform.is_equal_approx(closed) and door.nav_rects()!=closed_nav,"open changes collision and navigation")
 	check(world.rules.players.local.wood==20,"opening costs nothing")
@@ -47,7 +48,8 @@ func run() -> void:
 	world.player.position=Vector3(40,1,35.5)
 	await physics_frame
 	await physics_frame
-	check(world.maintain_piece(world.player,"local",door,"edit_piece")=="Porta fechada","close clear door")
+	check(world.maintain_piece(world.player,"local",door,"edit_piece")=="Fechando porta","close clear door")
+	for i in range(12): door.tick_door(0.05)
 	check(not door.gate_open and door.door_collision.transform.is_equal_approx(closed),"closed collision restored")
 	check(world.rules.players.local.wood==20,"closing costs nothing")
 	door.set_health(75)

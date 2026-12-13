@@ -1542,6 +1542,8 @@ func _physics_process(dt: float) -> void:
 		loot_requested=false
 		message(collect_loot(player,"local"))
 		refresh()
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if navigation_dirty: rebuild_navigation()
 	if car_requested:
 		car_requested=false
@@ -1616,7 +1618,9 @@ func update_interaction_hint(dt: float) -> void:
 		if piece.builder_id=="local":
 			var cost := BUILD.repair_cost(piece.kind,piece.hp)
 			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
-			if piece.kind in [6,BUILD.DOOR]: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
+			if piece.kind in [6,BUILD.DOOR]:
+				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
+				else: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -2406,7 +2410,7 @@ func entrance_occupied(piece: Node3D) -> bool:
 		if node in cars or node.get_parent() in cars: return true
 	return false
 
-func door_sweep_occupied(piece: Node3D) -> bool:
+func door_sweep_occupied(piece: Node3D, from_angle: float=0.0, to_angle: float=PI/2.0) -> bool:
 	# Sample the entire swing, with overlap between samples, not just its endpoints.
 	var shape := BoxShape3D.new()
 	shape.size=Vector3(BUILD.DOOR_SIZE.x+0.04,BUILD.DOOR_SIZE.y,0.46)
@@ -2414,13 +2418,16 @@ func door_sweep_occupied(piece: Node3D) -> bool:
 	q.shape=shape
 	q.collision_mask=15
 	q.exclude=[piece.get_rid()]
-	for step in range(13):
-		q.transform=piece.global_transform*BUILD.door_transform(float(step)*PI/24.0)
+	var steps := maxi(1,ceili(absf(to_angle-from_angle)/(PI/24.0)))
+	for step in range(steps+1):
+		q.transform=piece.global_transform*BUILD.door_transform(lerpf(from_angle,to_angle,float(step)/steps))
 		for result in get_world_3d().direct_space_state.intersect_shape(q,64):
 			var node: Node3D=result.collider
 			if node==player or node in mobs or node in remote_players.values(): return true
 			if node in cars or node.get_parent() in cars: return true
 			if node in build_pieces and node.kind not in [2,3]: return true
+			if node.has_meta("furniture_index") or node.has_meta("resource_key"): return true
+			if node is CharacterBody3D: return true
 	return false
 
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
@@ -2437,10 +2444,12 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
 		return "Reparada! -%d madeira" % cost
 	if command=="edit_piece" and piece.kind==BUILD.DOOR:
+		if piece.door_moving: return "Porta bloqueada: libere o arco" if piece.door_blocked else "Porta em movimento"
 		if door_sweep_occupied(piece): return "Porta bloqueada"
-		piece.set_door_open(not piece.gate_open)
-		structure_sound("gate_open" if piece.gate_open else "gate_close",piece.global_position+Vector3.UP*1.05)
-		return "Porta aberta" if piece.gate_open else "Porta fechada"
+		var opening: bool=not piece.gate_open
+		piece.begin_door_motion(opening)
+		structure_sound("gate_open" if opening else "gate_close",piece.global_position+Vector3.UP*1.05)
+		return "Abrindo porta" if opening else "Fechando porta"
 	if command=="edit_piece" and piece.kind==6:
 		if piece.gate_open and entrance_occupied(piece): return "Portao ocupado"
 		piece.set_gate_open(not piece.gate_open)

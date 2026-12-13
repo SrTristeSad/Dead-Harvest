@@ -102,12 +102,31 @@ static func footprint(cell: Vector2i, kind: int, turn: int) -> Rect2:
 	elif kind>=6: size=Vector2(3.8,0.35) if turn%2==0 else Vector2(0.35,3.8)
 	return Rect2(Vector2(p.x,p.z)-size/2.0,size)
 
-static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2i:
+# Project onto the selected construction surface, including the roof's upper slab.
+static func aim_point(origin: Vector3, forward: Vector3, kind: int, level: int=0) -> Vector3:
 	var flat := Vector3(forward.x,0,forward.z).normalized()
-	if flat.length_squared()<0.01: flat=Vector3.FORWARD
+	if flat.length_squared()<0.01:
+		return origin
 	var distance := 5.5
+	var surface_y := float(level+(1 if kind==3 else 0))*HEIGHT
 	if absf(forward.y)>0.08:
-		var t := (level*HEIGHT-origin.y)/forward.y
-		if t>0.0: distance=clampf(t*Vector2(forward.x,forward.z).length(),1.5,7.0)
-	var p := origin+flat*distance
-	return Vector2i(roundi(p.x/CELL),roundi(p.z/CELL))
+		var t := (surface_y-origin.y)/forward.y
+		if t>0.0: distance=clampf(t*Vector2(forward.x,forward.z).length(),0.0,7.0)
+	return origin+flat*distance
+
+# Round relative to the selected edge, not the center of its cell. Q still
+# controls orientation (including the side of the hinge and ramp direction).
+static func snap_cell(point: Vector3, kind: int, turn: int) -> Vector2i:
+	var offset := location(Vector2i.ZERO,kind,turn)
+	return Vector2i(roundi((point.x-offset.x)/CELL),roundi((point.z-offset.z)/CELL))
+
+# A hit close to the edge of an existing slab extends it in that direction.
+# Center hits remain on the occupied cell; never skip silently to another slot.
+static func slab_extension(point: Vector3, cell: Vector2i) -> Vector2i:
+	var local := point-center(cell)
+	if maxf(absf(local.x),absf(local.z))<CELL/2.0-0.45: return cell
+	if absf(local.x)>=absf(local.z): return cell+Vector2i(1 if local.x>=0.0 else -1,0)
+	return cell+Vector2i(0,1 if local.z>=0.0 else -1)
+
+static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2i:
+	return snap_cell(aim_point(origin,forward,2,level),2,0)

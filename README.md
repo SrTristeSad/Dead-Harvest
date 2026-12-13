@@ -1,3 +1,7 @@
+# Dead Harvest 0.58 — Encaixe das construções
+
+**0.58:** paredes, portas e cercas encaixam pela borda orientada; a mira usa peças existentes como referência. Pisos e tetos podem ser estendidos mirando perto da borda de uma laje no mesmo nível. O clique usa a célula da prévia, com validação de custo, suporte e colisão pela autoridade. Q continua girando; salvamento 19 e protocolo preservados. Ver `CHANGELOG_0.58.md`. Testes de execução no Godot pendentes.
+
 # Dead Harvest 0.57 — Destaque dos objetos
 
 **0.57:** caixas, carros, móveis, estruturas e recursos selecionados pela mira recebem um destaque dourado translúcido. O efeito segue a dica existente, respeita a profundidade e preserva materiais e overlays anteriores. Desativado em menus, construção, condução e pesca ativa. Sem alterações de controles, receitas ou salvamento 19. Ver `CHANGELOG_0.57.md`. Testes no Godot pendentes.

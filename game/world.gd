@@ -2569,22 +2569,41 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	discard_piece(piece)
 	return "%s editada! -%d madeira" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST]
 
+# Physics-only query. Existing pieces are precise snap references; natural
+# terrain and unrelated objects retain the selected grid-plane projection.
+func aimed_build_cell(kind: int, turn: int, level: int) -> Vector2i:
+	var origin: Vector3=player.camera.global_position
+	var forward: Vector3=-player.camera.global_transform.basis.z
+	var point := BUILD.aim_point(origin,forward,kind,level)
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+forward*BUILD.REACH,1,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and hit.collider in build_pieces:
+		var piece = hit.collider
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
+			point=hit.position
+			if kind in [2,3] and piece.kind in [2,3] and level+(1 if kind==3 else 0)==piece.level+(1 if piece.kind==3 else 0):
+				return BUILD.slab_extension(point,piece.cell)
+	return BUILD.snap_cell(point,kind,turn)
+
 func update_build_preview() -> void:
 	if not is_instance_valid(player): return
-	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		if is_instance_valid(build_preview): build_preview.hide()
 		return
 	var kind: int=player.build_kind
 	var turn: int=player.build_turn
 	var level: int=player.build_level
-	var cell := BUILD.aim_cell(player.camera.global_position,-player.camera.global_transform.basis.z,level)
+	var cell := aimed_build_cell(kind,turn,level)
 	var preview_key := level*BUILD.LEVEL_STRIDE+kind*4+turn
 	if not is_instance_valid(build_preview) or build_preview_key!=preview_key:
-		if is_instance_valid(build_preview): build_preview.queue_free()
+		if is_instance_valid(build_preview):
+			build_preview.hide()
+			build_preview.queue_free()
 		build_preview=PIECE.new()
 		build_preview.configure(cell,kind,turn,"local",true,level)
 		add_child(build_preview)
 		build_preview_key=preview_key
+	build_preview.cell=cell
 	build_preview.position=BUILD.location(cell,kind,turn,level)
 	build_preview.show()
 	var error := build_error(player,"local",cell,kind,turn,level)
@@ -2592,11 +2611,16 @@ func update_build_preview() -> void:
 	interaction_hint.text="%s • andar %d • %s | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind],level+1,BUILD.cost_text(kind),"CLIQUE para construir" if error.is_empty() else error]
 
 func submit_build() -> void:
-	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	# The displayed ghost is the placement contract. Never recalculate a different
+	# target in an input callback; the authority still validates cost and collision.
 	var level: int=player.build_level
-	var cell := BUILD.aim_cell(player.camera.global_position,-player.camera.global_transform.basis.z,level)
+	var key: int=level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn
+	if not is_instance_valid(build_preview) or not build_preview.visible or build_preview_key!=key: return
+	var cell: Vector2i=build_preview.cell
+	if not BUILD.valid(cell,player.build_kind,player.build_turn,level): return
 	if client_mode:
-		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn)
+		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),key)
 	else:
 		build_request=[cell,player.build_kind,player.build_turn,level]
 

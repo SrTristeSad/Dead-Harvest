@@ -4,6 +4,8 @@
 
 Tipos, dano, vida, tempos de ataque, limites de perseguição e formato de salvamento foram preservados. Novos testes verificam a percepção com obstáculos físicos. [Notas da versão 0.71](docs/CHANGELOG_0.71.md)
 
+**Validação Godot 4.6.2:** 175 scripts verificados, 0 falhas; 18 testes de regressão aprovados, incluindo 24 verificações da percepção dos zumbis, e 84 verificações de mundo aprovadas. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49176898307). Avaliação visual, fluidez da movimentação e desempenho gráfico em Windows pendentes.
+
 # Dead Harvest 0.70 — Novos locais rurais
 
 **0.70:** novos mundos usam o layout de exploração 8, com até 13 locais. Um posto de combustível abandonado tem cobertura, bombas, área de serviço e uma caixa de combustível e outros suprimentos. A escola rural tem sala de aula, carteiras, cadeiras, quadro e uma caixa de recursos. As duas construções possuem telhados sólidos e corredores desobstruídos, reutilizando colisão, navegação, estradas, minimapa e modelos existentes.

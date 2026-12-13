@@ -1,3 +1,9 @@
+# Dead Harvest 0.48 — Áudio ambiental
+
+**0.48:** vento, chuva e insetos noturnos em camadas contínuas; passos dependem da distância real percorrida, com efeito diferente na água. A pesca tem som de lançamento e aviso de fisgada. Configurações incluem volume ambiente independente, aplicado às três camadas (passos e pesca usam volume geral). Os sete WAVs são originais, sintetizados offline por `tools/generate_ambient_audio.py` (NumPy, necessário apenas para regenerar os sons). Nenhuma alteração de dano, pesca, receitas ou salvamento. Áudio não é instanciado no modo headless. A qualidade sonora e os loops ainda precisam de teste auditivo no Godot.
+
+## Histórico 0.47
+
 # Dead Harvest 0.47 — Animações de pesca
 
 **0.47:** a vara tem movimento de lançamento (0,75 s), espera, fisgada e recolhimento (0,65 s), com mão de apoio visível e movimento da manivela. As poses dependem dos estados de pesca já existentes, sem alterar a espera de 6 a 10 s, janela de fisgada de 3 s, controles, recompensas ou capacidade. Cancelamento, troca de vara, morte e restauração limpam a animação. Ainda não há linha ou boia no mundo. Testes no Godot pendentes.

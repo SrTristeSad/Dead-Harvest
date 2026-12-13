@@ -12,6 +12,9 @@ const NETWORK = preload("res://game/network.gd")
 const RETICLE = preload("res://game/reticle.gd")
 var reticle
 const COMBAT_FX = preload("res://game/combat_fx.gd")
+const AMBIENT_AUDIO = preload("res://game/ambient_audio.gd")
+var ambient_audio
+var ambient_sun_energy := 0.0
 var live_fx: Array[Node3D] = []
 var network
 var started := false
@@ -317,6 +320,9 @@ func start_match(replica: bool) -> void:
 	make_world()
 	rebuild_navigation()
 	make_player()
+	if not network.dedicated and DisplayServer.get_name()!="headless":
+		ambient_audio=AMBIENT_AUDIO.new()
+		add_child(ambient_audio)
 	if network.dedicated:
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
@@ -587,6 +593,7 @@ func make_daylight() -> void:
 func apply_daylight() -> void:
 	if not is_instance_valid(daylight_sun): return
 	var state := DAY_CYCLE.sample(daylight_elapsed)
+	ambient_sun_energy=float(state.sun_energy)
 	weather_state=WEATHER.sample(map_seed,daylight_elapsed)
 	var cloud: float=weather_state.cloud
 	var top: Color=state.top
@@ -708,6 +715,11 @@ func _process(dt: float) -> void:
 		apply_daylight()
 	update_night_lights()
 	update_rain()
+	if is_instance_valid(ambient_audio) and is_instance_valid(player):
+		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
+		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
+		if is_instance_valid(survival):
+			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)
 
 func make_headlights(car: Node3D, size: Vector3) -> void:
 	# Kenney car faces +Z, while a Godot spotlight faces -Z.

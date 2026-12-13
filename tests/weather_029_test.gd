@@ -31,8 +31,8 @@ func run() -> void:
 	var group := Node3D.new()
 	root.add_child(group)
 	var rain := WEATHER.make_rain(group)
-	check(not rain.emitting and not rain.local_coords,"rain starts off, world-space drops")
-	check(rain.mesh is BoxMesh and rain.material_override is StandardMaterial3D,"rain visual")
+	check(not rain.emitting and rain.multimesh.visible_instance_count==0,"rain starts off, world-space drops")
+	check(rain.multimesh.mesh is BoxMesh and rain.material_override is StandardMaterial3D,"rain visual")
 	var batch := MultiMeshInstance3D.new()
 	var multi := MultiMesh.new()
 	multi.transform_format=MultiMesh.TRANSFORM_3D

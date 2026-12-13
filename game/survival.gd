@@ -101,6 +101,8 @@ var exploration_events := EVENTS.new()
 const HOMESTEAD = preload("res://game/homestead.gd")
 var homestead = HOMESTEAD.new()
 const FURNITURE = preload("res://game/furniture.gd")
+const CRAFT_GRID = preload("res://game/craft_grid.gd")
+var craft_panel: VBoxContainer
 const POWER = preload("res://game/power.gd")
 var shock_clock: float=0.0
 var furniture = FURNITURE.new()
@@ -402,7 +404,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	bg.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size=Vector2(650,590)
+	scroll.custom_minimum_size=Vector2(940,590) if crafting else Vector2(650,590)
 	center.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -420,44 +422,10 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	equipment_buttons.clear()
 	magazine_buttons.clear()
 	if crafting:
-		var quantity_row:=HBoxContainer.new()
-		column.add_child(quantity_row)
-		var quantity_label:=Label.new()
-		quantity_label.text="Quantidade de ferramentas (limitada por materiais e espaços)"
-		quantity_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		quantity_row.add_child(quantity_label)
-		tool_quantity=SpinBox.new()
-		tool_quantity.min_value=1
-		tool_quantity.max_value=100
-		tool_quantity.step=1
-		tool_quantity.value=1
-		quantity_row.add_child(tool_quantity)
-		for key in RULES.GEAR:
-			var button := Button.new()
-			button.pressed.connect(trade.bind("gear_"+str(key)))
-			column.add_child(button)
-			gear_buttons[key]=button
-		if at_bench:
-			ammo_button=Button.new()
-			ammo_button.text="Municao: +%d balas / %d ferro" % [RULES.SURVIVAL_AMMO_BATCH,RULES.SURVIVAL_AMMO_COST]
-			ammo_button.pressed.connect(trade.bind("ammo"))
-			column.add_child(ammo_button)
-			for key in RULES.MAG_UPGRADES:
-				var mod_button := Button.new()
-				mod_button.pressed.connect(trade.bind("mag_"+str(key)))
-				column.add_child(mod_button)
-				magazine_buttons[key]=mod_button
-			for row in [["iron_armor","Colete improvisado | 18 ferro + 4 madeira | Nv 3"],["steel_armor","Armadura balística | 12 aco + 6 madeira | Nv 6"],["repair_tool","Reparar ferramenta (custo conforme desgaste)"],["repair_armor","Reparar proteção do torso (custo conforme desgaste)"]]:
-				var equip_button := Button.new()
-				equip_button.text=str(row[1])
-				equip_button.pressed.connect(trade.bind(str(row[0])))
-				column.add_child(equip_button)
-				equipment_buttons[str(row[0])]=equip_button
-		for row in [["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 2 hortalicas (fogueira)","cook_greens"],["Cozinhar 2 cenouras (fogueira)","cook_carrot"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"]]:
-			var button := Button.new()
-			button.text=row[0]
-			button.pressed.connect(trade.bind(str(row[1])))
-			column.add_child(button)
+		craft_panel=CRAFT_GRID.new()
+		column.add_child(craft_panel)
+		craft_panel.setup(self)
+		tool_quantity=craft_panel.quantity
 	else:
 		for key in RULES.SKILLS:
 			var button := Button.new()
@@ -479,48 +447,8 @@ func update_market() -> void:
 	var p: Dictionary=world.rules.living("local")
 	if p.is_empty(): return
 	if active_shop in ["craft","bench"]:
-		if is_instance_valid(ammo_button):
-			var reason: String=world.rules.survival_ammo_error("local",bench_access())
-			ammo_button.disabled=not reason.is_empty()
-			ammo_button.tooltip_text=reason
-		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crop_count("greens"),crop_count("carrot"),crop_count("tomato"),homestead.product_count("fish"),homestead.product_count("eggs")]
-		market_status.text+="\nCarvao %d | Aco %d | Cobre bruto %d | Cobre %d" % [int(p.get("coal",0)),int(p.get("steel",0)),int(p.get("raw_copper",0)),int(p.get("copper",0))]
-		market_status.text+="\n"+world.rules.equipment_status("local")
-		market_status.text+="\n"+blueprint_status(p)
-		for key in magazine_buttons:
-			var recipe: Dictionary=RULES.MAG_UPGRADES[key]
-			var installed: bool=world.rules.magazine_upgraded("local",str(key))
-			var owned: bool=key in p.get("owned_weapons",[])
-			magazine_buttons[key].text="%s | Carregador +%d | %d ferro | Nv %d%s" % [RULES.GEAR[key].name,recipe.bonus,recipe.iron,recipe.level," | Instalado" if installed else ("" if owned else " | Arma necessaria")]
-			magazine_buttons[key].disabled=installed or not owned or not bench_access() or int(p.level)<int(recipe.level) or int(p.iron)<int(recipe.iron)
-		for key in equipment_buttons:
-			var disabled: bool=not bench_access()
-			if key in RULES.ARMOR_RECIPES:
-				var recipe: Dictionary=RULES.ARMOR_RECIPES[key]
-				disabled=disabled or world.rules.owns_armor("local",int(recipe.tier)) or int(p.level)<int(recipe.level) or world.rules.tool_tier("local")<int(recipe.tool) or int(p.wood)<int(recipe.wood) or int(p.iron)<int(recipe.iron) or int(p.steel)<int(recipe.steel)
-			elif key=="repair_tool": disabled=disabled or int(p.get("tool_wear",0))<=0
-			elif key=="repair_armor": disabled=disabled or int(p.get("armor_wear",0))<=0
-			if key=="steel_armor":
-				var known: bool=BLUEPRINTS.known(p,key)
-				equipment_buttons[key].text="Armadura balística | 12 aco + 6 madeira | Nv 6"+("" if known else " | Projeto desconhecido")
-				disabled=disabled or not known
-			equipment_buttons[key].disabled=disabled
-		for key in gear_buttons:
-			var r: Dictionary=RULES.GEAR[key]
-			var owned: bool=key in p.owned_weapons
-			gear_buttons[key].text=(str(r.name)+" | "+("Equipar" if key in p.owned_weapons else "Fabricada")) if owned else "%s | %d madeira / %d pedra / %d ferro | Nv %d%s" % [r.name,r.wood,r.stone,r.iron,r.level," + bancada" if r.bench else ""]
-			if not owned and int(r.get("steel",0))>0: gear_buttons[key].text+=" | %d aco" % int(r.steel)
-			if r.has("kind"):
-				var count: int=0
-				for item in world.rules.tool_items("local"):
-					if item.kind==r.kind and int(item.tier)==int(r.grade): count+=1
-				gear_buttons[key].text+=" | Possui: %d" % count
-			var locked: bool=not owned and not BLUEPRINTS.known(p,str(key))
-			if locked: gear_buttons[key].text+=" | Projeto desconhecido"
-			var affordable: bool=true
-			for material in ["wood","stone","iron","steel"]:
-				if int(p.get(material,0))<int(r.get(material,0)): affordable=false
-			gear_buttons[key].disabled=locked or (not owned and (not affordable or int(p.level)<int(r.level) or world.rules.tool_tier("local")<int(r.tier) or (bool(r.bench) and not bench_access())))
+		market_status.text="Madeira %d  |  Pedra %d  |  Ferro %d  |  Aço %d  |  Nível %d  |  %s" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("steel",0)),int(p.level),"Bancada em uso" if bench_access() else "Fabricação básica"]
+		if is_instance_valid(craft_panel): craft_panel.refresh()
 	else:
 		market_status.text="Nivel %d | XP %d | Pontos disponiveis: %d\nGanhe XP coletando, fabricando, plantando e combatendo." % [int(p.level),int(p.xp),int(p.skill_points)]
 		for key in skill_buttons:
@@ -533,6 +461,18 @@ func trade(kind: String) -> void:
 	if not market_open: return
 	if active_shop=="skills" and kind.begins_with("skill_"):
 		trade_feedback.text="Habilidade melhorada" if world.rules.spend_skill("local",kind.trim_prefix("skill_")) else "Sem ponto ou grau maximo"
+	elif active_shop in ["craft","bench"] and kind.begins_with("place_"):
+		var furniture_kind: String=kind.trim_prefix("place_")
+		var error: String=furniture.recipe_error(furniture_kind)
+		if not error.is_empty():
+			trade_feedback.text=error
+			return
+		close_market()
+		furniture.begin_placement(furniture_kind)
+		return
+	elif active_shop in ["craft","bench"] and kind=="backpack":
+		var p: Dictionary=world.rules.living("local")
+		trade_feedback.text="Mochila equipada: %d espaços" % RULES.CARRY.pack_size(p) if RULES.CARRY.upgrade_pack(p) else "Materiais insuficientes ou mochila no nível máximo"
 	elif active_shop in ["craft","bench"] and kind.begins_with("gear_"):
 		var key := kind.trim_prefix("gear_")
 		if RULES.GEAR.has(key) and RULES.GEAR[key].has("kind"):
@@ -569,10 +509,12 @@ func trade(kind: String) -> void:
 func close_market() -> void:
 	market_open=false
 	active_shop=""
+	craft_panel=null
 	if is_instance_valid(market_layer): market_layer.queue_free()
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func on_death() -> void:
+	furniture.cancel_placement()
 	objectives.death()
 	homestead.cancel_fishing()
 	if market_open: close_market()

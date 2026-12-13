@@ -1,3 +1,9 @@
+# Dead Harvest 0.69 — Abrigo e fabricação visual
+
+**0.69:** chuva usa gotas verticais em MultiMesh com altura de impacto calculada pela física, respeitando superfícies sólidas (telhados de casas, pisos e tetos construídos). Mantém os presets gráficos e o clima original. A fabricação (N/F8) agora mostra receitas em grade por categoria, ícones, materiais, requisitos, quantidade e botão de ação. Bancada e baú custam 12 madeira cada; selecionar Posicionar abre uma prévia no chão/piso livre, clique confirma, Esc/botão direito cancela sem custo. Atalhos F2/F8 continuam funcionais; receitas e inventário permanecem os mesmos.
+
+[Notas da versão 0.69](docs/CHANGELOG_0.69.md)
+
 # Dead Harvest 0.68 — Distribuição de recursos
 
 **0.68:** novos mundos recebem pequenos veios de ferro, carvão e cobre, com preferência por biomas e posições espaçadas, excluindo água, encostas íngremes, caminhos e obstáculos. Mantida a meta de 48 depósitos de ferro, 18 de carvão e 18 de cobre, sem posições de emergência sobrepostas. Uma pequena parte dos minerais fica a 19–36 metros do nascimento. Se faltarem fontes naturais próximas, até três árvores e duas pedras completam a região inicial (10–28 metros). Nenhuma receita, capacidade individual de recurso, preço, inventário ou modelo foi alterado.

@@ -68,7 +68,7 @@ func run() -> void:
 	var pick_uid: int=world.rules.add_tool("local","pick",0)
 	check(pick_uid>0, "pickaxe added to fixture")
 	player_state.iron = 30
-	player_state.wood = 20
+	player_state.wood = 48
 	player_state.raw_iron = 5
 	player_state.owned_weapons = ["pistol"]
 	player_state.weapon = "pistol"
@@ -78,8 +78,20 @@ func run() -> void:
 	check(world.RULES.CARRY.space_for(player_state,"ammo")>=world.RULES.SURVIVAL_AMMO_BATCH,"room for ammunition fixture")
 	world.rules.BLUEPRINTS.learn(player_state, ["rifle"])
 	world.rules.spend_skill("local", "reload")
-	world.survival.furniture.add_piece("bench", Vector3(2, 0, 0))
-	world.survival.furniture.add_piece("chest", Vector3(-2, 0, 0), {"ammo": 9, "steel": 2})
+	world.survival.open_market(true,false)
+	check(is_instance_valid(world.survival.craft_panel) and world.survival.craft_panel.grid.columns==4,"crafting uses visual grid")
+	check(world.survival.craft_panel.cards.has("place_bench") and world.survival.craft_panel.cards.has("place_chest"),"bench and chest available in basic craft")
+	world.survival.trade("place_bench")
+	check(world.furniture_placement_active() and player_state.wood==48,"placement mode does not charge")
+	world.survival.furniture.cancel_placement()
+	check(not world.furniture_placement_active() and player_state.wood==48,"cancel is free")
+	var ground: Node3D=world.get_node("NaturalTerrain")
+	var bench_hit: Dictionary={"collider":ground,"position":Vector3(3,0,0),"normal":Vector3.UP}
+	var chest_hit: Dictionary={"collider":ground,"position":Vector3(-3,0,0),"normal":Vector3.UP}
+	check(not world.survival.furniture.place_piece("bench",{}) and player_state.wood==48,"invalid placement is free")
+	check(world.survival.furniture.place_piece("bench",bench_hit) and player_state.wood==36,"bench placed and charged once")
+	check(world.survival.furniture.place_piece("chest",chest_hit) and player_state.wood==24,"chest placed and charged once")
+	world.survival.furniture.pieces[1].stock={"ammo":9,"steel":2}
 	world.survival.furniture.add_piece("furnace", Vector3(0, 0, 3))
 	check(world.rules.start_smelting("local", world.survival.furniture.pieces[2]), "furnace starts a real batch")
 	world.player.position = Vector3(0, 0.95, 0)

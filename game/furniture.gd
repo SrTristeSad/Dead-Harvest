@@ -27,6 +27,10 @@ var summary: Label
 var furnace_panel_status: Label
 var furnace_selected: int=-1
 var furnace_buttons: Array[Button]=[]
+var placement_kind: String=""
+var placement_preview: MeshInstance3D
+var placement_commit: bool=false
+var placement_material: StandardMaterial3D
 
 static func total(stock: Dictionary) -> int:
 	var n := 0
@@ -307,46 +311,108 @@ func use(kind: String) -> void:
 			update_beds()
 			w.message("Ponto de renascimento definido. F5 salva o mundo.")
 		return
-	if pieces.size()>=LIMIT:
-		w.message("Limite de %d moveis" % LIMIT)
-		return
-	var at := placement(hit,kind)
+	place_piece(kind,hit)
+
+static func recipe_cost(kind: String) -> Dictionary:
+	if POWER.COSTS.has(kind): return POWER.COSTS[kind].duplicate()
+	match kind:
+		"chest","bench": return {"wood":12}
+		"bed": return {"wood":16}
+		"furnace": return {"stone":20}
+	return {}
+
+func recipe_error(kind: String) -> String:
+	var cost: Dictionary=recipe_cost(kind)
+	var pack: Dictionary=survival.world.rules.living("local")
+	if cost.is_empty() or pack.is_empty(): return "Receita indisponível"
+	if pieces.size()>=LIMIT: return "Limite de %d móveis" % LIMIT
+	for key in cost:
+		if int(pack.get(key,0))<int(cost[key]): return "Precisa de %d %s" % [int(cost[key]),LABELS.get(key,key)]
+	return ""
+
+# Direct shortcuts and visual catalogue share exactly the same validation/payment.
+func place_piece(kind: String,hit: Dictionary) -> bool:
+	var w=survival.world
+	var error: String=recipe_error(kind)
+	if not error.is_empty():
+		w.message(error)
+		return false
+	var at: Vector3=placement(hit,kind)
 	if at==Vector3.INF:
-		w.message("Mire em solo plano ou centro de piso livre, a distancia")
-		return
-	if kind in ["generator","lamp","sprinkler"]:
-		var pack: Dictionary=w.rules.living("local")
-		if not POWER.pay_device(pack,kind):
-			w.message(POWER.cost_text(kind))
-			return
-		add_piece(kind,at)
-		w.structure_sound("place",at)
-		w.rules.gain(pack,8,0)
-		match kind:
-			"generator": w.message("Gerador: F11 para abastecer com carvao")
-			"lamp": w.message("Luminaria: F12 liga/desliga | alcance 15 m")
-			"sprinkler": w.message("Irrigador: Shift+F12 liga/desliga | plantacoes ate 5 m")
-		return
-	if kind=="furnace":
-		var pack: Dictionary=w.rules.living("local")
-		if int(pack.get("stone",0))<20:
-			w.message("Fornalha: 20 pedra")
-			return
-		pack.stone-=20
-		add_piece(kind,at)
-		w.structure_sound("place",at)
-		w.message("Fornalha construida. Mire e use F9 para abrir.")
-		return
-	var cost := 12 if kind=="chest" else (12 if kind=="bench" else 16)
-	if not w.rules.pay_wood("local",cost):
-		w.message("Precisa de %d madeira" % cost)
-		return
+		w.message("Mire em solo plano ou centro de piso livre, a distância")
+		return false
+	var pack: Dictionary=w.rules.living("local")
+	var changes: Dictionary={}
+	for key in recipe_cost(kind): changes[key]=-int(recipe_cost(kind)[key])
+	if not CARRY.try_change(pack,changes): return false
 	add_piece(kind,at)
 	w.structure_sound("place",at)
+	if kind in ["generator","lamp","sprinkler"]: w.rules.gain(pack,8,0)
 	if kind=="bed":
 		active_bed=pieces.size()-1
 		update_beds()
-	w.message("Bau construido. Mire e use F2." if kind=="chest" else ("Bancada construida. Aproxime-se, mire nela e use F8." if kind=="bench" else "Cama instalada. Renascimento definido."))
+	var hints: Dictionary={"chest":"Baú construído. Mire e use F2.","bench":"Bancada construída. Aproxime-se e use F8.","furnace":"Fornalha construída. Mire e use F9.","bed":"Cama instalada. Renascimento definido.","generator":"Gerador: F11 para abastecer com carvão","lamp":"Luminária: F12 liga/desliga","sprinkler":"Irrigador: Shift+F12 liga/desliga"}
+	w.message(hints.get(kind,"Construído"))
+	return true
+
+func begin_placement(kind: String) -> bool:
+	var w=survival.world
+	var error: String=recipe_error(kind)
+	if not error.is_empty():
+		w.message(error)
+		return false
+	cancel_placement()
+	placement_kind=kind
+	w.player.build_mode=false
+	w.player.cancel_consumption()
+	w.player.suppress_attack_until_release=true
+	w.player.suppress_support_until_release=true
+	w.player.preview_tap=false
+	placement_preview=MeshInstance3D.new()
+	placement_preview.name="FurniturePlacementPreview"
+	var mesh := BoxMesh.new()
+	mesh.size=piece_size(kind)
+	placement_preview.mesh=mesh
+	placement_material=StandardMaterial3D.new()
+	placement_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	placement_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	placement_preview.material_override=placement_material
+	placement_preview.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w.add_child(placement_preview)
+	placement_preview.hide()
+	w.message("Mire no chão/piso e clique para posicionar. Esc ou botão direito cancela.")
+	return true
+
+func cancel_placement() -> void:
+	placement_kind=""
+	placement_commit=false
+	if is_instance_valid(placement_preview):
+		placement_preview.hide()
+		placement_preview.queue_free()
+	placement_preview=null
+
+func update_placement() -> void:
+	if placement_kind.is_empty(): return
+	var w=survival.world
+	if w.rules.living("local").is_empty() or w.gameplay_ui_open() or is_instance_valid(w.player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		cancel_placement()
+		return
+	var hit: Dictionary=at_aim()
+	var at: Vector3=placement(hit,placement_kind)
+	var error: String=recipe_error(placement_kind)
+	var valid: bool=at!=Vector3.INF and error.is_empty()
+	if is_instance_valid(placement_preview):
+		placement_preview.visible=at!=Vector3.INF
+		if at!=Vector3.INF:
+			placement_preview.position=at+Vector3.UP*piece_size(placement_kind).y/2.0
+			placement_material.albedo_color=Color(0.12,0.85,0.95,0.38) if valid else Color(1,0.2,0.2,0.4)
+	w.interaction_hint.text="Posicionar móvel | Clique confirma • Esc / botão direito cancela\n"+("Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre"))
+	if placement_commit:
+		placement_commit=false
+		if place_piece(placement_kind,hit):
+			cancel_placement()
+			w.player.suppress_attack_until_release=true
+			w.refresh()
 
 func use_power(index: int) -> void:
 	var w=survival.world

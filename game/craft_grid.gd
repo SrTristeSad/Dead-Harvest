@@ -1,0 +1,259 @@
+extends VBoxContainer
+## Visual catalogue, selected recipe details, one authoritative craft callback.
+const RULES = preload("res://game/rules.gd")
+const FURNITURE = preload("res://game/furniture.gd")
+const CARRY = preload("res://game/carry_slots.gd")
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos"}
+const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"]]
+var survival
+var recipes: Array[Dictionary]=[]
+var category: String="base"
+var selected: String=""
+var tabs: HBoxContainer
+var grid: GridContainer
+var cards: Dictionary={}
+var title_label: Label
+var detail: Label
+var status: Label
+var picture: TextureRect
+var quantity: SpinBox
+var quantity_row: HBoxContainer
+var action: Button
+
+static func row(id: String,title: String,icon: String,group: String,cost: Dictionary={},bench: bool=false) -> Dictionary:
+	return {"id":id,"title":title,"icon":icon,"group":group,"cost":cost,"bench":bench}
+
+static func catalogue() -> Array[Dictionary]:
+	var result: Array[Dictionary]=[
+		row("place_bench","Bancada","bench","base",FURNITURE.recipe_cost("bench")),
+		row("place_chest","Baú","chest","base",FURNITURE.recipe_cost("chest")),
+		row("backpack","Mochila","backpack","base"),
+		row("place_bed","Cama","bed","base",FURNITURE.recipe_cost("bed")),
+		row("place_furnace","Fornalha","furnace","base",FURNITURE.recipe_cost("furnace")),
+		row("place_generator","Gerador","fuel","base",FURNITURE.recipe_cost("generator")),
+		row("place_lamp","Luminária","light","base",FURNITURE.recipe_cost("lamp")),
+		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler"))
+	]
+	for key in RULES.GEAR:
+		var r: Dictionary=RULES.GEAR[key]
+		var costs: Dictionary={}
+		for material in ["wood","stone","iron","steel"]:
+			if int(r.get(material,0))>0: costs[material]=int(r[material])
+		var tool: bool=r.has("kind")
+		result.append(row("gear_"+str(key),str(r.name),("axe" if r.get("kind","")=="axe" else "tool") if tool else "weapon","tools" if tool else "weapons",costs,bool(r.bench)))
+	result.append(row("rod","Vara de pesca","rod","tools",{"wood":6,"iron":2}))
+	result.append(row("ammo","Munição +%d" % RULES.SURVIVAL_AMMO_BATCH,"ammo","weapons",{"iron":RULES.SURVIVAL_AMMO_COST},true))
+	for key in RULES.MAG_UPGRADES:
+		result.append(row("mag_"+str(key),"Carregador: "+str(RULES.GEAR[key].name),"ammo","weapons",{"iron":RULES.MAG_UPGRADES[key].iron},true))
+	for key in RULES.ARMOR_RECIPES:
+		var r: Dictionary=RULES.ARMOR_RECIPES[key]
+		var cost: Dictionary={}
+		for k in ["wood","iron","steel"]:
+			if int(r.get(k,0))>0: cost[k]=int(r[k])
+		result.append(row(str(key),"Colete improvisado" if key=="iron_armor" else "Colete balístico","vest_improvised" if key=="iron_armor" else "vest_ballistic","armor",cost,true))
+	result.append(row("repair_tool","Reparar ferramenta","tool","tools",{},true))
+	result.append(row("repair_armor","Reparar colete","armor","armor",{},true))
+	for item in [["greens","Hortaliças",2],["carrot","Cenoura",2],["tomato","Tomate",2],["fish","Peixe",1],["eggs","Ovo",1]]:
+		var id: String="cook_egg" if item[0]=="eggs" else "cook_"+str(item[0])
+		var cost: Dictionary={}
+		cost[item[0]]=item[2]
+		result.append(row(id,"Cozinhar "+str(item[1]),"fish" if item[0]=="fish" else "eat","food",cost))
+	return result
+
+func recipe(id: String) -> Dictionary:
+	for item in recipes:
+		if item.id==id: return item
+	return {}
+
+func texture_for(key: String) -> Texture2D:
+	return load("res://assets/ui/%s.svg" % key) as Texture2D
+
+func label_for(parent: Control,value: String,size: int=16) -> Label:
+	var label := Label.new()
+	label.text=value
+	label.add_theme_font_size_override("font_size",size)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(label)
+	return label
+
+func setup(controller) -> void:
+	survival=controller
+	recipes=catalogue()
+	add_theme_constant_override("separation",10)
+	tabs=HBoxContainer.new()
+	add_child(tabs)
+	for item in CATEGORIES:
+		var tab := Button.new()
+		tab.text=item[1]
+		tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		tab.toggle_mode=true
+		tab.pressed.connect(select_category.bind(str(item[0])))
+		tabs.add_child(tab)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation",18)
+	add_child(columns)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size=Vector2(568,390)
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	columns.add_child(scroll)
+	grid=GridContainer.new()
+	grid.columns=4
+	grid.add_theme_constant_override("h_separation",6)
+	grid.add_theme_constant_override("v_separation",6)
+	scroll.add_child(grid)
+	var panel := VBoxContainer.new()
+	panel.custom_minimum_size=Vector2(300,390)
+	panel.add_theme_constant_override("separation",9)
+	columns.add_child(panel)
+	picture=TextureRect.new()
+	picture.custom_minimum_size=Vector2(76,76)
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	panel.add_child(picture)
+	title_label=label_for(panel,"",21)
+	detail=label_for(panel,"",16)
+	status=label_for(panel,"",16)
+	status.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	quantity_row=HBoxContainer.new()
+	panel.add_child(quantity_row)
+	label_for(quantity_row,"Quantidade")
+	quantity=SpinBox.new()
+	quantity.min_value=1
+	quantity.max_value=100
+	quantity.step=1
+	quantity.value=1
+	quantity.value_changed.connect(func(_value: float): refresh())
+	quantity_row.add_child(quantity)
+	action=Button.new()
+	action.custom_minimum_size=Vector2(0,43)
+	action.pressed.connect(execute_selected)
+	panel.add_child(action)
+	select_category("base")
+
+func select_category(value: String) -> void:
+	category=value
+	for i in range(CATEGORIES.size()): tabs.get_child(i).set_pressed_no_signal(CATEGORIES[i][0]==category)
+	for child in grid.get_children():
+		grid.remove_child(child)
+		child.queue_free()
+	cards.clear()
+	selected=""
+	for item in recipes:
+		if item.group!=category: continue
+		var button := Button.new()
+		button.custom_minimum_size=Vector2(132,108)
+		button.text=item.title
+		button.icon=texture_for(str(item.icon))
+		button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		button.expand_icon=true
+		button.add_theme_constant_override("icon_max_width",44)
+		button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.toggle_mode=true
+		button.pressed.connect(select_recipe.bind(str(item.id)))
+		grid.add_child(button)
+		cards[item.id]=button
+		if selected.is_empty(): selected=item.id
+	select_recipe(selected)
+
+func select_recipe(id: String) -> void:
+	if not cards.has(id): return
+	selected=id
+	quantity.set_value_no_signal(1)
+	for key in cards: cards[key].set_pressed_no_signal(key==selected)
+	refresh()
+
+func costs_for(item: Dictionary,p: Dictionary) -> Dictionary:
+	var id: String=item.id
+	if id=="backpack": return CARRY.next_pack_recipe(p)
+	if id=="repair_tool":
+		var tool: Dictionary=survival.world.rules.active_tool("local")
+		var tier: int=int(tool.get("tier",0))
+		if tier>0 and int(tool.get("wear",0))>0:
+			var cost: int=maxi(1,ceili(float(tool.wear)*float([0,4,6,4][tier])/float(RULES.TOOL_LIFE[tier])))
+			var result: Dictionary={}
+			result[["wood","stone","iron","steel"][tier]]=survival.world.rules.repair_discount("local",cost)
+			return result
+	if id=="repair_armor":
+		var tier: int=survival.world.rules.armor_tier("local")
+		if tier>0 and int(p.get("armor_wear",0))>0:
+			var cost: int=maxi(1,ceili(float(p.armor_wear)*float(8 if tier==1 else 6)/float(RULES.ARMOR_LIFE[tier])))
+			var result: Dictionary={}
+			result["iron" if tier==1 else "steel"]=survival.world.rules.repair_discount("local",cost)
+			return result
+	return item.cost
+
+func recipe_error(item: Dictionary,p: Dictionary) -> String:
+	var id: String=item.id
+	var rules=survival.world.rules
+	if p.is_empty(): return "Jogador indisponível."
+	if id=="ammo": return rules.survival_ammo_error("local",survival.bench_access())
+	if id.begins_with("place_"):
+		return survival.furniture.recipe_error(id.trim_prefix("place_"))
+	if id=="backpack" and CARRY.next_pack_recipe(p).is_empty(): return "Mochila no nível máximo."
+	var owned: bool=id.begins_with("gear_") and id.trim_prefix("gear_") in p.get("owned_weapons",[])
+	if owned: return ""
+	if bool(item.bench) and not survival.bench_access(): return "Requer bancada (F8)."
+	if id.begins_with("gear_"):
+		var key: String=id.trim_prefix("gear_")
+		var r: Dictionary=RULES.GEAR[key]
+		if not RULES.BLUEPRINTS.known(p,key): return "Projeto desconhecido: explore o mundo."
+		if int(p.level)<int(r.level) or rules.tool_tier("local")<int(r.tier): return "Requer nível %d e ferramenta grau %d." % [r.level,int(r.tier)+1]
+	if id.begins_with("mag_"):
+		var key: String=id.trim_prefix("mag_")
+		if key not in p.get("owned_weapons",[]): return "Fabrique a arma primeiro."
+		if rules.magazine_upgraded("local",key): return "Melhoria já instalada."
+		if int(p.level)<int(RULES.MAG_UPGRADES[key].level): return "Requer nível %d." % int(RULES.MAG_UPGRADES[key].level)
+	if RULES.ARMOR_RECIPES.has(id):
+		var r: Dictionary=RULES.ARMOR_RECIPES[id]
+		if rules.owns_armor("local",int(r.tier)): return "Colete já fabricado."
+		if not RULES.BLUEPRINTS.known(p,id): return "Projeto desconhecido: explore o mundo."
+		if int(p.level)<int(r.level) or rules.tool_tier("local")<int(r.tool): return "Requer nível %d e ferramenta grau %d." % [r.level,int(r.tool)+1]
+	var cost: Dictionary=costs_for(item,p)
+	if id.begins_with("repair_") and cost.is_empty(): return "Não precisa de reparo."
+	if id.begins_with("cook_") and not survival.homestead.near_camp(): return "Cozinhe perto de uma fogueira."
+	for key in cost:
+		if int(p.get(key,0))<int(cost[key]): return "Materiais insuficientes."
+	if p.has("carry_slots") and (id=="rod" or id.begins_with("gear_")):
+		var trial: Dictionary=p.duplicate(true)
+		for key in cost: trial[key]=int(trial.get(key,0))-int(cost[key])
+		if not CARRY.room(trial): return "Sem espaço no inventário."
+	return ""
+
+func refresh() -> void:
+	if not is_instance_valid(action): return
+	var item: Dictionary=recipe(selected)
+	var p: Dictionary=survival.world.rules.living("local")
+	if item.is_empty() or p.is_empty():
+		action.disabled=true
+		return
+	for key in cards:
+		var error: String=recipe_error(recipe(key),p)
+		cards[key].modulate=Color.WHITE if error.is_empty() else Color(0.68,0.71,0.74)
+		cards[key].tooltip_text=error
+	title_label.text=item.title
+	picture.texture=texture_for(str(item.icon))
+	var lines := PackedStringArray()
+	var cost: Dictionary=costs_for(item,p)
+	for key in cost:
+		lines.append("%s: %d / %d" % [LABELS.get(key,key),int(p.get(key,0)),int(cost[key])])
+	if cost.is_empty(): lines.append("Sem materiais adicionais.")
+	if item.bench: lines.append("Estação: bancada")
+	if selected.begins_with("place_"): lines.append("Consome materiais somente ao posicionar no mundo.")
+	if selected=="backpack": lines.append("Amplia o inventário físico.")
+	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
+	var gear_key: String=selected.trim_prefix("gear_")
+	quantity_row.visible=selected.begins_with("gear_") and RULES.GEAR.has(gear_key) and RULES.GEAR[gear_key].has("kind")
+	if quantity_row.visible: lines.append("Valores por unidade; quantidade limitada pelo inventário.")
+	detail.text="MATERIAIS (possui / precisa)\n"+"\n".join(lines)
+	var error: String=recipe_error(item,p)
+	status.text="Disponível" if error.is_empty() else error
+	status.modulate=Color("9fd6a6") if error.is_empty() else Color("e4a18c")
+	action.disabled=not error.is_empty()
+	action.text="Posicionar" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected=="backpack" else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
+
+func execute_selected() -> void:
+	if selected.is_empty(): return
+	refresh()
+	if not action.disabled: survival.trade(selected)

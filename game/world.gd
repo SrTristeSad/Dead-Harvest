@@ -275,7 +275,7 @@ var settings_menu
 const INVENTORY = preload("res://game/inventory_view.gd")
 var inventory
 var ground_cover: Node3D
-var rain_particles: CPUParticles3D
+var rain_particles
 var weather_state: Dictionary = {}
 var daylight_environment: Environment
 var daylight_sky: ProceduralSkyMaterial
@@ -742,6 +742,18 @@ func apply_reticle_settings() -> void:
 
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
+	if furniture_placement_active():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_TAB]:
+			survival.furniture.cancel_placement()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			if event.button_index==MOUSE_BUTTON_RIGHT: survival.furniture.cancel_placement()
+			else: survival.furniture.placement_commit=true
+			player.suppress_attack_until_release=true
+			player.suppress_support_until_release=true
+			get_viewport().set_input_as_handled()
+			return
 	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB and not settings_open() and not (is_instance_valid(survival) and survival.market_open):
 		if inventory_open(): inventory.close()
 		elif is_instance_valid(inventory) and is_instance_valid(player): inventory.open()
@@ -772,25 +784,18 @@ func apply_graphics() -> void:
 	GRAPHICS.apply_cover(ground_cover,graphics_quality)
 	if is_instance_valid(rain_particles):
 		var budget: int=GRAPHICS.RAIN_COUNT[graphics_quality]
-		if budget>0 and rain_particles.amount!=budget: rain_particles.amount=budget
-		if budget==0: rain_particles.emitting=false
+		rain_particles.set_budget(budget)
 	if is_instance_valid(player) and is_instance_valid(player.flashlight):
 		player.flashlight.shadow_enabled=GRAPHICS.FLASH_SHADOWS[graphics_quality]
 	apply_daylight()
 
-func update_rain() -> void:
+func update_rain(dt: float) -> void:
 	if not is_instance_valid(rain_particles) or not is_instance_valid(player): return
-	var camera_position: Vector3=player.camera.global_position
-	rain_particles.global_position=camera_position+Vector3(0,10,0)
-	var intensity := float(weather_state.get("rain",0.0))
-	var enabled: bool = int(GRAPHICS.RAIN_COUNT[graphics_quality]) > 0 and intensity > 0.08
-	# Keep fog and cloud lighting identical even on low quality.
-	rain_particles.emitting=enabled
-	if enabled:
-		var material := rain_particles.material_override as StandardMaterial3D
-		var tint := material.albedo_color
-		tint.a=0.47*intensity
-		material.albedo_color=tint
+	if DisplayServer.get_name()=="headless": return
+	rain_particles.step(player.camera.global_position,get_world_3d().direct_space_state,float(weather_state.get("rain",0.0)),dt)
+
+func furniture_placement_active() -> bool:
+	return is_instance_valid(survival) and not survival.furniture.placement_kind.is_empty()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not gameplay_ui_open() and started and not network.dedicated and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F6:
@@ -808,7 +813,6 @@ func _process(dt: float) -> void:
 		daylight_acc=fmod(daylight_acc,0.25)
 		apply_daylight()
 	update_night_lights()
-	update_rain()
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
 		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
 		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
@@ -1189,7 +1193,7 @@ func can_attack_support() -> bool:
 	return rules.survival_mode and not client_mode and is_instance_valid(player) and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
 
 func attack_support() -> bool:
-	if not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
+	if furniture_placement_active() or not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
 	var descriptor: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
 	if not rules.begin_support_tool("local"): return false
 	# Use the normal authoritative ray, material checks and durability with the
@@ -1629,6 +1633,7 @@ func toggle_car() -> void:
 	message(toggle_vehicle(player,"local"))
 func _physics_process(dt: float) -> void:
 	if not started or not is_instance_valid(player): return
+	update_rain(dt)
 	if client_mode:
 		update_viewmodel(dt)
 		minimap.queue_redraw()
@@ -1681,6 +1686,7 @@ func _physics_process(dt: float) -> void:
 		minimap.queue_redraw()
 		update_interaction_hint(dt)
 		update_build_preview()
+		if furniture_placement_active(): survival.furniture.update_placement()
 
 # One camera ray decides which local survival object owns the interaction.
 # Crates have no physical collision: compare their virtual bounds with the first solid hit.
@@ -1719,7 +1725,7 @@ func aimed_vehicle(reach: float) -> Node3D:
 
 func update_interaction_hint(dt: float) -> void:
 	# Clear immediately on mode changes, even between hint ray updates.
-	if player.build_mode or gameplay_ui_open() or rules.living("local").is_empty() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+	if player.build_mode or furniture_placement_active() or gameplay_ui_open() or rules.living("local").is_empty() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		interaction_highlight.clear()
 		interaction_hint.text=""
 		hint_acc=0.10
@@ -1866,7 +1872,7 @@ func update_support_hand(dt: float) -> void:
 	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
 	var active: String=HAND_SLOTS.active_key(own)
 	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
-	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.build_mode and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	if not visible:
 		player.support_swing_left=0.0
 		if is_instance_valid(player.support_rig): player.support_rig.hide()

@@ -48,6 +48,10 @@ func run() -> void:
 	check(starter_totals.wood>=3 and starter_totals.stone>=2,"starter wood and stone in walking range")
 	check(world.cars.size() == world.CAR_COUNT, "vehicle population generated")
 	check(world.mobs.size() + world.pending.size() == world.ZOMBIE_COUNT, "zombie population generated or queued")
+	var animated_count: int=0
+	for mob in world.mobs:
+		if is_instance_valid(mob.animation) and mob.animation_motion.clips.has("Idle") and mob.animation_motion.clips.has("Death"): animated_count+=1
+	check(animated_count==world.mobs.size() and animated_count>0,"all spawned zombies bind imported animations")
 	var initial_time: float = world.rules.time
 	for frame in range(30):
 		await physics_frame

@@ -22,3 +22,14 @@ static func sample(phase: float, moving: float, aim: float, recoil: float, switc
 	var bob := Vector3(sin(phase)*0.012*stride,cos(phase*2.0)*0.010*stride,0.0)
 	var idle := Vector3(0.0,sin(phase*0.31)*0.002*(1.0-aim),0.0)
 	return {"position":bob+idle+Vector3(0.045*reload_weight,-0.34*lowered-0.18*reload_weight,recoil*lerpf(1.0,0.65,aim)),"rotation":Vector3(-0.48*down+recoil*1.2,0.23*reload_weight,sin(phase)*0.018*stride-0.23*reload_weight)}
+
+# Offsets affect the held model only, never the camera or combat rays.
+static func landing_impulse(fall_speed: float) -> float:
+	return clampf((fall_speed-3.0)/9.0,0.0,1.0)
+
+static func travel_pose(sprint: float,air: float,landing: float,aim: float) -> Dictionary:
+	var weight: float=lerpf(1.0,0.18,clampf(aim,0.0,1.0))
+	var run: float=clampf(sprint,0.0,1.0)*weight
+	var airborne: float=clampf(air,0.0,1.0)*weight
+	var impact: float=clampf(landing,0.0,1.0)*weight
+	return {"position":Vector3(0.055*run,-0.105*run-0.027*airborne-0.052*impact,0.035*run+0.018*impact),"rotation":Vector3(-0.20*run+0.08*airborne-0.12*impact,0.13*run,-0.10*run)}

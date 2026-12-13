@@ -1066,11 +1066,7 @@ func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
 	if art!=null:
 		var anims=art.find_children("*","AnimationPlayer",true,false)
 		if not anims.is_empty():
-			a.animation=anims[0]
-			for key in a.animation.get_animation_list():
-				if str(key).get_file() in ["Walk","Idle","Run"]:
-					a.animation.get_animation(key).loop_mode=Animation.LOOP_LINEAR
-			a.play_anim("Idle")
+			a.bind_animation(anims[0])
 	mobs.append(a)
 	if is_boss: boss_actor=a
 func make_mob_health(a, height: float) -> void:

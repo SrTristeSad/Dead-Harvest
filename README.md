@@ -1,3 +1,9 @@
+# Dead Harvest 0.72 — Animações dos personagens
+
+**0.72:** zumbis usam velocidade física real para selecionar e ajustar caminhada e corrida, com transições suavizadas. Corredores e perseguidores usam Run_Arms, brutos e chefes caminham. Ataques e reações reutilizam os clipes existentes, preservando os temporizadores de combate. Mãos e equipamento ganham poses cosméticas para corrida, salto e aterrissagem, amortecidas ao mirar. Nenhum modelo, regra de combate, câmera ou formato de salvamento alterado.
+
+[Notas da versão 0.72](docs/CHANGELOG_0.72.md)
+
 # Dead Harvest 0.71 — Percepção e perseguição dos zumbis
 
 **0.71:** zumbis adquirem o jogador por visão direcional e linha de visão física, com percepção próxima em todas as direções. Corridas próximas e disparos podem iniciar investigação sonora, sem revelar automaticamente o jogador. Ao perder visão, perseguem a última posição conhecida e procuram brevemente na região antes de retornar. A movimentação direta só é usada se o corredor do A* estiver livre, evitando insistência em janelas e móveis; rotas são invalidadas quando a navegação muda. Ataques continuam verificando alcance e colisão real.

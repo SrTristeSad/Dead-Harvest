@@ -4,6 +4,7 @@ var world
 const COMBAT = preload("res://game/combat_zones.gd")
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const PERCEPTION = preload("res://game/zombie_perception.gd")
+const ANIMATION_MOTION = preload("res://game/zombie_motion.gd")
 var zombie_kind: String = "common"
 var attack_damage: int = 9
 var barrier_damage: int = 9
@@ -40,6 +41,7 @@ var max_hp := 100
 var speed := 2.4
 var boss := false
 var animation: AnimationPlayer
+var animation_motion := ANIMATION_MOTION.new()
 var dead := false
 var home := Vector3.ZERO
 var last_seen := Vector3.ZERO
@@ -317,15 +319,14 @@ func _physics_process(dt: float) -> void:
 		direction = path_direction(wander_goal, dt) * 0.45
 	if direction.length_squared() > 0.01:
 		face(direction, dt)
-		play_anim("Walk" if direction.length() < 0.8 or boss or zombie_kind=="brute" else "Run")
-	elif windup <= 0 and recovery <= 0 and stagger <= 0:
-		play_anim("Idle")
 	var surface_speed: float=speed*world.terrain.movement_factor(global_position,body_height/2.0)
 	velocity.x = move_toward(velocity.x, direction.x * surface_speed, dt * 14)
 	velocity.z = move_toward(velocity.z, direction.z * surface_speed, dt * 14)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * dt
 	var old_position := global_position
 	move_and_slide()
+	var measured_speed: float=flat_delta(old_position).length()/maxf(dt,0.001)
+	animation_motion.locomotion(zombie_kind,measured_speed,speed,body_height,dt,windup>0.0 or recovery>0.0 or stagger>0.0)
 	# Re-route if a visible target is behind a window, a corner or a physical obstacle.
 	if direction.length_squared()>0.04 and flat_delta(old_position).length()<surface_speed*dt*0.25:
 		stuck_time+=dt
@@ -344,14 +345,19 @@ func _physics_process(dt: float) -> void:
 		if returning_home and flat_delta(old_position).length()>surface_speed*dt*0.25:
 			return_stuck=0.0
 
-func play_anim(anim_name: String, restart: bool = false) -> void:
-	if animation == null:
-		return
-	for key in animation.get_animation_list():
-		if str(key).get_file() == anim_name:
-			if restart or animation.current_animation != key or not animation.is_playing():
-				animation.play(key, 0.12)
-			return
+func bind_animation(value: AnimationPlayer) -> void:
+	animation=value
+	animation_motion.bind_player(value)
+
+func play_anim(anim_name: String, restart: bool=false) -> void:
+	if not is_instance_valid(animation): return
+	match anim_name:
+		"Idle_Attack": animation_motion.attack(zombie_kind,attack_windup,attack_recovery)
+		"HitReact": animation_motion.hit_react(hit_stagger)
+		"Death": animation_motion.die()
+		"Idle": animation_motion.play_state("idle","Idle",0.12,1.0,restart)
+		"Walk": animation_motion.play_state("walk","Walk",0.12,1.0,restart)
+		"Run": animation_motion.play_state("run","Run",0.12,1.0,restart)
 
 func pick_hit(point: Vector3, attacker: String = "local") -> bool:
 	if dead: return false

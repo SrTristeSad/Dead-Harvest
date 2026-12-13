@@ -33,6 +33,9 @@ var recoil := 0.0
 var switch_left := 0.0
 var motion_phase := 0.0
 var movement_blend := 0.0
+var sprint_blend: float=0.0
+var airborne_blend: float=0.0
+var landing_weight: float=0.0
 var motion_last_pos := Vector3.ZERO
 var motion_sampled := false
 var motion_epoch := -1
@@ -256,21 +259,33 @@ func update_weapon_motion(dt: float) -> void:
 	if not valid_motion:
 		movement_blend=0.0
 		recoil=0.0
-	var hidden := (empty_hand and held_resource.is_empty()) or build_mode or is_instance_valid(car)
-	var speed := displacement/maxf(dt,0.001) if valid_motion and not hidden else 0.0
-	movement_blend=lerpf(movement_blend,clampf(speed/6.0,0.0,1.0),1.0-exp(-dt*12.0))
+		sprint_blend=0.0
+		airborne_blend=0.0
+		landing_weight=0.0
+	var hidden: bool=(empty_hand and held_resource.is_empty()) or build_mode or is_instance_valid(car) or world.furniture_placement_active()
+	var speed: float=displacement/maxf(dt,0.001) if valid_motion and not hidden else 0.0
+	var ground_motion: bool=bool(world.client_mode) or is_on_floor()
+	movement_blend=lerpf(movement_blend,clampf(speed/6.0,0.0,1.0) if ground_motion else 0.0,1.0-exp(-dt*12.0))
+	var travel_enabled: bool=not hidden and valid_motion and not world.client_mode and not bool(world.gameplay_ui_open())
+	sprint_blend=lerpf(sprint_blend,1.0 if travel_enabled and ground_motion and sprinting and speed>1.0 else 0.0,1.0-exp(-dt*9.0))
+	airborne_blend=lerpf(airborne_blend,1.0 if travel_enabled and not ground_motion else 0.0,1.0-exp(-dt*8.0))
+	landing_weight*=exp(-maxf(dt,0.0)*10.0)
 	motion_phase=fmod(motion_phase+dt*lerpf(3.0,10.0,movement_blend),TAU*100.0)
 	recoil=move_toward(recoil,0.0,dt*0.85)
 	switch_left=move_toward(switch_left,0.0,dt)
 	if hidden:
+		sprint_blend=0.0
+		airborne_blend=0.0
+		landing_weight=0.0
 		motion_rig.position=Vector3.ZERO
 		motion_rig.rotation=Vector3.ZERO
 		return
 	var reloading: bool=bool(world.data.get("reloading",false)) and not tool_mode and held_resource.is_empty() and not empty_hand
 	var progress := float(world.data.get("reload_progress",0.0))
 	var pose := MOTION.sample(motion_phase,movement_blend,aim_blend,recoil,switch_left,progress,reloading)
-	motion_rig.position=motion_rig.position.lerp(pose.position,1.0-exp(-dt*30.0))
-	motion_rig.rotation=motion_rig.rotation.lerp(pose.rotation,1.0-exp(-dt*30.0))
+	var travel: Dictionary=MOTION.travel_pose(sprint_blend if not reloading and switch_left<=0.0 else 0.0,airborne_blend,landing_weight,aim_blend)
+	motion_rig.position=motion_rig.position.lerp(pose.position+travel.position,1.0-exp(-dt*30.0))
+	motion_rig.rotation=motion_rig.rotation.lerp(pose.rotation+travel.rotation,1.0-exp(-dt*30.0))
 
 func swing_tool() -> void:
 	reset_weapon_pose()
@@ -402,7 +417,10 @@ func _physics_process(dt: float) -> void:
 			velocity.y = maxf(-MOVEMENT.TERMINAL_SPEED,velocity.y - dt * MOVEMENT.GRAVITY)
 		elif velocity.y < 0.0:
 			velocity.y = 0.0
+		var falling_speed: float=maxf(0.0,-velocity.y)
 		move_and_slide()
+		if not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
+			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
 		viewmodel.visible=not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	attack_timer=maxf(0,attack_timer-dt)
 	if not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):

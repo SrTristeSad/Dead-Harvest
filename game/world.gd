@@ -1046,6 +1046,9 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	event.contact=true
 	var target: Node3D=result.collider
 	if not is_instance_valid(target): return event
+	# Capture the surface before harvesting can remove an exhausted resource.
+	# This also describes a bullet contact or a strike with an insufficient tool.
+	event.impact_material=impact_material_for(target)
 	if pick and rules.survival_mode and target.has_meta("resource_key"):
 		var gathered := take_resource(id,target)
 		if gathered.get("requires_stone",false): event.requires_stone=true
@@ -1093,6 +1096,20 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 			event.hit=true
 	return event
 
+func impact_material_for(target: Node3D) -> String:
+	if not is_instance_valid(target): return "generic"
+	var resource_id: String=str(target.get_meta("resource_key",""))
+	if resource_nodes.has(resource_id):
+		return str(resource_nodes[resource_id].kind)
+	if target.has_meta("wood_source"): return "wood"
+	if target.has_meta("stone_source"): return "stone"
+	if target.has_meta("iron_node"):
+		var deposit: Node3D=target.get_meta("iron_node")
+		if is_instance_valid(deposit): return str(deposit.get_meta("mineral_kind","ore"))
+	if target is ACTOR or target==player or remote_players.values().has(target):
+		return "flesh"
+	return "generic"
+
 func publish_attack(event: Dictionary) -> void:
 	if not network.dedicated:
 		if event.id=="local": confirm_attack(event)
@@ -1109,7 +1126,7 @@ func render_attack(event: Dictionary) -> void:
 		old.queue_free()
 	var effect := COMBAT_FX.new()
 	add_child(effect)
-	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0)
+	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,str(event.get("impact_material","")))
 	live_fx.append(effect)
 
 func confirm_attack(event: Dictionary) -> void:

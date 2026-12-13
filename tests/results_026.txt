@@ -1,0 +1,113 @@
+Dead Harvest 0.26 — saídas dos testes executados
+Godot 4.7.2, Linux, headless. Cada processo terminou com código 0.
+
+TESTE survival_009
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Survival 0.09: progression, crafting, equipment, ammunition and storage checks passed
+
+TESTE ammo_091
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Ammo 0.09.2: bench requirement, inventory, costs and reload checks passed
+
+TESTE resources_010
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Resource 0.10 checks passed
+
+TESTE metals_011
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Metals 0.11 checks passed
+
+TESTE equipment_012
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Equipment 0.12 checks passed
+
+TESTE power_013
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Power 0.13 checks passed
+
+TESTE automation_014
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Automation 0.14 checks passed
+
+TESTE zombie_types_015
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Zombie types 0.15 checks passed
+
+TESTE blueprints_016
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Blueprints 0.16 checks passed
+
+TESTE upgrades_017
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Weapon upgrades 0.17 checks passed
+
+TESTE exploration_018
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Exploration 0.18 checks passed
+
+TESTE vehicles_019
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Vehicle survival 0.19 checks passed
+
+TESTE regrowth_020
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Resource regrowth 0.20 checks passed
+
+TESTE hotbar_021
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Hotbar 0.21 failures: 0
+
+TESTE objectives_022
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Objectives 0.22 checks passed
+
+TESTE movement_023
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Movement 0.23 failures: 0
+
+TESTE aim_024
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Aim 0.24 failures: 0
+
+TESTE hands_025
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+
+TESTE asset_import
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Asset import failures: 0
+
+TESTE combat_fx_026
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+combat_fx_026: PASS
+
+TESTE combat_world_026
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Combat world 0.26 failures: 0
+
+TESTE world_smoke_026
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Dead Harvest map seed: 26026
+Dead Harvest map seed: 26026
+World smoke 0.26 checks: 43; failures: 0

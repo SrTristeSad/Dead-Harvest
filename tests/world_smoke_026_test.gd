@@ -1,0 +1,128 @@
+extends SceneTree
+## Full offline world and save roundtrip. Must run with an isolated XDG_DATA_HOME.
+## Example: XDG_DATA_HOME=/tmp/dead_harvest_checks/smoke godot --headless --path . -s tests/world_smoke_026_test.gd -- --seed=26026
+var failures: int = 0
+var checks: int = 0
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("FAIL: ", label)
+
+func _initialize() -> void:
+	var data_root: String = OS.get_environment("XDG_DATA_HOME").replace("\\", "/")
+	var user_path: String = OS.get_user_data_dir().replace("\\", "/")
+	if not data_root.is_absolute_path() or not data_root.contains("/dead_harvest_checks/") or not user_path.begins_with(data_root + "/"):
+		printerr("REFUSED: set XDG_DATA_HOME to an isolated absolute directory containing /dead_harvest_checks/.")
+		quit(2)
+		return
+	call_deferred("run")
+
+func new_world(resume: bool):
+	var world = load("res://game/main.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	world.resume_requested = resume
+	if is_instance_valid(world.network.lobby):
+		world.network.lobby.queue_free()
+	world.start_match(false)
+	return world
+
+func run() -> void:
+	var world = new_world(false)
+	check(world.started and world.rules.survival_mode and not world.client_mode, "offline survival started")
+	check(is_instance_valid(world.player) and is_instance_valid(world.player.camera), "player and camera generated")
+	check(world.resource_nodes.size() > 0 and world.deposits.size() > 0, "resource sources generated")
+	check(world.cars.size() == world.CAR_COUNT, "vehicle population generated")
+	check(world.mobs.size() + world.pending.size() == world.ZOMBIE_COUNT, "zombie population generated or queued")
+	var initial_time: float = world.rules.time
+	for frame in range(30):
+		await physics_frame
+	await process_frame
+	check(world.rules.time > initial_time, "world simulation advanced")
+	check(world.player.global_position.is_finite(), "player transform remains finite")
+	check(is_instance_valid(world.player.hand_rig), "first-person hand rig created during gameplay")
+	check(not world.player.hand_rig.left_hand.visible, "initial tool uses one-hand pose")
+
+	# Use real station UI authorization and recipes, with fixture materials.
+	var player_state: Dictionary = world.rules.players["local"]
+	world.rules.gain(player_state, 500, 0)
+	player_state.iron = 30
+	player_state.wood = 20
+	player_state.raw_iron = 5
+	player_state.owned_weapons = ["pistol"]
+	player_state.weapon = "pistol"
+	player_state.clip = 3
+	player_state.ammo = 0
+	world.rules.BLUEPRINTS.learn(player_state, ["rifle"])
+	world.rules.spend_skill("local", "reload")
+	world.survival.furniture.add_piece("bench", Vector3(2, 0, 0))
+	world.survival.furniture.add_piece("chest", Vector3(-2, 0, 0), {"ammo": 9, "steel": 2})
+	world.survival.furniture.add_piece("furnace", Vector3(0, 0, 3))
+	check(world.rules.start_smelting("local", world.survival.furniture.pieces[2]), "furnace starts a real batch")
+	world.player.position = Vector3(0, 0.95, 0)
+	world.player.velocity = Vector3.ZERO
+	world.survival.open_market(true, false)
+	world.survival.trade("ammo")
+	check(player_state.ammo == 0 and player_state.iron == 30, "basic crafting menu cannot make ammunition")
+	world.survival.close_market()
+	world.survival.open_market(true, true)
+	check(world.survival.bench_access(), "physical nearby bench grants access")
+	world.survival.trade("ammo")
+	check(player_state.ammo == 24 and player_state.iron == 25, "bench recipe produces ammunition and charges materials")
+	world.player.position = Vector3(12, 0.95, 0)
+	world.survival.trade("ammo")
+	check(not world.survival.bench_access() and player_state.ammo == 24 and player_state.iron == 25, "leaving bench range immediately blocks crafting")
+	world.survival.close_market()
+	world.player.position = Vector3(0, 0.95, 0)
+	world.player.velocity = Vector3.ZERO
+	world.player.tool_mode = false
+	world.refresh()
+	world.update_viewmodel()
+	check(world.player.hand_rig.left_hand.visible, "equipped firearm uses support hand")
+
+	var source_key: String = ""
+	for key in world.resource_nodes:
+		if world.resource_nodes[key].kind == "stone":
+			source_key = str(key)
+			var collected: Dictionary = world.take_resource("local", world.resource_nodes[key].body)
+			check(int(collected.get("amount", 0)) > 0, "resource source can be harvested")
+			break
+	check(not source_key.is_empty(), "stone source available")
+	world.cars[0].set_meta("fuel", 57.0)
+	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
+	check(world.survival.save_world(false), "world save succeeds")
+	var saved: Dictionary = world.survival.read_save()
+	check(not saved.is_empty() and int(saved.get("version", 0)) == 10, "save can be read with existing schema")
+	check(world.survival.save_world(false) and FileAccess.file_exists("user://harvest_survival.backup"), "second save preserves backup")
+	# Capture the second save; objective updates are included by the production saver.
+	saved = world.survival.read_save()
+	var expected_player: Dictionary = saved.player.duplicate(true)
+	var expected_remaining: Dictionary = saved.resource_remaining.duplicate(true)
+	var expected_seed: int = int(saved.seed)
+	var expected_sites: int = world.survival.settlement.sites.size()
+	world.free()
+	await process_frame
+	world = new_world(true)
+	check(world.map_seed == expected_seed, "saved map seed restored")
+	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
+	var loaded: Dictionary = world.rules.players["local"]
+	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear"]:
+		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
+	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
+	check(world.survival.furniture.pieces.size() == 3, "station and chest count restored")
+	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")
+	check(world.survival.furniture.pieces[1].stock.ammo == 9 and world.survival.furniture.pieces[1].stock.steel == 2, "chest contents restored")
+	check(is_equal_approx(float(world.survival.furniture.pieces[2].smelt_left), float(saved.furniture.pieces[2][3])), "furnace remaining processing time restored")
+	check(is_equal_approx(float(world.cars[0].get_meta("fuel")), 57.0), "vehicle fuel restored")
+	check(world.cars[0].get_meta("cargo") == {"iron": 4, "ammo": 2}, "vehicle cargo restored")
+	check(world.cars.size() == world.CAR_COUNT, "vehicles not duplicated during restore")
+	for frame in range(12):
+		await physics_frame
+	await process_frame
+	check(world.player.global_position.is_finite() and world.rules.living("local").size() > 0, "restored world continues simulating")
+	world.free()
+	await process_frame
+	print("World smoke 0.26 checks: ", checks, "; failures: ", failures)
+	quit(1 if failures else 0)

@@ -64,7 +64,7 @@ func menu() -> void:
 	panel.add_theme_constant_override("separation",12)
 	center.add_child(panel)
 	var title:=Label.new()
-	title.text="DEAD HARVEST  /  0.09"
+	title.text=str(ProjectSettings.get_setting("application/config/name", "Dead Harvest")).to_upper()
 	title.add_theme_font_size_override("font_size",36)
 	panel.add_child(title)
 	var desc:=Label.new()

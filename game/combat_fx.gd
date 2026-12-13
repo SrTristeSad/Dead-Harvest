@@ -1,9 +1,14 @@
 extends Node3D
 ## Local-only cosmetic effect. Never performs raycasts or applies damage.
-var remaining := 0.16
+var remaining := 0.0
 var chips: Array[MeshInstance3D] = []
 var chip_velocities: Array[Vector3] = []
+var chip_lifetime := 0.0
+var visual_parts: Array[MeshInstance3D] = []
+var visual_lifetimes: Array[float] = []
+var sounds: Array[AudioStreamPlayer3D] = []
 var cosmetic_rng := RandomNumberGenerator.new()
+const MATERIALS = preload("res://game/impact_profile.gd")
 const SOUNDS := {
 	"mine":preload("res://assets/sounds/mine.wav"),
 	"shot":preload("res://assets/sounds/shot.wav"),
@@ -12,7 +17,6 @@ const SOUNDS := {
 }
 
 func play_sound(kind: String, at: Vector3, volume: float) -> void:
-	if DisplayServer.get_name()=="headless": return
 	var audio := AudioStreamPlayer3D.new()
 	audio.stream=SOUNDS[kind]
 	audio.volume_db=volume
@@ -21,9 +25,10 @@ func play_sound(kind: String, at: Vector3, volume: float) -> void:
 	audio.pitch_scale=cosmetic_rng.randf_range(0.92,1.08)
 	add_child(audio)
 	audio.global_position=at
+	sounds.append(audio)
 	audio.play()
 
-func add_mesh(mesh: Mesh, tint: Color, at: Vector3) -> MeshInstance3D:
+func add_mesh(mesh: Mesh, tint: Color, at: Vector3, lifetime: float = 0.12) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh=mesh
 	var mat := StandardMaterial3D.new()
@@ -33,10 +38,15 @@ func add_mesh(mesh: Mesh, tint: Color, at: Vector3) -> MeshInstance3D:
 	part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
 	part.position=at
+	visual_parts.append(part)
+	visual_lifetimes.append(lifetime)
+	remaining=maxf(remaining,lifetime)
 	return part
 
-func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, contact: bool, confirmed: bool, critical: bool, mined: bool = false, wood: bool = false) -> void:
-	if mined:
+func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, contact: bool, confirmed: bool, critical: bool, mined: bool = false, wood: bool = false, material: String = "") -> void:
+	var surface := MATERIALS.resolve(material,mined,wood)
+	var stone_contact := contact and surface in ["stone","ore","coal","copper"]
+	if pick and stone_contact:
 		play_sound("mine",endpoint,-7.0)
 	elif pick:
 		play_sound("impact" if contact else "swing",endpoint if contact else origin,-10.0)
@@ -49,36 +59,54 @@ func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, 
 		var start := origin+direction*minf(0.55,length*0.3)
 		var tracer := BoxMesh.new()
 		tracer.size=Vector3(0.025,0.025,start.distance_to(endpoint))
-		var beam := add_mesh(tracer,Color("ffdb74"),(start+endpoint)*0.5)
+		var beam := add_mesh(tracer,Color("ffdb74"),(start+endpoint)*0.5,0.055)
 		var up := Vector3.RIGHT if absf(direction.dot(Vector3.UP))>0.98 else Vector3.UP
 		beam.look_at(endpoint,up)
 		var flash := SphereMesh.new()
 		flash.radius=0.075
 		flash.height=0.15
-		add_mesh(flash,Color("fff1a6"),start)
+		add_mesh(flash,Color("fff1a6"),start,0.045)
 	if contact:
+		var outward := normal.normalized() if normal.length_squared()>0.001 else Vector3.UP
+		var profile := MATERIALS.for_material(surface)
 		var spark := SphereMesh.new()
-		spark.radius=0.09 if pick else 0.065
+		spark.radius=0.065 if pick else 0.045
 		spark.height=spark.radius*2.0
-		var tint := Color("ff654d") if critical else Color("ffde8a") if confirmed else Color("c1c8cc")
-		add_mesh(spark,tint,endpoint+normal*0.035)
-		remaining=0.19
-	if mined or wood:
-		remaining=0.34
-		for i in range(7):
+		var tint: Color=profile.tint
+		if critical: tint=tint.lightened(0.2)
+		elif confirmed: tint=tint.lightened(0.08)
+		add_mesh(spark,tint,endpoint+outward*0.035)
+		chip_lifetime=float(profile.life)
+		for i in range(int(profile.count)):
 			var mesh := BoxMesh.new()
-			mesh.size=Vector3(0.055,0.04,0.055)
-			var chip := add_mesh(mesh,Color("b88756") if wood else Color("aab8c6"),endpoint+normal*0.07)
+			mesh.size=profile.size
+			var chip := add_mesh(mesh,profile.tint,endpoint+outward*0.07,chip_lifetime)
+			chip.rotation=Vector3(cosmetic_rng.randf()*TAU,cosmetic_rng.randf()*TAU,cosmetic_rng.randf()*TAU)
 			chips.append(chip)
-			chip_velocities.append(normal*cosmetic_rng.randf_range(0.7,1.7)+Vector3(cosmetic_rng.randf_range(-0.9,0.9),cosmetic_rng.randf_range(0.8,1.9),cosmetic_rng.randf_range(-0.9,0.9)))
+			var scatter := Vector3(cosmetic_rng.randf_range(-0.9,0.9),cosmetic_rng.randf_range(0.8,1.9),cosmetic_rng.randf_range(-0.9,0.9))
+			# Keep the initial burst on the exposed side of the surface.
+			scatter-=outward*minf(0.0,scatter.dot(outward))
+			chip_velocities.append((outward*cosmetic_rng.randf_range(0.7,1.7)+scatter)*float(profile.speed))
+
+func has_playing_sound() -> bool:
+	for audio in sounds:
+		if is_instance_valid(audio) and audio.playing: return true
+	return false
 
 func _process(dt: float) -> void:
+	for i in range(visual_parts.size()):
+		visual_lifetimes[i]-=dt
+		visual_parts[i].visible=visual_lifetimes[i]>0.0
+	chip_lifetime-=dt
 	for i in range(chips.size()):
+		if not chips[i].visible: continue
 		var velocity := chip_velocities[i]
 		velocity.y-=dt*8.0
 		chip_velocities[i]=velocity
 		chips[i].position+=velocity*dt
 		chips[i].rotate_y(dt*8.0)
+		chips[i].scale=Vector3.ONE*clampf(chip_lifetime/0.10,0.0,1.0)
 
 	remaining-=dt
-	if remaining<=0.0: queue_free()
+	# Short traces disappear immediately; the node stays until its sound ends.
+	if remaining<=0.0 and not has_playing_sound(): queue_free()

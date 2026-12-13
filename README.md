@@ -1,8 +1,18 @@
-# Dead Harvest 0.25 — Mãos e animações em primeira pessoa
+# Dead Harvest 0.26 — Impactos e texturas recuperadas
+
+## Nesta versão
+
+- Fragmentos diferentes ao atingir madeira, pedra, ferro, carvão e cobre. O material é identificado pelo objeto atingido, inclusive no último golpe que esgota a fonte e ao acertar com uma ferramenta insuficiente.
+- Efeito breve ao acertar personagens, integrado às reações de dano já existentes. Traço e clarão dos tiros têm tempos próprios e desaparecem antes dos fragmentos; o áudio pode terminar normalmente.
+- Recuperadas as três texturas de cor originais de armas, veículos e alimentos, ausentes no pacote anterior. Os 15 modelos correspondentes foram conferidos com os pacotes de origem; nenhum modelo foi substituído.
+- O título do menu acompanha a versão definida no projeto.
+- Testes executados no Godot 4.7.2, incluindo ataques com raios físicos, acesso real à bancada, criação do mundo e salvamento/carregamento. Detalhes em `docs/VALIDACAO_0.26.md`.
+
+Extraia o pacote completo em uma pasta nova, abra `project.godot`, aguarde a importação e pressione **F5**. `JOGAR.bat` continua disponível para Windows. **Continuar** usa o mesmo diretório de dados e formato de salvamento da versão 0.25.
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
-Godot 4.6, 3D em primeira pessoa, single-player offline. Nova direção: coleta, fabricação, evolução, exploração e defesa contra zumbis. Não há cidade, comércio, dinheiro, NPCs sociais ou relacionamentos no jogo ativo. Os locais abandonados continuam como pontos de exploração. Os modelos originais foram mantidos.
+Godot 4, 3D em primeira pessoa, single-player offline. Coleta, fabricação, evolução, exploração e defesa contra zumbis. Não há cidade, comércio, dinheiro, NPCs sociais ou relacionamentos no jogo ativo. Os locais abandonados continuam como pontos de exploração. Os modelos originais foram mantidos. A base anterior usava Godot 4.6; esta entrega foi executada no Godot 4.7.2.
 
 ## Começar
 
@@ -25,7 +35,11 @@ WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida co
 
 ## Verificação e limitações
 
-Não há executável Godot disponível neste ambiente e a rede do container não permite obtê-lo. Não foi possível executar testes GDScript, importar modelos, compilar ou validar colisões. O teste `tests/survival_009_test.gd` cobre regras de progressão e fabricação, mas deve ser executado com `godot --headless --path . -s tests/survival_009_test.gd`. Há testes históricos para as versões anteriores (incluindo a cidade) que não representam mais o comportamento esperado. Os scripts sociais legados foram mantidos apenas como referência, sem carregar no mundo 0.09. Fontes de madeira/pedra/minério são esgotáveis e o estado persiste; a renovação automática foi adicionada na versão 0.20. Terreno não é voxel e não é escavável. Valores de economia de materiais, XP e habilidades são provisórios, precisam de playtest. Os arquivos e licenças dos assets foram preservados. O código completo está neste ZIP; não foi enviado ao repositório remoto.
+A versão 0.26 foi importada e executada no Godot 4.7.2 em modo sem janela. Foram verificados os materiais importados, regras de progressão, munição, recursos, equipamentos, movimento, mira, mãos, efeitos e o ciclo de salvar/reabrir uma partida completa. O relatório `docs/VALIDACAO_0.26.md` informa os testes e seus limites. Não houve avaliação visual em janela nem audição dos sons: aparência, sensação dos controles e desempenho no seu computador ainda exigem jogar. O Godot 4.6 não foi executado nesta entrega.
+
+Há testes históricos para versões anteriores, incluindo a cidade e a rede, que não representam o comportamento atual. Os scripts sociais legados permanecem como referência e não são carregados no mundo ativo. Fontes de recursos são esgotáveis e renováveis por tempo de jogo. Terreno não é voxel nem escavável. Valores de materiais, XP e habilidades são provisórios. Os arquivos e licenças dos assets foram preservados. O código completo está neste ZIP; não foi enviado a um repositório remoto.
+
+As notas abaixo registram cada versão na época de sua entrega. Avisos históricos de testes não executados não substituem o relatório de verificação da 0.26.
 
 ## Mudancas 0.10
 

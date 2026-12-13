@@ -2,6 +2,8 @@
 
 **0.76:** salvamentos novos incluem revisão crescente e verificação SHA-256 do conteúdo. Antes de substituir o arquivo principal, o jogo grava e relê um temporário válido, preservando a cópia anterior verificada. Ao continuar, procura a revisão válida mais recente entre o principal, backup e temporários. Arquivos truncados, corrompidos ou estruturalmente inválidos são rejeitados; continuar não inicia silenciosamente um mundo novo. O menu pede confirmação para substituir um slot existente. O formato principal de dados continua 21; arquivos legados 9–21 continuam aceitos quando válidos. Não adiciona slots, serviço online ou novo formato de mundo.
 
+**Validação Godot 4.6.2:** 187 scripts verificados, zero falhas; 27 testes de regressão, 32 verificações de recuperação e 100 verificações de mundo aprovadas. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49180399271). Testes headless em Linux; interrupção física de energia, interface manual e comportamento em Windows ainda não verificados.
+
 [Notas da versão 0.76](docs/CHANGELOG_0.76.md)
 
 # Dead Harvest 0.75 — Atividade dos zumbis e cenário

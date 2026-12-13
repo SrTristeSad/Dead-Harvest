@@ -127,7 +127,9 @@ func start_match(replica: bool) -> void:
 	survival.world=self
 	add_child(survival)
 	var saved: Dictionary=survival.read_save() if resume_requested else {}
-	if not saved.is_empty(): map_seed=int(saved.seed)
+	if not saved.is_empty():
+		map_seed=int(saved.seed)
+		survival.town_layout=bool(saved.get("town_layout",false))
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
@@ -149,6 +151,7 @@ func start_match(replica: bool) -> void:
 			for i in range(IRON_COUNT): spawn_iron(open_position())
 			for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
 			spawn_supply_crates()
+			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
@@ -315,7 +318,7 @@ func model(parent: Node3D, path: String, pos: Vector3, height: float, width: flo
 	return pivot
 func make_world() -> void:
 	if not network.dedicated: make_daylight()
-	terrain.generate(map_seed)
+	terrain.generate(map_seed,is_instance_valid(survival) and survival.town_layout)
 	var ground := StaticBody3D.new()
 	ground.name="NaturalTerrain"
 	add_child(ground)
@@ -1515,7 +1518,12 @@ func draw_map() -> void:
 			var mark:=map_pos(other.position)
 			minimap.draw_circle(mark,5,Color("ff4242"))
 			minimap.draw_arc(mark,11,0,TAU,32,Color("ff4242"),2)
-	if is_instance_valid(survival): minimap.draw_circle(map_pos(survival.market_pos),5,Color("f3d165"))
+	if is_instance_valid(survival):
+		minimap.draw_circle(map_pos(survival.market_pos),5,Color("f3d165"))
+		if survival.town_layout:
+			for site in survival.settlement.sites:
+				var mark:=map_pos(site.at)
+				minimap.draw_circle(mark,4,Color("8a9999") if int(site.id) in survival.recovered_sites else Color("e9a15d"))
 	var p=map_pos(player.position)
 	minimap.draw_circle(p,5,Color("ff4242") if data.get("legend",false) else Color("73dcff"))
 	if data.get("legend",false): minimap.draw_arc(p,11,0,TAU,32,Color("ff4242"),2)
@@ -1991,5 +1999,7 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	var items: Dictionary=crate.get_meta("loot")
 	if not LOOT.grant(rules.living(id),items): return "Coleta indisponível"
 	# Remove synchronously from the authority list before another request runs.
+	if is_instance_valid(survival) and crate.has_meta("site_id"):
+		survival.on_site_recovered(int(crate.get_meta("site_id")))
 	discard_loot(crate)
 	return "+ " + LOOT.describe(items)

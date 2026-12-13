@@ -5,6 +5,13 @@ const BACKUP := "user://harvest.backup"
 const TEMP := "user://harvest.tmp"
 const GROW_SECONDS := 95.0
 const ASSETS := "res://assets/survival/"
+const SETTLEMENT = preload("res://game/settlement.gd")
+var settlement = SETTLEMENT.new()
+var town_layout := true
+var recovered_sites: Array[int]=[]
+var farm_reward_claimed := false
+var exploration_reward_claimed := false
+var active_shop := "all"
 var world
 var market_pos := Vector3(0,0,-11)
 var plots: Array[Dictionary] = []
@@ -22,9 +29,16 @@ var damage_clock := 0.0
 var market_open := false
 var market_layer: CanvasLayer
 var market_status: Label
+var trade_feedback: Label
 var last_night := -1
 
 func make_market() -> void:
+	settlement.world=world
+	if town_layout:
+		market_pos=Vector3(0,0,-15)
+		settlement.build_town()
+		settlement.plan_sites(world.map_seed)
+		return
 	# The original terrain generator reserves a flat central clearing.
 	market_pos=world.terrain.grounded(market_pos)
 	world.spawn_exclusions.append(Rect2(Vector2(-6,-15),Vector2(12,7)))
@@ -46,10 +60,31 @@ func make_market() -> void:
 	label.pixel_size=0.008
 	stand.add_child(label)
 
+func spawn_exploration_loot() -> void:
+	if town_layout: settlement.spawn_site_loot()
+
+func on_site_recovered(id: int) -> void:
+	if id>=0 and id<settlement.sites.size() and id not in recovered_sites:
+		recovered_sites.append(id)
+		world.message("Local explorado! Entregue o contrato no armazem.")
+
+func nearby_shop() -> String:
+	if not town_layout:
+		return "all" if world.player.global_position.distance_to(market_pos)<5.0 else ""
+	var best := 5.0
+	var selected := ""
+	for shop in settlement.SHOPS:
+		var dist: float=world.player.global_position.distance_to(shop.at)
+		if dist<best:
+			best=dist
+			selected=shop.id
+	return selected
+
 func status_text() -> String:
 	var goal := "I: plante uma semente"
-	if harvested>0: goal="M: venda no posto amarelo do mapa"
-	if sold>0: goal="B/V: fortifique sua propriedade"
+	if harvested>0: goal="M: venda colheita na cidade (amarelo)"
+	if sold>=6 and not farm_reward_claimed: goal="M: receba o contrato de colheita"
+	if farm_reward_claimed: goal="Explore locais laranja e fortifique sua base" if town_layout else "Fortifique sua base"
 	return "Fome %d%% | Sede %d%%\n$ %d | Sementes %d | Colheita %d\n%s" % [roundi(hunger),roundi(thirst),money,seeds,crops,goal]
 
 func request(command: String) -> void:
@@ -58,7 +93,7 @@ func request(command: String) -> void:
 	pending=command
 
 func hint() -> String:
-	if world.player.global_position.distance_to(market_pos)<5.0: return "M: negociar sementes, colheita, comida e agua"
+	if not nearby_shop().is_empty(): return "M: negociar | " + {"farm":"Sementes e colheita","supply":"Suprimentos e contratos","clinic":"Tratamento e agua","all":"Mercado"}[nearby_shop()]
 	var plot := nearest_plot()
 	if not plot.is_empty():
 		var left := maxf(0.0,GROW_SECONDS-(world.rules.time-float(plot.planted)))
@@ -175,10 +210,12 @@ func drink() -> void:
 	else: world.message("Entre na margem do rio e pressione U ou compre agua no posto")
 
 func open_market() -> void:
-	if world.player.global_position.distance_to(market_pos)>5.0:
-		world.message("Posto de comercio: ponto amarelo no minimapa")
+	var shop := nearby_shop()
+	if shop.is_empty():
+		world.message("Cidade: ponto amarelo no minimapa")
 		return
 	if market_open: return
+	active_shop=shop
 	market_open=true
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	market_layer=CanvasLayer.new()
@@ -195,16 +232,26 @@ func open_market() -> void:
 	column.custom_minimum_size=Vector2(400,0)
 	center.add_child(column)
 	var title := Label.new()
-	title.text="POSTO DOS SOBREVIVENTES"
+	title.text={"farm":"SEMENTES E COLHEITAS","supply":"ARMAZEM","clinic":"POSTO MEDICO","all":"POSTO DOS SOBREVIVENTES"}[active_shop]
 	title.add_theme_font_size_override("font_size",27)
 	column.add_child(title)
 	market_status=Label.new()
 	column.add_child(market_status)
-	for row in [["Comprar 3 sementes - $6","seed"],["Vender 1 hortalica + $5","crop"],["Comprar comida - $5","food"],["Beber agua - $2","water"],["Comprar 12 balas - $12","ammo"]]:
+	var rows: Array=[]
+	if active_shop in ["farm","all"]:
+		rows.append_array([["Comprar 3 sementes - $6","seed"],["Vender 1 hortalica + $5","crop"],["Vender toda a colheita","crop_all"],["Contrato: vender 6 hortalicas (+$25)","farm_reward"]])
+	if active_shop in ["supply","all"]:
+		rows.append_array([["Comprar comida - $5","food"],["Comprar 12 balas - $12","ammo"],["Comprar 12 madeira - $10","wood"],["Comprar 8 ferro - $12","iron"]])
+		if town_layout and not settlement.sites.is_empty(): rows.append(["Contrato: explorar 1 local (+$30)","explore_reward"])
+	if active_shop in ["clinic","all"]:
+		rows.append_array([["Beber agua - $2","water"],["Tratamento +40 vida - $10","heal"]])
+	for row in rows:
 		var button := Button.new()
 		button.text=row[0]
 		button.pressed.connect(trade.bind(str(row[1])))
 		column.add_child(button)
+	trade_feedback=Label.new()
+	column.add_child(trade_feedback)
 	var close := Button.new()
 	close.text="Voltar"
 	close.pressed.connect(close_market)
@@ -212,13 +259,34 @@ func open_market() -> void:
 	update_market()
 
 func update_market() -> void:
-	if is_instance_valid(market_status): market_status.text=status_text()
+	if is_instance_valid(market_status):
+		market_status.text=status_text()+"\nContrato de colheita: %s | Exploracao: %s" % ["recebido" if farm_reward_claimed else "%d/6" % mini(sold,6),"recebido" if exploration_reward_claimed else "%d/1" % mini(recovered_sites.size(),1)]
 
 func trade(kind: String) -> void:
-	if not market_open or world.player.global_position.distance_to(market_pos)>5.0: return
+	if not market_open or nearby_shop()!=active_shop: return
 	var state: Dictionary=world.rules.living("local")
 	if state.is_empty(): return
-	if kind=="crop" and crops>0:
+	if kind=="crop_all" and crops>0:
+		money+=crops*5
+		sold+=crops
+		crops=0
+	elif kind=="farm_reward" and sold>=6 and not farm_reward_claimed:
+		farm_reward_claimed=true
+		money+=25
+		seeds+=3
+	elif kind=="explore_reward" and not recovered_sites.is_empty() and not exploration_reward_claimed:
+		exploration_reward_claimed=true
+		money+=30
+	elif kind=="wood" and money>=10:
+		money-=10
+		state.wood+=12
+	elif kind=="iron" and money>=12:
+		money-=12
+		state.iron+=8
+	elif kind=="heal" and money>=10 and int(state.hp)<world.rules.max_health("local"):
+		money-=10
+		state.hp=mini(int(state.hp)+40,world.rules.max_health("local"))
+	elif kind=="crop" and crops>0:
 		crops-=1
 		money+=5
 		sold+=1
@@ -234,7 +302,10 @@ func trade(kind: String) -> void:
 	elif kind=="ammo" and money>=12:
 		money-=12
 		state.ammo+=12
-	else: return
+	else:
+		if is_instance_valid(trade_feedback): trade_feedback.text="Sem recursos ou contrato indisponivel"
+		return
+	if is_instance_valid(trade_feedback): trade_feedback.text="Negociacao concluida"
 	update_market()
 	world.refresh()
 
@@ -300,7 +371,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0)==2 and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and raw.get("version",0) in [2,3] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -321,12 +392,12 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(ore): ores.append(ore.position)
 	var loot: Array=[]
 	for crate in world.loot_crates:
-		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply")])
+		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1)])
 	var at: Vector3=world.player.position
 	if is_instance_valid(world.player.car):
 		# Restore on foot at a safe clearing instead of inside the parked car.
 		at=world.spawn
-	var record := {"version":2,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var record := {"version":3,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -358,6 +429,9 @@ func restore(record: Dictionary) -> void:
 	sold=int(record.sold)
 	harvested=int(record.harvested)
 	last_night=int(record.get("last_night",-1))
+	recovered_sites.assign(record.get("recovered_sites",[]))
+	farm_reward_claimed=bool(record.get("farm_reward_claimed",false))
+	exploration_reward_claimed=bool(record.get("exploration_reward_claimed",false))
 	for item in record.pieces:
 		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]))
 		if is_instance_valid(piece): piece.set_health(int(item[4]))
@@ -367,4 +441,6 @@ func restore(record: Dictionary) -> void:
 	for item in record.cars:
 		var car: Node3D=world.spawn_car(item[0],int(item[2]))
 		car.rotation.y=float(item[1])
-	for item in record.loot: world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))
+	for item in record.loot:
+		var crate: Node3D=world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))
+		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))

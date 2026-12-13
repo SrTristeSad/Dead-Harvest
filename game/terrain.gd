@@ -43,7 +43,7 @@ func movement_factor(position: Vector3, foot_offset: float, vehicle: bool=false)
 	return lerpf(1.0,0.32 if vehicle else 0.56,smoothstep(0.04,0.65,depth))
 
 
-func generate(seed_value: int) -> void:
+func generate(seed_value: int, town: bool=false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed=seed_value ^ 751971
 	hills.clear()
@@ -58,7 +58,7 @@ func generate(seed_value: int) -> void:
 		if hills.size()>=12: break
 		var center := Vector2(rng.randf_range(-96,96),rng.randf_range(-96,96))
 		var radius := rng.randf_range(21,32)
-		if center.length()<radius+15: continue
+		if center.length()<radius+(34.0 if town else 15.0): continue
 		var clear := true
 		for hill in hills:
 			if center.distance_to(Vector2(hill.x,hill.y))<26: clear=false

@@ -3,6 +3,13 @@ extends CanvasLayer
 const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const HOTBAR = preload("res://game/hotbar.gd")
+const CARRY = preload("res://game/carry_slots.gd")
+const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
+var carry_buttons: Array[Button]=[]
+var carry_grid: GridContainer
+var carry_title: Label
+var move_from: int=-1
+var carry_signature: String=""
 const RESOURCE_CARDS := [
 	["wood","Madeira","wood"],["stone","Pedra","stone"],["raw_iron","Minério de ferro","stone"],
 	["iron","Ferro","metal"],["coal","Carvão","stone"],["steel","Aço","metal"],
@@ -16,12 +23,9 @@ const ACTION_ICONS := {"empty":"chest","axe":"axe","tool":"tool","weapon":"weapo
 var layout: Array[String]=[]
 var quick_titles: Array[Label]=[]
 var quick_icons: Array[TextureRect]=[]
-var slot_options: Array[OptionButton]=[]
 var resource_cards: Dictionary={}
 var layout_note: Label
 var tool_list: VBoxContainer
-var option_keys: Array[String]=[]
-var tool_signature: String=""
 var journal_label: Label
 const WEAPON_NAMES := {"pistol":"Pistola","rifle":"Rifle","heavy":"Pesada","legendary":"Lendária"}
 var world
@@ -152,18 +156,38 @@ func _ready() -> void:
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	add_button(header,"close","Voltar [Tab / Esc]",close)
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
-	label(outer,"1–8: escolha o item de cada posição. A partida continua ativa.",14).modulate=Color("b5c9d9")
+	label(outer,"1–2: mãos | 3–8: mochila equipada | arraste ou clique em dois espaços.",14).modulate=Color("b5c9d9")
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size=Vector2(875,410)
+	scroll.custom_minimum_size=Vector2(875,500)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(scroll)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
-	label(body,"FERRAMENTAS  /  cada unidade tem sua própria durabilidade",16).modulate=Color("b5c9d9")
+	carry_title=label(body,"MÃOS",18)
+	var hands := HBoxContainer.new()
+	body.add_child(hands)
+	carry_grid=GridContainer.new()
+	carry_grid.columns=8
+	carry_grid.add_theme_constant_override("h_separation",4)
+	carry_grid.add_theme_constant_override("v_separation",4)
+	body.add_child(carry_grid)
+	for i in range(CARRY.HANDS+CARRY.PACK):
+		var button=SLOT_BUTTON.new()
+		button.inventory=self
+		button.slot_index=i
+		button.custom_minimum_size=Vector2(101,58)
+		button.add_theme_font_size_override("font_size",12)
+		button.pressed.connect(click_slot.bind(i))
+		button.clip_text=true
+		if i<CARRY.HANDS: hands.add_child(button)
+		else: carry_grid.add_child(button)
+		carry_buttons.append(button)
+	add_button(body,"backpack","Fabricar mochila: 12 madeira + 4 pedra",craft_backpack)
 	tool_list=VBoxContainer.new()
 	body.add_child(tool_list)
+	label(body,"RECURSOS — reservas do sistema anterior",14)
 	add_button(body,"journal","Diário de sobrevivência — mostrar / ocultar",toggle_journal)
 	journal_label=label(body,"",15)
 	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -218,29 +242,10 @@ func _ready() -> void:
 		b.pressed.connect(select_piece.bind(i))
 		piece_buttons.append(b)
 	hint=label(body,"",14)
-	var config := GridContainer.new()
-	config.columns=4
-	config.add_theme_constant_override("h_separation",6)
-	config.add_theme_constant_override("v_separation",6)
-	outer.add_child(config)
-	outer.move_child(config,2)
-	for i in range(layout.size()):
-		var row := HBoxContainer.new()
-		row.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		config.add_child(row)
-		label(row,str(i+1),15)
-		var option := OptionButton.new()
-		option.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		option.fit_to_longest_item=false
-		option.custom_minimum_size=Vector2(170,32)
-
-		row.add_child(option)
-		slot_options.append(option)
-		option.item_selected.connect(change_slot.bind(i))
-	layout_note=label(outer,"Escolha uma ferramenta específica ou um atalho.",13)
-	outer.move_child(layout_note,3)
-	add_button(header,"reset_slots","Restaurar barra",reset_slots)
-	sync_layout()
+	layout_note=label(outer,"Equipamentos ocupam espaços reais; materiais ainda usam as reservas anteriores.",13)
+	buttons.pick.hide()
+	buttons.gun.hide()
+	for card in slots: card.hide()
 	panel.hide()
 
 func toggle_journal() -> void:
@@ -256,111 +261,127 @@ func item_for(action: String) -> Dictionary:
 	if not is_instance_valid(world) or not action.begins_with("item:"): return {}
 	return world.rules.find_tool("local",int(action.trim_prefix("item:")))
 
+func carry_state() -> Dictionary:
+	if not is_instance_valid(world): return {}
+	return world.rules.players.get("local",{})
+
 func action_name(action: String) -> String:
 	if action.begins_with("item:"):
 		var item: Dictionary=item_for(action)
 		return RULES.item_name(item) if not item.is_empty() else "Vazio"
-	return str(HOTBAR.NAMES.get(action,"Vazio"))
+	if action.begins_with("gun:"): return str(WEAPON_NAMES.get(action.trim_prefix("gun:"),action))
+	return "Vazio"
 
-func sync_layout() -> void:
-	option_keys.assign(HOTBAR.ACTIONS)
-	for item in owned_tools(): option_keys.append("item:%d" % int(item.id))
-	for i in range(layout.size()):
-		var action: String=layout[i]
-		quick_titles[i].text=action_name(action)
-		var item: Dictionary=item_for(action)
-		var icon: String="axe" if item.get("kind","")=="axe" else ("tool" if not item.is_empty() else str(ACTION_ICONS.get(action,"chest")))
-		quick_icons[i].texture=load("res://assets/ui/%s.svg" % icon) as Texture2D
-		var option: OptionButton=slot_options[i]
-		option.clear()
-		for candidate in option_keys:
-			var suffix: String=" #%s" % candidate.trim_prefix("item:") if candidate.begins_with("item:") else ""
-			option.add_item(action_name(candidate)+suffix)
-		option.select(option_keys.find(action))
-	last_view={}
+func slot_key(index: int) -> String:
+	var current: Array=carry_state().get("carry_slots",[])
+	return str(current[index]) if index>=0 and index<current.size() else ""
 
-func save_slots() -> void:
-	var own: Dictionary=world.rules.players.get("local",{})
-	if not own.is_empty(): own.item_hotbar=layout.duplicate()
-	layout_note.text="Barra alterada. Salva junto com a partida."
+func valid_slot(index: int) -> bool:
+	return index>=0 and index<carry_state().get("carry_slots",[]).size()
 
-func change_slot(action_index: int, slot: int) -> void:
-	if action_index<0 or action_index>=option_keys.size(): return
-	layout=HOTBAR.assign(layout,slot,option_keys[action_index])
-	save_slots()
-	sync_layout()
+func move_slot(a: int,b: int) -> void:
+	if not opened or not last_view.get("can_equip",false): return
+	var own := carry_state()
+	if CARRY.swap(own,a,b):
+		move_from=-1
+		apply_selected()
+		update_view()
+
+func click_slot(index: int) -> void:
+	if not valid_slot(index): return
+	if move_from<0:
+		if not slot_key(index).is_empty(): move_from=index
+	elif move_from==index: move_from=-1
+	else: move_slot(move_from,index)
+	carry_signature=""
 	update_view()
 
-func reset_slots() -> void:
-	layout=HOTBAR.normalize(HOTBAR.DEFAULTS)
-	save_slots()
-	sync_layout()
-	update_view()
+func craft_backpack() -> void:
+	if not opened or not last_view.get("can_equip",false): return
+	if CARRY.craft_pack(carry_state()):
+		world.message("Mochila equipada: 16 espaços")
+		world.refresh()
+		update_view()
+	else: world.message("Materiais insuficientes ou mochila já equipada")
 
-func refresh_tool_list(items: Array, active_id: int) -> void:
+func refresh_carry(own: Dictionary) -> void:
+	var current: Array=own.carry_slots
+	var count := CARRY.quick_count(own)
+	layout.clear()
+	for i in range(slots.size()):
+		var key: String=str(current[i]) if i<count else ""
+		layout.append(key)
+		slots[i].visible=i<count
+		quick_titles[i].text=action_name(key) if not key.is_empty() else "Vazio"
+		var item: Dictionary=item_for(key)
+		var icon: String="axe" if item.get("kind", "")=="axe" else ("tool" if not item.is_empty() else "weapon")
+		quick_icons[i].visible=not key.is_empty()
+		if not key.is_empty(): quick_icons[i].texture=load("res://assets/ui/%s.svg" % icon) as Texture2D
+	carry_title.text="Mãos (1–2) + mochila (16 espaços)" if own.backpack else "Mãos (1–2) — sem mochila"
+	buttons.backpack.visible=not own.backpack
+	buttons.backpack.disabled=int(own.get("wood",0))<CARRY.PACK_WOOD or int(own.get("stone",0))<CARRY.PACK_STONE
+	for i in range(carry_buttons.size()):
+		var button: Button=carry_buttons[i]
+		button.visible=i<current.size()
+		if not button.visible: continue
+		var key: String=current[i]
+		var item: Dictionary=item_for(key)
+		var condition: String=""
+		if not item.is_empty() and int(item.tier)>0: condition=" %d/%d" % [maxi(0,int(RULES.TOOL_LIFE[int(item.tier)])-int(item.wear)),RULES.TOOL_LIFE[int(item.tier)]]
+		button.text=("Mão %d" % (i+1) if i<2 else ("Atalho %d" % (i+1) if i<count else "Mochila %d" % (i-1)))+"\n"+action_name(key)+condition
+		button.tooltip_text=action_name(key)+condition
+		button.modulate=Color("f4c76a") if i==move_from else Color.WHITE
 	for child in tool_list.get_children():
 		tool_list.remove_child(child)
 		child.queue_free()
-	for item in items:
-		var row:=HBoxContainer.new()
-		tool_list.add_child(row)
-		icon_rect(row,"axe" if item.kind=="axe" else "tool",24)
-		var tier: int=int(item.tier)
-		var condition: String="reserva básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]]
-		var title:=label(row,"%s  #%d  |  %s" % [RULES.item_name(item),int(item.id),condition],15)
-		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var button:=Button.new()
-		button.text="Equipada" if int(item.id)==active_id and world.player.tool_mode and not world.player.build_mode else "Equipar"
-		row.add_child(button)
-		button.disabled=not bool(last_view.get("can_equip",true))
-		button.pressed.connect(equip_instance.bind(int(item.id)))
+	if not own.carry_overflow.is_empty():
+		label(tool_list,"Equipamentos antigos excedentes: selecione um espaço ocupado e escolha qual recuperar.",13)
+		for key in own.carry_overflow:
+			var button:=Button.new()
+			button.text="Recuperar "+action_name(str(key))
+			button.disabled=move_from<0
+			button.pressed.connect(recover_item.bind(str(key)))
+			tool_list.add_child(button)
 
-func equip_instance(uid: int) -> void:
-	if not opened or not last_view.get("can_equip",false): return
-	if world.rules.equip_tool("local",uid):
-		world.player.tool_mode=true
-		world.player.build_mode=false
-		close()
-		world.refresh()
+func recover_item(key: String) -> void:
+	if not opened or move_from<0 or not last_view.get("can_equip",false): return
+	if CARRY.recover_overflow(carry_state(),key,move_from):
+		move_from=-1
+		apply_selected()
+		update_view()
+
+func apply_selected() -> void:
+	if not is_instance_valid(world.player): return
+	var own := carry_state()
+	if own.is_empty(): return
+	CARRY.sync(own)
+	var key: String=slot_key(int(own.carry_selected))
+	var p=world.player
+	p.empty_hand=true
+	if key.begins_with("item:") and world.rules.equip_tool("local",int(key.trim_prefix("item:"))):
+		p.tool_mode=true
+		p.empty_hand=false
+	elif key.begins_with("gun:") and world.rules.equip_gun("local",key.trim_prefix("gun:")):
+		p.tool_mode=false
+		p.empty_hand=false
+	p.preview_tap=false
 
 func activate_slot(index: int) -> void:
-	if index<0 or index>=layout.size() or opened or not is_instance_valid(world.player): return
-	if world.gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or is_instance_valid(world.player.car): return
-	if world.rules.living("local").is_empty(): return
-	var p=world.player
-	var action: String=layout[index]
-	if action.begins_with("item:"):
-		if world.rules.equip_tool("local",int(action.trim_prefix("item:"))):
-			p.build_mode=false
-			p.tool_mode=true
-		else: world.message("Espaço vazio")
-		world.refresh()
-		update_view()
-		return
-	match action:
-		"empty": return
-		"tool","axe":
-			if not world.rules.equip_tool_kind("local","axe" if action=="axe" else "pick"): return
-			p.build_mode=false
-			p.tool_mode=true
-		"weapon":
-			if not world.rules.gun_owned("local"):
-				world.message("Fabrique uma arma na bancada (F8)")
-				return
-			p.build_mode=false
-			p.tool_mode=false
-		"build":
-			p.build_mode=true
-			p.build_turn=posmod(roundi(p.rotation.y/(PI/2.0)),4)
-			p.build_level=clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
-		"eat","reload": world.action(action)
-		"light": p.flashlight_enabled=not p.flashlight_enabled
-		_:
-			if is_instance_valid(world.survival):
-				p.build_mode=false
-				world.survival.request(action)
-	p.preview_tap=false
+	if opened or not is_instance_valid(world.player) or world.gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or is_instance_valid(world.player.car): return
+	var own := carry_state()
+	if own.is_empty() or not own.get("alive",false): return
+	CARRY.sync(own)
+	if index<0 or index>=CARRY.quick_count(own): return
+	own.carry_selected=index
+	world.player.build_mode=false
+	apply_selected()
+	world.refresh()
 	update_view()
+
+func cycle_slot(step: int) -> void:
+	var own := carry_state()
+	if own.is_empty(): return
+	activate_slot(posmod(int(own.get("carry_selected",0))+step,CARRY.quick_count(own)))
 
 func add_button(parent: Control, key: String, text: String, callback: Callable) -> void:
 	var b := Button.new()
@@ -374,14 +395,13 @@ func update_view() -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.player) or world.data.is_empty(): return
 	var p=world.player
 	var own: Dictionary=world.rules.players.get("local",{})
-	var items: Array=owned_tools()
-	var saved_layout: Array[String]=HOTBAR.normalize(own.get("item_hotbar",HOTBAR.DEFAULTS))
-	var signature: String=str(items)+str(own.get("active_tool",0))+str(p.tool_mode)+str(p.build_mode)+str(is_instance_valid(p.car))
-	if saved_layout!=layout or signature!=tool_signature:
-		layout=saved_layout
-		tool_signature=signature
-		sync_layout()
-		if opened: refresh_tool_list(items,int(own.get("active_tool",0)))
+	if own.is_empty(): return
+	CARRY.sync(own)
+	var signature: String=str(own.carry_slots)+str(own.backpack)+str(owned_tools())+str(own.carry_overflow)+str(move_from)
+	if signature!=carry_signature:
+		carry_signature=signature
+		refresh_carry(own)
+		last_view={}
 	var v := view(world.data,own.get("perks",[]),str(own.get("weapon","pistol")),p.tool_mode,p.build_mode,p.build_kind,is_instance_valid(p.car))
 	v.fuel=int(own.get("fuel",0))
 	v.light=bool(p.flashlight_enabled)
@@ -403,19 +423,21 @@ func update_view() -> void:
 	if opened and is_instance_valid(world.survival) and journal_label.visible:
 		var journal_text: String=world.survival.objective_journal()+"\n"+world.survival.blueprint_status(own)
 		if journal_label.text!=journal_text: journal_label.text=journal_text
+	v.carry_selected=int(own.carry_selected)
+	v.backpack=bool(own.backpack)
+	buttons.backpack.disabled=not v.can_equip or v.wood<CARRY.PACK_WOOD or v.stone<CARRY.PACK_STONE
 	if v==last_view: return
 	last_view=v
-	var active: String=["item:%d" % int(own.get("active_tool",0)),"weapon","build"][v.selected] if v.selected>=0 else ""
-	var values := {"tool":"Melhor disponível","axe":"Melhor disponível","weapon":"%d/%d" % [v.clip,v.capacity] if v.owned else "Sem arma","build":str(BUILD.NAMES[v.kind]),"eat":"%d refeições" % v.food,"farm":"%d sementes" % int(v.get("seed_"+str(v.get("crop","greens")),0)),"fish":"%d peixes" % int(v.get("fish",0)) if v.get("rod",false) else "Sem vara","forage":"%d mudas" % int(v.get("saplings",0)),"light":"Ligada" if v.light else "Desligada","drink":"Sede %d%%" % int(v.get("thirst",100)),"reload":"%d reserva" % v.ammo,"replant":"%d mudas" % int(v.get("saplings",0)),"chicken":"%d por instalar" % int(v.get("chickens",0))}
 	for i in range(layout.size()):
 		var action: String=layout[i]
 		var item: Dictionary=item_for(action)
-		var selected: bool=action==active or (v.selected==0 and action==("axe" if world.rules.tool_kind("local")=="axe" else "tool"))
-		slots[i].add_theme_stylebox_override("panel",style(selected))
+		slots[i].add_theme_stylebox_override("panel",style(i==v.carry_selected and not p.build_mode and not is_instance_valid(p.car)))
 		if not item.is_empty():
 			var tier: int=int(item.tier)
 			quick_values[i].text="Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]]
-		else: quick_values[i].text="" if action=="empty" or action.begins_with("item:") else str(values.get(action,"Interagir"))
+		elif action.begins_with("gun:"):
+			quick_values[i].text="%d/%d" % [v.clip,v.capacity] if action=="gun:"+str(own.get("weapon","")) else "Arma"
+		else: quick_values[i].text=""
 	for item in RESOURCE_CARDS:
 		var key: String=item[0]
 		var amount: int=int(v.get(key,0))
@@ -445,12 +467,14 @@ func open() -> void:
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	panel.show()
 	quick.hide()
-	tool_signature=""
+	move_from=-1
+	carry_signature=""
 	update_view()
 
 func close() -> void:
 	if not opened: return
 	opened=false
+	move_from=-1
 	panel.hide()
 	quick.show()
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -467,11 +491,9 @@ func request(kind: String) -> void:
 	world.action(kind)
 	update_view()
 
-func select_equipment(pick: bool) -> void:
-	if not opened or not last_view.get("can_equip",false) or (not pick and not world.rules.gun_owned("local")): return
-	world.player.build_mode=false
-	world.player.tool_mode=pick
-	close()
+func select_equipment(_pick: bool) -> void:
+	# Legacy buttons are hidden; select an actual quick slot instead.
+	return
 
 func select_piece(kind: int) -> void:
 	if not opened or not last_view.get("can_equip",false): return

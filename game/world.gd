@@ -331,7 +331,9 @@ func start_match(replica: bool) -> void:
 			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
 		rules.ensure_tools("local")
+		RULES.CARRY.sync(rules.players["local"],not saved.is_empty())
 		player.tool_mode=not rules.gun_owned("local")
+		if is_instance_valid(inventory): inventory.apply_selected()
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
 			if point != Vector3.INF: spawn_mob(point,false,choose_zombie_type())
@@ -339,7 +341,7 @@ func start_match(replica: bool) -> void:
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
-	message("Dead Harvest | 1: machado | 2: picareta | Tab: mochila | N: fabricar")
+	message("Dead Harvest | 1–2: mãos | Tab: inventário | N: fabricar")
 
 func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	var car := Node3D.new()
@@ -1018,6 +1020,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	if player.empty_hand: return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
@@ -1184,7 +1187,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar"]:
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected"]:
 			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
@@ -1195,6 +1198,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		player.pose_epoch+=1
 		player.tool_mode=true
 		player.build_mode=false
+		if is_instance_valid(inventory): inventory.apply_selected()
 		build_request.clear()
 		maintenance_request=""
 		player.velocity=Vector3.ZERO
@@ -1852,7 +1856,7 @@ func refresh() -> void:
 			ammo_text+=" | AGUA: velocidade reduzida"
 	hud.text="Vida %d/%d" % [data.hp,data.max_hp]
 	if is_instance_valid(survival): hud.text+="\nFome %d%%   Sede %d%%" % [roundi(survival.hunger),roundi(survival.thirst)]
-	if player!=null and (not player.tool_mode or player.build_mode or is_instance_valid(player.car)):
+	if player!=null and not player.empty_hand and (not player.tool_mode or player.build_mode or is_instance_valid(player.car)):
 		hud.text+="\n%s %s" % [weapon_text,ammo_text]
 func make_map_texture() -> void:
 	var image := Image.create(120,120,false,Image.FORMAT_RGB8)

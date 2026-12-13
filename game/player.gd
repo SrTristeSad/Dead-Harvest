@@ -27,6 +27,7 @@ var motion_epoch := -1
 var aim_blend := 0.0
 const HIP_FOV := 80.0
 const AIM_FOV := 48.0
+var empty_hand := false
 var tool_mode := false
 var build_mode := false
 var build_kind := 0
@@ -59,6 +60,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var sensitivity := SETTINGS.mouse_factor(world.local_settings,aim_blend)
 			rotate_y(-event.screen_relative.x*sensitivity)
 			camera.rotation.x = clampf(camera.rotation.x-event.screen_relative.y*sensitivity,-1.45,1.45)
+	if event is InputEventMouseButton and event.pressed and world.rules.survival_mode and is_instance_valid(world.inventory) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		world.inventory.cycle_slot(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if world.rules.survival_mode and is_instance_valid(world.inventory) and event.keycode>=KEY_1 and event.keycode<=KEY_8 and not event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed:
 			world.inventory.activate_slot(int(event.keycode)-int(KEY_1))
@@ -191,7 +196,7 @@ func update_weapon_motion(dt: float) -> void:
 	if not valid_motion:
 		movement_blend=0.0
 		recoil=0.0
-	var hidden := build_mode or is_instance_valid(car)
+	var hidden := empty_hand or build_mode or is_instance_valid(car)
 	var speed := displacement/maxf(dt,0.001) if valid_motion and not hidden else 0.0
 	movement_blend=lerpf(movement_blend,clampf(speed/6.0,0.0,1.0),1.0-exp(-dt*12.0))
 	motion_phase=fmod(motion_phase+dt*lerpf(3.0,10.0,movement_blend),TAU*100.0)
@@ -258,7 +263,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -287,7 +292,7 @@ func _physics_process(dt: float) -> void:
 			viewmodel.hide()
 			drive_camera(dt)
 			return
-		viewmodel.visible=not build_mode
+		viewmodel.visible=not build_mode and not empty_hand
 		if not world.gameplay_ui_open() and not build_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and pressed and attack_timer<=0:
 			if tool_mode:
 				swing_tool()
@@ -334,8 +339,8 @@ func _physics_process(dt: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = 0.0
 		move_and_slide()
-		viewmodel.visible=not build_mode
+		viewmodel.visible=not build_mode and not empty_hand
 	attack_timer=maxf(0,attack_timer-dt)
-	if not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
+	if not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06

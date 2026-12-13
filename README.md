@@ -1,4 +1,15 @@
-# Dead Harvest 0.27 — Inventário, ferramentas e HUD
+# Dead Harvest 0.28 — Mãos e mochila (primeira etapa)
+
+## Atualização 0.28
+
+- Sem mochila: duas posições de equipamento, uma para cada mão. Começa com machado e picareta de madeira. Selecione por números ou roda do mouse.
+- A mochila básica é fabricada no Tab por 12 madeira e 4 pedra. Equipada, disponibiliza 16 posições de armazenamento; as seis primeiras também aparecem na barra rápida (oito posições no total). Custo e capacidade são provisórios.
+- Equipamentos ocupam posições individuais, inclusive ferramentas idênticas. Arraste ou clique em dois espaços para trocar. Espaços vazios não atacam. Construção e interações continuam nas teclas próprias.
+- Fabricação de equipamentos não consome materiais quando não há espaço. Salvamentos antigos recebem uma mochila para preservar itens; excedentes podem ser recuperados trocando por um equipamento de um espaço ocupado.
+- A etapa 0.28 ainda não converte os recursos, munição e sementes em pilhas físicas. As reservas existentes continuam disponíveis; arrastar/dividir/descartar recursos e descarte de equipamentos ficam para a próxima etapa. Sem mochila, apenas equipamentos têm capacidade limitada nesta versão.
+- Salvamento versão 12, leitura de 9 a 12. Teste novo `tests/carry_028_test.gd`. Godot não está instalado neste ambiente, portanto compilação e execução não verificadas.
+
+## Histórico 0.27
 
 ## Atualização 0.27
 

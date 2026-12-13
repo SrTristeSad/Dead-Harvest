@@ -50,6 +50,7 @@ const SMELT_RECIPES = {
 	"copper":{"name":"Cobre refinado","input":"raw_copper","amount":5,"output":"copper","yield":5,"seconds":12.0},
 	"steel":{"name":"Aco","input":"iron","amount":5,"output":"steel","yield":3,"seconds":18.0},
 }
+const CARRY = preload("res://game/carry_slots.gd")
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const GEAR = {
 	"wood_pick":{"name":"Picareta de madeira","kind":"pick","grade":0,"wood":4,"stone":0,"iron":0,"tier":0,"level":1,"bench":false},
@@ -311,6 +312,7 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
 	if survival_mode and not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
+	if survival_mode and p.has("carry_slots") and not CARRY.room(p): return "Sem espaço para equipamento. Fabrique uma mochila."
 	for material in ["wood","stone","iron","steel"]:
 		if int(p.get(material,0))<int(r.get(material,0)): return "Materiais insuficientes"
 	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))
@@ -319,6 +321,7 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	else:
 		p.owned_weapons.append(key)
 		equip_gun(id,key)
+	if survival_mode and p.has("carry_slots"): CARRY.sync(p)
 	gain(p,15+int(r.iron),0)
 	return "%s %s!" % [str(r.name),"fabricado" if r.get("kind", "") == "axe" else "fabricada"]
 

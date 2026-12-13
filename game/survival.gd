@@ -361,7 +361,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 		var quantity_row:=HBoxContainer.new()
 		column.add_child(quantity_row)
 		var quantity_label:=Label.new()
-		quantity_label.text="Quantidade de ferramentas (até os materiais acabarem)"
+		quantity_label.text="Quantidade de ferramentas (limitada por materiais e espaços)"
 		quantity_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		quantity_row.add_child(quantity_label)
 		tool_quantity=SpinBox.new()
@@ -449,7 +449,7 @@ func update_market() -> void:
 				var count: int=0
 				for item in world.rules.tool_items("local"):
 					if item.kind==r.kind and int(item.tier)==int(r.grade): count+=1
-				gear_buttons[key].text+=" | Na mochila: %d" % count
+				gear_buttons[key].text+=" | Possui: %d" % count
 			var locked: bool=not owned and not BLUEPRINTS.known(p,str(key))
 			if locked: gear_buttons[key].text+=" | Projeto desconhecido"
 			var affordable: bool=true
@@ -479,7 +479,7 @@ func trade(kind: String) -> void:
 				result=world.rules.craft_gear("local",key,bench_access())
 				if world.rules.tool_items("local").size()==before: break
 				crafted+=1
-			trade_feedback.text="Fabricadas: %d/%d | Tab: coloque na barra" % [crafted,quantity] if crafted>0 else result
+			trade_feedback.text="Fabricadas: %d/%d | Tab: organize os espaços" % [crafted,quantity] if crafted>0 else result
 			if crafted>0:
 				world.player.tool_mode=true
 				world.player.build_mode=false
@@ -497,6 +497,7 @@ func trade(kind: String) -> void:
 	elif active_shop in ["craft","bench"]:
 		trade_feedback.text=homestead.craft(kind)
 	else: return
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
 	update_market()
 	world.refresh()
 
@@ -636,7 +637,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -665,7 +666,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":11,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":12,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")

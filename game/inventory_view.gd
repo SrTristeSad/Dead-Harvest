@@ -21,6 +21,10 @@ static func view(state: Dictionary, perks: Array, normal_weapon: String, tool: b
 	var active: Dictionary=RULES.WEAPONS.get(weapon,RULES.WEAPONS.pistol)
 	var cost := maxi(1,int(base.cost)-(2 if "recycler" in perks else 0))
 	var batch := int(base.batch)+(8 if "supplier" in perks else 0)
+	var survival: bool=bool(state.get("survival_mode",false))
+	if survival:
+		cost=RULES.SURVIVAL_AMMO_COST
+		batch=RULES.SURVIVAL_AMMO_BATCH
 	var heal := 25+(10 if "medic" in perks else 0)+(15 if "field_medic" in perks else 0)
 	var ammo := int(state.get("ammo",0))
 	var clip := int(state.get("clip",0))
@@ -33,7 +37,7 @@ static func view(state: Dictionary, perks: Array, normal_weapon: String, tool: b
 	var alive := bool(state.get("alive",false))
 	var owned := bool(state.get("gun_owned",true))
 	var loading := bool(state.get("reloading",false))
-	return {"weapon":WEAPON_NAMES.get(weapon,weapon) if owned else "Sem arma", "owned":owned,"stone":int(state.get("stone",0)),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(active.capacity),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and owned and iron>=cost,"can_reload":alive and owned and not loading and clip<int(active.capacity) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
+	return {"weapon":WEAPON_NAMES.get(weapon,weapon) if owned else "Sem arma", "owned":owned,"stone":int(state.get("stone",0)),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(active.capacity),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and (owned or survival) and iron>=cost,"can_reload":alive and owned and not loading and clip<int(active.capacity) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
 
 func style(selected: bool=false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -170,7 +174,7 @@ func update_view() -> void:
 	details.hp.text="%d/%d" % [v.hp,v.max_hp]
 	details.weapon.text="%s%s" % [v.weapon,"  •  %ds restantes | arma normal: %s" % [v.legend_left,v.normal] if v.legend else ""]
 	details.ammo.text="Carregador %d/%d  |  Reserva %s%s" % [v.clip,v.capacity,"infinita (normal: %d)" % v.ammo if v.legend else str(v.ammo),"  |  Recarga %d%%" % v.reload_pct if v.loading else ""]
-	buttons.craft.text="Fabricar +%d\n%d ferro" % [v.batch,v.cost]
+	buttons.craft.text="Municao +%d\n%d ferro" % [v.batch,v.cost]
 	buttons.reload.text="Recarregar"
 	buttons.eat.text="Comer\nAté +%d HP" % v.heal
 	buttons.craft.disabled=not v.can_craft

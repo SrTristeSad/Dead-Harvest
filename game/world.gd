@@ -926,7 +926,9 @@ func action(kind: String) -> void:
 		return
 	if not kind in ["craft","reload","eat"]: return
 	var ok=rules.call(kind, "local")
-	if kind=="craft": message("Munição criada" if ok else "Fabrique uma arma (N) e obtenha ferro")
+	if kind=="craft":
+		if rules.survival_mode: message("+%d balas na reserva" % RULES.SURVIVAL_AMMO_BATCH if ok else "Munição: precisa de %d ferro" % RULES.SURVIVAL_AMMO_COST)
+		else: message("Munição criada" if ok else "Obtenha ferro")
 	if kind=="eat":
 		if is_instance_valid(survival):
 			if ok: survival.hunger=minf(100.0,survival.hunger+30.0)

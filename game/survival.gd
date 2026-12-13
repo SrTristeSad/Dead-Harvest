@@ -295,7 +295,7 @@ func open_market(crafting: bool=true) -> void:
 			button.pressed.connect(trade.bind("gear_"+str(key)))
 			column.add_child(button)
 			gear_buttons[key]=button
-		for row in [["Municao (ferro)","ammo"],["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 2 hortalicas (fogueira)","cook_greens"],["Cozinhar 2 cenouras (fogueira)","cook_carrot"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"]]:
+		for row in [["Municao: +%d balas / %d ferro" % [RULES.SURVIVAL_AMMO_BATCH,RULES.SURVIVAL_AMMO_COST],"ammo"],["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 2 hortalicas (fogueira)","cook_greens"],["Cozinhar 2 cenouras (fogueira)","cook_carrot"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"]]:
 			var button := Button.new()
 			button.text=row[0]
 			button.pressed.connect(trade.bind(str(row[1])))
@@ -321,7 +321,7 @@ func update_market() -> void:
 	var p: Dictionary=world.rules.living("local")
 	if p.is_empty(): return
 	if active_shop=="craft":
-		market_status.text="Madeira %d | Pedra %d | Ferro %d | Nivel %d\n%s | Bancada: %s | Comida %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"proxima" if near_bench() else "distante (F8)",int(p.food),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
+		market_status.text="Madeira %d | Pedra %d | Ferro %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"proxima" if near_bench() else "distante (F8)",int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
 			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2)

@@ -25,6 +25,9 @@ const EVOLUTION_LABELS = {
 	"prospector":"Prospector | +2 ferro por golpe", "field_medic":"Socorrista | +15 HP por comida",
 }
 const WOOD_PER_HIT := 4
+# Shared fictional ammunition pool: same recipe for every survival weapon.
+const SURVIVAL_AMMO_COST := 5
+const SURVIVAL_AMMO_BATCH := 24
 const SURVIVAL_XP = [0,30,84,162,264,390,540,714,912,1134,1380,1650,1944,2262,2604,2970,3360,3774,4212,4674,5160,5670]
 const SKILLS = {
 	"gather":{"name":"Coleta","desc":"+2 madeira e +1 pedra por grau"},
@@ -209,13 +212,19 @@ func clip_key(id: String) -> String:
 
 func craft(id: String) -> bool:
 	var p := living(id)
-	if p.is_empty() or not gun_owned(id): return false
+	if p.is_empty(): return false
+	if survival_mode:
+		if int(p.iron)<SURVIVAL_AMMO_COST: return false
+		p.iron-=SURVIVAL_AMMO_COST
+		p.ammo+=SURVIVAL_AMMO_BATCH
+		gain(p,3,0)
+		return true
+	if not gun_owned(id): return false
 	var w: Dictionary = WEAPONS[p.weapon]
 	var cost := maxi(1,int(w.cost)-(2 if has_perk(id,"recycler") else 0))
 	if p.iron < cost: return false
 	p.iron -= cost
 	p.ammo += w.batch + (8 if has_perk(id,"supplier") else 0)
-	if survival_mode: gain(p,3,0)
 	return true
 
 func upgrade(id: String, choice: String) -> bool:
@@ -309,7 +318,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"gun_owned":gun_owned(id),"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

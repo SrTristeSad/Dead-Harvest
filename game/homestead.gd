@@ -1,5 +1,6 @@
 extends RefCounted
 ## Small offline production loop: fishing, cooking and chickens.
+const RULES = preload("res://game/rules.gd")
 const EGG_TIME := 75.0
 const FISH_TIME := 8.0
 const BITE_TIME := 3.0
@@ -89,7 +90,7 @@ func craft(kind: String) -> String:
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"ammo":
-			return "Municao fabricada" if survival.world.rules.craft("local") else "Fabrique uma arma primeiro e obtenha ferro"
+			return "+%d balas na reserva" % RULES.SURVIVAL_AMMO_BATCH if survival.world.rules.craft("local") else "Precisa de %d ferro" % RULES.SURVIVAL_AMMO_COST
 	return "Receita desconhecida"
 
 func oval(parent: Node3D, at: Vector3, scale_value: Vector3, tint: Color) -> void:

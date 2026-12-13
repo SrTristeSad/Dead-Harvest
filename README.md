@@ -1,4 +1,6 @@
-# Dead Harvest 0.09 — Sobrevivência e progressão
+# Dead Harvest 0.09.1 — Fabricação de munição
+
+A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. C, N ou Tab permitem fabricar; R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
 Godot 4.6, 3D em primeira pessoa, single-player offline. Nova direção: coleta, fabricação, evolução, exploração e defesa contra zumbis. Não há cidade, comércio, dinheiro, NPCs sociais ou relacionamentos no jogo ativo. Os locais abandonados continuam como pontos de exploração. Os modelos originais foram mantidos.
 

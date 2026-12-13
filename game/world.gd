@@ -81,6 +81,8 @@ var deposits: Array = []
 var resource_nodes: Dictionary = {}
 var resource_remaining: Dictionary = {}
 const REGROWTH = preload("res://game/resource_regrowth.gd")
+const RESOURCE_DISTRIBUTION = preload("res://game/resource_distribution.gd")
+var resource_layout: int=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT
 var dormant_resources: Dictionary = {}
 var planted_trees: Dictionary = {}
 var sapling_markers: Dictionary = {}
@@ -324,6 +326,7 @@ func start_match(replica: bool) -> void:
 	survival.world=self
 	add_child(survival)
 	var saved: Dictionary=survival.read_save() if resume_requested else {}
+	resource_layout=RESOURCE_DISTRIBUTION.layout_from_save(saved)
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
 		# Do not add new structures to a legacy world with player-built bases.
@@ -355,9 +358,12 @@ func start_match(replica: bool) -> void:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if not replica:
 		if saved.is_empty():
-			for i in range(IRON_COUNT): spawn_iron(open_position())
-			spawn_coal_deposits()
-			spawn_copper_deposits()
+			if resource_layout>=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT:
+				spawn_distributed_minerals()
+			else:
+				for i in range(IRON_COUNT): spawn_iron(open_position())
+				spawn_coal_deposits()
+				spawn_copper_deposits()
 			spawn_initial_vehicles()
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
@@ -616,6 +622,8 @@ func make_world() -> void:
 				for i in range(2):
 					var p := lot_point(r,2.0)
 					if p.length()>7.0 and landscape_open(p,1.5): make_rock(p,layout.rng.randf_range(0.7,1.3))
+
+	if resource_layout>=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT: ensure_starter_resources()
 
 	# Decorative cover is built after all collision obstacles, never on the server.
 	if not network.dedicated:
@@ -1090,6 +1098,23 @@ func make_mob_health(a, height: float) -> void:
 		tag.position=Vector3(0,height+0.17,0)
 		a.add_child(tag)
 		a.type_tag=tag
+func starter_resource_clear(at: Vector3) -> bool:
+	return landscape_open(at,1.5)
+
+func ensure_starter_resources() -> void:
+	var existing: Array[Dictionary]=[]
+	for item in resource_nodes.values():
+		if is_instance_valid(item.node): existing.append({"kind":item.kind,"at":item.node.position})
+	for item in RESOURCE_DISTRIBUTION.starter_plan(map_seed,terrain,existing,starter_resource_clear):
+		spawn_resource_record(item)
+
+func mineral_generation_clear(at: Vector3) -> bool:
+	return landscape_open(at,1.6) and spawn_is_clear(at,1.6)
+
+func spawn_distributed_minerals() -> void:
+	var planned: Array[Dictionary]=RESOURCE_DISTRIBUTION.mineral_plan(map_seed,layout.lots,terrain,mineral_generation_clear)
+	for item in planned: spawn_iron(item.at,str(item.kind))
+
 func spawn_coal_deposits() -> void:
 	for i in range(18):
 		var at := open_position()

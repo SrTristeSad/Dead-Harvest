@@ -1,3 +1,11 @@
+# Dead Harvest 0.68 — Distribuição de recursos
+
+**0.68:** novos mundos recebem pequenos veios de ferro, carvão e cobre, com preferência por biomas e posições espaçadas, excluindo água, encostas íngremes, caminhos e obstáculos. Mantida a meta de 48 depósitos de ferro, 18 de carvão e 18 de cobre, sem posições de emergência sobrepostas. Uma pequena parte dos minerais fica a 19–36 metros do nascimento. Se faltarem fontes naturais próximas, até três árvores e duas pedras completam a região inicial (10–28 metros). Nenhuma receita, capacidade individual de recurso, preço, inventário ou modelo foi alterado.
+
+A distribuição usa RNG separado por semente. O campo opcional `resource_layout` preserva o layout antigo em salvamentos existentes; as posições minerais continuam restauradas pelos registros originais. O formato de salvamento continua 21. Testes adicionados ao fluxo Godot 4.6.2; resultados serão registrados quando a execução terminar.
+
+[Notas da versão 0.68](docs/CHANGELOG_0.68.md)
+
 # Dead Harvest 0.67.1 — Revisão de estabilidade
 
 **0.67.1:** correções de tipagem explícita em scripts de mundo, jogador, inimigos, rede legada e eventos. A animação de alimentação usa `smooth_weight()` para evitar conflito com a função nativa `ease()`. Guardas de esconderijos restaurados procuram outra posição segura se a origem estiver próxima demais do jogador ou bloqueada. Nenhuma alteração no formato 21 de salvamento, na geração dos mapas ou na jogabilidade básica.

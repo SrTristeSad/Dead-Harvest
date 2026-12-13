@@ -34,6 +34,18 @@ func run() -> void:
 	check(world.started and world.rules.survival_mode and not world.client_mode, "offline survival started")
 	check(is_instance_valid(world.player) and is_instance_valid(world.player.camera), "player and camera generated")
 	check(world.resource_nodes.size() > 0 and world.deposits.size() > 0, "resource sources generated")
+	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"new resource layout enabled")
+	var mineral_totals: Dictionary={"ore":0,"coal":0,"copper":0}
+	var starter_totals: Dictionary={"wood":0,"stone":0}
+	for item in world.resource_nodes.values():
+		var kind: String=str(item.kind)
+		if mineral_totals.has(kind): mineral_totals[kind]+=1
+		if starter_totals.has(kind):
+			var at: Vector3=item.node.position
+			var distance: float=Vector2(at.x,at.z).length()
+			if distance>=world.RESOURCE_DISTRIBUTION.STARTER_MIN and distance<=world.RESOURCE_DISTRIBUTION.STARTER_MAX: starter_totals[kind]+=1
+	check(mineral_totals==world.RESOURCE_DISTRIBUTION.MINERAL_COUNTS,"mineral budget retained")
+	check(starter_totals.wood>=3 and starter_totals.stone>=2,"starter wood and stone in walking range")
 	check(world.cars.size() == world.CAR_COUNT, "vehicle population generated")
 	check(world.mobs.size() + world.pending.size() == world.ZOMBIE_COUNT, "zombie population generated or queued")
 	var initial_time: float = world.rules.time
@@ -121,10 +133,17 @@ func run() -> void:
 	var expected_remaining: Dictionary = saved.resource_remaining.duplicate(true)
 	var expected_seed: int = int(saved.seed)
 	var expected_sites: int = world.survival.settlement.sites.size()
+	var expected_resources: Array=world.resource_nodes.keys()
+	expected_resources.sort()
+	check(int(saved.get("resource_layout",0))==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout recorded")
 	world.free()
 	await process_frame
 	world = new_world(true)
 	check(world.map_seed == expected_seed, "saved map seed restored")
+	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout restored")
+	var loaded_resources: Array=world.resource_nodes.keys()
+	loaded_resources.sort()
+	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	var loaded: Dictionary = world.rules.players["local"]
 	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:

@@ -1,3 +1,9 @@
+# Dead Harvest 0.77 — Primeiros passos
+
+**0.77:** guia opcional abaixo do minimapa orienta a preparação do acampamento em sete etapas, começando pela mochila para liberar o inventário físico. Mostra materiais, ações e dicas contextuais, priorizando sede e fome críticas. As etapas reconhecem equipamentos e móveis reais, preservam conquistas anteriores e são registradas no salvamento. O diário continua disponível no inventário. Não altera custos, XP, dificuldade, regras de sobrevivência ou formato de mundo; nenhuma etapa é obrigatória.
+
+[Notas da versão 0.77](docs/CHANGELOG_0.77.md)
+
 # Dead Harvest 0.76 — Salvamento e recuperação
 
 **0.76:** salvamentos novos incluem revisão crescente e verificação SHA-256 do conteúdo. Antes de substituir o arquivo principal, o jogo grava e relê um temporário válido, preservando a cópia anterior verificada. Ao continuar, procura a revisão válida mais recente entre o principal, backup e temporários. Arquivos truncados, corrompidos ou estruturalmente inválidos são rejeitados; continuar não inicia silenciosamente um mundo novo. O menu pede confirmação para substituir um slot existente. O formato principal de dados continua 21; arquivos legados 9–21 continuam aceitos quando válidos. Não adiciona slots, serviço online ou novo formato de mundo.

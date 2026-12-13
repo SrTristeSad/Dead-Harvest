@@ -54,7 +54,7 @@ static func valid_record(record: Variant) -> bool:
 		if not record.get(key) is Array: return false
 	for key in ["recovered_sites","traps"]:
 		if record.has(key) and not record[key] is Array: return false
-	for key in ["objectives","exploration_events","furniture","homestead","forage_cells","extra_seeds","extra_crops","resource_remaining","dormant_resources","planted_trees"]:
+	for key in ["objectives","starter_guide","exploration_events","furniture","homestead","forage_cells","extra_seeds","extra_crops","resource_remaining","dormant_resources","planted_trees"]:
 		if record.has(key) and not record[key] is Dictionary: return false
 	for item in record.pieces:
 		if not fields(item,[TYPE_VECTOR2I,TYPE_INT,TYPE_INT,TYPE_INT,TYPE_INT]): return false

@@ -7,6 +7,8 @@ const TEMP := SAVE_STORE.TEMP
 const RULES = preload("res://game/rules.gd")
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
+const STARTER_GUIDE = preload("res://game/starter_guide.gd")
+var starter_guide := STARTER_GUIDE.new()
 var objectives = OBJECTIVES.new()
 var objective_clock: float = 0.0
 var objective_progress: Dictionary = {}
@@ -181,13 +183,14 @@ func refresh_objectives() -> void:
 		if item.kind=="lamp" and POWER.is_powered(item,furniture.pieces): powered=true
 	objective_progress=objectives.values(state,facilities,harvested,recovered_sites.size(),powered)
 	var result: Dictionary=objectives.evaluate(objective_progress)
+	starter_guide.update(state,facilities,not camps.is_empty(),hunger,thirst,objectives.completed)
 	if int(result.xp)>0:
 		world.rules.gain(state,int(result.xp),0)
 		var titles: Array=result.labels
 		world.message("Conquista: %s | +%d XP" % [str(titles[0]) if titles.size()==1 else "%d metas concluídas" % titles.size(),result.xp])
 
 func objective_journal() -> String:
-	return objectives.journal(objective_progress)
+	return starter_guide.journal()+"\n\n"+objectives.journal(objective_progress)
 
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
@@ -675,7 +678,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":21,"resource_layout":world.resource_layout,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":21,"resource_layout":world.resource_layout,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"starter_guide":starter_guide.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var result: Dictionary=SAVE_STORE.save(record)
 	if not bool(result.ok):
 		world.message(str(result.message))
@@ -685,6 +688,7 @@ func save_world(notify: bool=true) -> bool:
 
 func restore(record: Dictionary) -> void:
 	objectives.restore(record.get("objectives",{}))
+	starter_guide.restore(record.get("starter_guide",{}))
 	world.rules.time=float(record.time)
 	exploration_events.restore_state(record.get("exploration_events",{}),world.rules.time)
 	world.rules.players["local"]=record.player

@@ -58,6 +58,11 @@ const SURVIVAL_HUD = preload("res://game/survival_hud.gd")
 var survival_hud: VBoxContainer
 var interaction_panel: PanelContainer
 var controls_hint: Label
+var starter_panel: PanelContainer
+var starter_heading: Label
+var starter_progress: Label
+var starter_instruction: Label
+var last_starter_view: Dictionary={}
 var last_hint_text: String=""
 var car_requested := false
 const BUILD = preload("res://game/build_layout.gd")
@@ -2156,12 +2161,55 @@ func make_hud() -> void:
 	ranking.add_theme_color_override("font_outline_color",Color("151b24"))
 	ranking.add_theme_constant_override("outline_size",7)
 	ranking.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	make_starter_panel(overlay,panel_style)
 	for node in [status_panel,stack,hud,health_bar,xp_bar,reticle,hit_marker,notice,controls,minimap]:
 		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	if not network.dedicated:
 		inventory=INVENTORY.new()
 		inventory.world=self
 		add_child(inventory)
+func make_starter_panel(overlay: Control,style: StyleBoxFlat) -> void:
+	starter_panel=PanelContainer.new()
+	overlay.add_child(starter_panel)
+	starter_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	starter_panel.offset_left=-280
+	starter_panel.offset_right=-20
+	starter_panel.offset_top=202
+	starter_panel.offset_bottom=202
+	starter_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	starter_panel.add_theme_stylebox_override("panel",style)
+	var stack := VBoxContainer.new()
+	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	starter_panel.add_child(stack)
+	for i in range(3):
+		var label := Label.new()
+		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		label.custom_minimum_size.x=228
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_size_override("font_size",16 if i==0 else 13)
+		label.add_theme_color_override("font_color",Color("ffda83") if i==0 else Color("d3dfdc"))
+		stack.add_child(label)
+		match i:
+			0: starter_heading=label
+			1: starter_progress=label
+			2: starter_instruction=label
+	starter_panel.hide()
+
+func update_starter_panel() -> void:
+	if not is_instance_valid(starter_panel): return
+	var active: bool=is_instance_valid(survival) and is_instance_valid(player) and bool(data.get("alive",false)) and not gameplay_ui_open() and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car)
+	if not active or survival.starter_guide.current.is_empty():
+		starter_panel.hide()
+		return
+	var view: Dictionary=survival.starter_guide.current
+	if view!=last_starter_view:
+		last_starter_view=view.duplicate(true)
+		starter_heading.text="PRIMEIROS PASSOS %d/%d\n%s" % [int(view.done)+1,int(view.total),view.title]
+		starter_progress.text=str(view.progress)
+		starter_instruction.text=str(view.hint)+"\nTab: diário | F: comer | U: beber"
+		starter_panel.reset_size()
+	starter_panel.show()
+
 func make_bar(parent: Control, color: Color) -> ProgressBar:
 	var bar:=ProgressBar.new()
 	parent.add_child(bar)
@@ -2227,6 +2275,7 @@ func refresh() -> void:
 	health_bar.visible=not detailed
 	hud.visible=not detailed
 	survival_hud.visible=detailed
+	update_starter_panel()
 	if detailed:
 		var own: Dictionary=rules.players.get("local",{})
 		var equipment: Dictionary={"name":"Mãos livres","detail":""}

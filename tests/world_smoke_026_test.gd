@@ -36,6 +36,7 @@ func run() -> void:
 	check(is_instance_valid(world.survival_hud) and world.survival_hud.visible,"survival HUD active")
 	check(world.survival_hud.equipment_label.text.contains("Machado"),"initial equipped axe visible")
 	check(world.survival_hud.last_view.capacity==2,"initial physical hand capacity shown")
+	check(world.starter_panel.visible and world.survival.starter_guide.current.id=="pack","new world shows first starter step")
 	var old_needs: Vector2=Vector2(world.survival.hunger,world.survival.thirst)
 	world.survival.hunger=19.0
 	world.survival.thirst=8.0
@@ -115,6 +116,9 @@ func run() -> void:
 	player_state.wood=world.RULES.CARRY.PACK_WOOD
 	check(world.RULES.CARRY.upgrade_pack(player_state), "basic backpack crafted for fixture")
 	check(world.RULES.CARRY.capacity(player_state)>2, "backpack provides physical slots")
+	world.survival.refresh_objectives()
+	world.refresh()
+	check(world.survival.starter_guide.current.id=="pick","actual backpack advances guide")
 	var pick_uid: int=world.rules.add_tool("local","pick",0)
 	check(pick_uid>0, "pickaxe added to fixture")
 	player_state.iron = 30
@@ -202,6 +206,8 @@ func run() -> void:
 	var expected_resources: Array=world.resource_nodes.keys()
 	expected_resources.sort()
 	check(int(saved.get("resource_layout",0))==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout recorded")
+	var expected_guide: Dictionary=saved.get("starter_guide",{})
+	check("pack" in expected_guide.get("completed",[]) and "bench" in expected_guide.get("completed",[]) and "chest" in expected_guide.get("completed",[]),"starter achievements saved")
 	# Simulate interruption after a complete temporary write; recover the actual world.
 	var pending: Dictionary=saved.duplicate(true)
 	pending.save_revision=int(saved.save_revision)+1
@@ -215,6 +221,7 @@ func run() -> void:
 	world = new_world(true)
 	check(world.map_seed == expected_seed, "saved map seed restored")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout restored")
+	check(world.survival.starter_guide.record()==expected_guide,"starter milestones restored after recovery")
 	var loaded_resources: Array=world.resource_nodes.keys()
 	loaded_resources.sort()
 	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")

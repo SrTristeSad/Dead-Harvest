@@ -6,7 +6,7 @@ const BP = preload("res://game/blueprints.gd")
 
 func _initialize() -> void:
 	assert(SITES.site_limit(1)==3 and SITES.site_limit(2)==6)
-	assert(SITES.reward_for(-1).is_empty() and SITES.reward_for(11).is_empty())
+	assert(SITES.reward_for(-1).is_empty() and SITES.reward_for(13).is_empty())
 	assert(SITES.reward_for(3).food==6)
 	assert(SITES.reward_for(4).raw_iron==15)
 	assert(SITES.reward_for(5).copper==4)

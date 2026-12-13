@@ -57,6 +57,6 @@ func _initialize() -> void:
 			assert(not navigation.grid.is_point_solid(Vector2i(0,z)))
 		assert(navigation.route(Vector3(0,0,5.25),HOUSES.LOOT_AT).size()>1)
 	assert(SITES.loot_offset(0)==Vector3(0,0,0.5))
-	assert(SITES.reward_for(11).is_empty())
+	assert(SITES.reward_for(13).is_empty())
 	print("Residential houses 0.66 checks passed")
 	quit()

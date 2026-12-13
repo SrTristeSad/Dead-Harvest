@@ -1,3 +1,11 @@
+# Dead Harvest 0.70 — Novos locais rurais
+
+**0.70:** novos mundos usam o layout de exploração 8, com até 13 locais. Um posto de combustível abandonado tem cobertura, bombas, área de serviço e uma caixa de combustível e outros suprimentos. A escola rural tem sala de aula, carteiras, cadeiras, quadro e uma caixa de recursos. As duas construções possuem telhados sólidos e corredores desobstruídos, reutilizando colisão, navegação, estradas, minimapa e modelos existentes.
+
+Os layouts 1–7 mantêm as mesmas posições e o mesmo número máximo de locais; nenhum local anterior foi removido. Formato de salvamento 21 mantido. Receitas, inventário e sistema de chuva da versão 0.69 preservados.
+
+[Notas da versão 0.70](docs/CHANGELOG_0.70.md)
+
 # Dead Harvest 0.69 — Abrigo e fabricação visual
 
 **0.69:** chuva usa gotas verticais em MultiMesh com altura de impacto calculada pela física, respeitando superfícies sólidas (telhados de casas, pisos e tetos construídos). Mantém os presets gráficos e o clima original. A fabricação (N/F8) agora mostra receitas em grade por categoria, ícones, materiais, requisitos, quantidade e botão de ação. Bancada e baú custam 12 madeira cada; selecionar Posicionar abre uma prévia no chão/piso livre, clique confirma, Esc/botão direito cancela sem custo. Atalhos F2/F8 continuam funcionais; receitas e inventário permanecem os mesmos.

@@ -120,7 +120,7 @@ var ammo_button: Button
 var equipment_buttons: Dictionary={}
 var magazine_buttons: Dictionary={}
 var recovered_sites: Array[int]=[]
-var exploration_layout: int=SETTLEMENT.RESIDENTIAL_LAYOUT
+var exploration_layout: int=SETTLEMENT.COMMUNITY_LAYOUT
 var active_shop := ""
 var world
 var plots: Array[Dictionary] = []

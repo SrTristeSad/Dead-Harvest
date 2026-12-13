@@ -54,6 +54,23 @@ func run() -> void:
 	await process_frame
 	check(world.rules.time > initial_time, "world simulation advanced")
 	check(world.player.global_position.is_finite(), "player transform remains finite")
+	check(world.survival.exploration_layout==world.survival.SETTLEMENT.COMMUNITY_LAYOUT,"new community layout enabled")
+	var community_count: int=0
+	var space: PhysicsDirectSpaceState3D=world.get_world_3d().direct_space_state
+	for site in world.survival.settlement.sites:
+		if int(site.id) not in world.survival.SETTLEMENT.COMMUNITY.IDS: continue
+		community_count+=1
+		var at: Vector3=site.at
+		var query := PhysicsRayQueryParameters3D.create(at+Vector3(0,12,-2.75),at+Vector3(0,1,-2.75),1)
+		var hit: Dictionary=space.intersect_ray(query)
+		check(not hit.is_empty() and float(hit.get("position",Vector3.ZERO).y)>2.6,"community roof physically blocks rain: "+str(site.id))
+		var cache_count: int=0
+		for crate in world.loot_crates:
+			if int(crate.get_meta("site_id",-1))==int(site.id):
+				cache_count+=1
+				check(crate.position.distance_to(at+world.survival.SETTLEMENT.COMMUNITY.LOOT_AT)<0.1,"community cache accessible position")
+		check(cache_count==1,"one reward cache per new site")
+	check(community_count==2,"both community buildings present on smoke seed")
 	check(is_instance_valid(world.player.hand_rig), "first-person hand rig created during gameplay")
 	check(not world.player.hand_rig.left_hand.visible, "initial tool uses one-hand pose")
 
@@ -145,6 +162,8 @@ func run() -> void:
 	var expected_remaining: Dictionary = saved.resource_remaining.duplicate(true)
 	var expected_seed: int = int(saved.seed)
 	var expected_sites: int = world.survival.settlement.sites.size()
+	var expected_site_records: Array=world.survival.settlement.sites.duplicate(true)
+	check(int(saved.exploration_layout)==world.survival.SETTLEMENT.COMMUNITY_LAYOUT,"community layout recorded")
 	var expected_resources: Array=world.resource_nodes.keys()
 	expected_resources.sort()
 	check(int(saved.get("resource_layout",0))==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout recorded")
@@ -157,6 +176,7 @@ func run() -> void:
 	loaded_resources.sort()
 	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
+	check(world.survival.settlement.sites==expected_site_records,"community coordinates preserved after reload")
 	var loaded: Dictionary = world.rules.players["local"]
 	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)

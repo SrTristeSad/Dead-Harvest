@@ -57,6 +57,69 @@ var boss_actor
 var mobs: Array = []
 var cars: Array = []
 var deposits: Array = []
+# Stable position keys; only changed resource quantities are persisted.
+var resource_nodes: Dictionary = {}
+var resource_remaining: Dictionary = {}
+
+func resource_key(kind: String, at: Vector3) -> String:
+	return "%s:%d:%d" % [kind,roundi(at.x*1000),roundi(at.z*1000)]
+
+func register_resource(kind: String, root: Node3D, body: StaticBody3D, at: Vector3, capacity: int, bounds: Rect2=Rect2()) -> void:
+	var key := resource_key(kind,at)
+	body.set_meta("resource_key",key)
+	resource_nodes[key]={"node":root,"body":body,"capacity":capacity,"bounds":bounds,"kind":kind}
+
+func resource_left(key: String) -> int:
+	if not resource_nodes.has(key): return 0
+	return clampi(int(resource_remaining.get(key,resource_nodes[key].capacity)),0,int(resource_nodes[key].capacity))
+
+func exhaust_resource(key: String, animate: bool=false) -> void:
+	if not resource_nodes.has(key): return
+	var entry: Dictionary=resource_nodes[key]
+	resource_nodes.erase(key)
+	var root: Node3D=entry.node
+	var body: StaticBody3D=entry.body
+	body.collision_layer=0
+	body.collision_mask=0
+	if entry.kind=="ore": deposits.erase(root)
+	else: building_bounds.erase(entry.bounds)
+	navigation_dirty=true
+	if animate and entry.kind=="wood":
+		var tween := create_tween()
+		tween.tween_property(root,"rotation:z",1.45,0.55)
+		tween.tween_callback(root.queue_free)
+	else:
+		root.hide()
+		root.queue_free()
+
+func restore_resources(saved: Dictionary) -> void:
+	resource_remaining=saved.duplicate(true)
+	for key in resource_nodes.keys():
+		if resource_left(key)<=0: exhaust_resource(key)
+
+func take_resource(id: String, target: Node3D) -> Dictionary:
+	var key := str(target.get_meta("resource_key",""))
+	var left := resource_left(key)
+	if left<=0: return {}
+	var kind := str(resource_nodes[key].kind)
+	var amount: int=0
+	var ok: bool=false
+	match kind:
+		"wood":
+			amount=mini(left,rules.wood_amount(id))
+			ok=rules.gather_wood(id,amount)
+		"stone":
+			amount=mini(left,rules.stone_amount(id))
+			ok=rules.gather_stone(id,amount)
+		"ore":
+			if rules.tool_tier(id)<1: return {"requires_stone":true}
+			amount=mini(left,rules.mining_amount(id))
+			ok=rules.mine_raw(id,amount)
+	if not ok: return {}
+	resource_remaining[key]=left-amount
+	if left==amount: exhaust_resource(key,true)
+	return {"kind":kind,"amount":amount,"left":left-amount}
+
 const LOOT = preload("res://game/loot.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
@@ -608,6 +671,9 @@ func make_shrub(p: Vector3, radius: float) -> void:
 	shrub.position=p+Vector3(0,radius*0.36,0)
 
 func make_tree(p: Vector3, height: float, pine: bool) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.position=p
 	var trunk := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
 	cylinder.top_radius=0.15
@@ -616,13 +682,14 @@ func make_tree(p: Vector3, height: float, pine: bool) -> void:
 	cylinder.radial_segments=7
 	trunk.mesh=cylinder
 	trunk.material_override=color_mat(Color("795a3e"))
-	add_child(trunk)
-	trunk.position=p+Vector3(0,cylinder.height/2,0)
+	root.add_child(trunk)
+	trunk.position=Vector3(0,cylinder.height/2,0)
 	var center := p+Vector3(0,cylinder.height/2,0)
 	var trunk_size := Vector3(0.54,cylinder.height,0.54)
-	var tree_body := collider(self,center,trunk_size)
+	var tree_body := collider(root,center-p,trunk_size)
 	tree_body.set_meta("wood_source",true)
 	mark_solid(center,trunk_size)
+	register_resource("wood",root,tree_body,p,36,building_bounds.back())
 	var greens := [Color("376747"),Color("4e793e"),Color("638b46"),Color("467e58")]
 	var tint: Color = greens[layout.rng.randi_range(0,greens.size()-1)]
 	if pine:
@@ -635,8 +702,8 @@ func make_tree(p: Vector3, height: float, pine: bool) -> void:
 			cone.radial_segments=8
 			crown.mesh=cone
 			crown.material_override=color_mat(tint.lightened(i*0.06))
-			add_child(crown)
-			crown.position=p+Vector3(0,height*(0.48+i*0.16),0)
+			root.add_child(crown)
+			crown.position=Vector3(0,height*(0.48+i*0.16),0)
 	else:
 		for offset in [Vector3.ZERO,Vector3(0.72,-0.25,0.1),Vector3(-0.55,-0.2,-0.4)]:
 			var crown := MeshInstance3D.new()
@@ -647,10 +714,13 @@ func make_tree(p: Vector3, height: float, pine: bool) -> void:
 			sphere.rings=4
 			crown.mesh=sphere
 			crown.material_override=color_mat(tint)
-			add_child(crown)
-			crown.position=p+Vector3(0,height*0.79,0)+offset
+			root.add_child(crown)
+			crown.position=Vector3(0,height*0.79,0)+offset
 
 func make_rock(p: Vector3, scale_value: float) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.position=p
 	var mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius=scale_value*0.68
@@ -659,12 +729,13 @@ func make_rock(p: Vector3, scale_value: float) -> void:
 	sphere.rings=3
 	mesh.mesh=sphere
 	mesh.material_override=color_mat(Color("89918a"))
-	add_child(mesh)
-	mesh.position=p+Vector3(0,scale_value*0.37,0)
+	root.add_child(mesh)
+	mesh.position=Vector3(0,scale_value*0.37,0)
 	var size := Vector3(scale_value,scale_value*0.7,scale_value)
-	var rock_body := collider(self,mesh.position,size)
+	var rock_body := collider(root,mesh.position,size)
 	rock_body.set_meta("stone_source",true)
-	mark_solid(mesh.position,size)
+	mark_solid(p+mesh.position,size)
+	register_resource("stone",root,rock_body,p,24,building_bounds.back())
 
 func make_player() -> void:
 	player=CharacterBody3D.new()
@@ -786,6 +857,7 @@ func spawn_iron(p: Vector3) -> void:
 	if ore_rng.randi_range(0,2)==0:
 		model(n,"res://assets/car/debris-plate-a.glb",Vector3(0.29,0.08,0.28),0.21)
 	deposits.append(n)
+	register_resource("ore",n,body,p,30)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
 	var origin: Vector3=player.camera.global_position
@@ -814,7 +886,19 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	event.contact=true
 	var target: Node3D=result.collider
 	if not is_instance_valid(target): return event
-	if pick and target.has_meta("stone_source"):
+	if pick and rules.survival_mode and target.has_meta("resource_key"):
+		var gathered := take_resource(id,target)
+		if gathered.get("requires_stone",false): event.requires_stone=true
+		elif not gathered.is_empty():
+			event.hit=true
+			event.resource_left=gathered.left
+			match str(gathered.kind):
+				"wood": event.wood_gain=gathered.amount
+				"stone": event.stone_gain=gathered.amount
+				"ore":
+					event.mined=true
+					event.ore_gain=gathered.amount
+	elif pick and target.has_meta("stone_source"):
 		event.hit=rules.gather_stone(id)
 		if event.hit: event.stone_gain=rules.stone_amount(id)
 	elif pick and target.has_meta("iron_node"):
@@ -870,7 +954,12 @@ func render_attack(event: Dictionary) -> void:
 func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
 	if event.hit: show_hit(event.critical)
-	if int(event.get("stone_gain",0))>0: message("+%d pedra | N: fabricar" % int(event.stone_gain))
+	if event.get("requires_stone",false): message("Minerio: fabrique uma ferramenta de pedra primeiro (N)")
+	elif event.has("resource_left"):
+		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else "minerio bruto")
+		var amount := int(event.wood_gain)+int(event.stone_gain)+int(event.ore_gain)
+		message("+%d %s | %s" % [amount,label,"fonte esgotada" if int(event.resource_left)==0 else "%d restantes" % int(event.resource_left)])
+	elif int(event.get("stone_gain",0))>0: message("+%d pedra | N: fabricar" % int(event.stone_gain))
 	elif event.mined: message("+%d ferro | depósito permanente" % int(event.ore_gain))
 	elif int(event.get("wood_gain",0))>0: message("+%d madeira | árvore permanente" % int(event.wood_gain))
 	elif event.critical: message("ACERTO NA CABEÇA! +%d comida | +12 XP" % int(event.get("food_gain",1)))
@@ -1236,6 +1325,19 @@ func update_interaction_hint(dt: float) -> void:
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
 	if not hit.is_empty() and origin.distance_to(hit.position)>3.5: return
+	if not hit.is_empty() and hit.collider.has_meta("resource_key") and rules.survival_mode:
+		var key := str(hit.collider.get_meta("resource_key"))
+		if not resource_nodes.has(key): return
+		var left := resource_left(key)
+		var kind := str(resource_nodes[key].kind)
+		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else "Minerio bruto")
+		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
+		if kind=="ore" and rules.tool_tier("local")==0:
+			interaction_hint.text="Minerio bruto | requer ferramenta de pedra (N)"
+		elif player.tool_mode:
+			interaction_hint.text="%s: %d restantes | CLIQUE +%d" % [label,left,mini(left,amount)]
+		else: interaction_hint.text="1: equipar ferramenta | %s" % label
+		return
 	if not hit.is_empty() and hit.collider.has_meta("wood_source"):
 		interaction_hint.text="CLIQUE • +%d madeira" % rules.wood_amount("local") if player.tool_mode else "1 • equipar ferramenta para coletar madeira"
 		return
@@ -1419,7 +1521,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | M Buscar sementes | F5 Salvar"
+	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | M Buscar sementes | F5 Salvar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()

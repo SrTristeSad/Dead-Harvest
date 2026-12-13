@@ -1,4 +1,4 @@
-# Dead Harvest 0.09.2 — Bancada de trabalho
+# Dead Harvest 0.10 — Coleta e fornalha
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -6,13 +6,13 @@ Godot 4.6, 3D em primeira pessoa, single-player offline. Nova direção: coleta,
 
 ## Começar
 
-Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 para o projeto completo). Ou abra `JOGAR.bat` se o executável Godot estiver configurado conforme o script. Comece um novo mundo. A versão 0.09 usa `user://harvest_survival.save`, `harvest_survival.backup` e `harvest_survival.tmp`. Os arquivos antigos `harvest.save` e `harvest.backup` não são lidos nem sobrescritos. Volte à versão 0.08.3 para abrir seu mundo antigo. Não há migração automática porque a topologia e o inventário mudaram.
+Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 para o projeto completo). Ou abra `JOGAR.bat` se o executável Godot estiver configurado conforme o script. Pode continuar um mundo 0.09.x: ferro refinado existente permanece, minério bruto começa em zero e as fontes existentes recebem capacidade inicial. Faça backup antes da atualização. A versão 0.09 usa `user://harvest_survival.save`, `harvest_survival.backup` e `harvest_survival.tmp`. Os arquivos antigos `harvest.save` e `harvest.backup` não são lidos nem sobrescritos. Volte à versão 0.08.3 para abrir seu mundo antigo. Não há migração automática porque a topologia e o inventário mudaram.
 
 ## Ciclo jogável
 
 1. Comece com ferramenta de madeira, sem arma de fogo, duas comidas e duas sementes.
-2. Use 1 e clique em árvores para madeira, rochas para pedra. A ferramenta de madeira também extrai pedra de depósitos de ferro.
-3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos de ferro dão ferro.
+2. Use 1 e clique em árvores para madeira, rochas para pedra. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
+3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m inicia um lote de 5 minério bruto + 2 madeira; aguarde 10 segundos de jogo e pressione F9 novamente para recolher 5 ferro.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
 5. F8 na bancada: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição também exige a bancada física; R recarrega. Trocar de arma devolve o carregador à reserva comum.
 6. Ganhe XP por coleta, combate, exploração, fabricação, pesca, construção e colheita. F7: invista um ponto por nível ganho em sete habilidades, três graus cada: coleta (+2 madeira/+1 pedra), mineração (+2 ferro), combate (+15% dano), vitalidade (+15 HP), agilidade (+8% velocidade), agricultura (+1 produto por colheita), sobrevivência (-10% consumo de fome/sede). Nível máximo 22. Não há seleção antiga de armas por XP.
@@ -21,8 +21,16 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes, N fabricação, P pescar, Y galinhas, Tab mochila, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes, N fabricação, P pescar, Y galinhas, Tab mochila, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 
-Não há executável Godot disponível neste ambiente e a rede do container não permite obtê-lo. Não foi possível executar testes GDScript, importar modelos, compilar ou validar colisões. O teste `tests/survival_009_test.gd` cobre regras de progressão e fabricação, mas deve ser executado com `godot --headless --path . -s tests/survival_009_test.gd`. Há testes históricos para as versões anteriores (incluindo a cidade) que não representam mais o comportamento esperado. Os scripts sociais legados foram mantidos apenas como referência, sem carregar no mundo 0.09. Fontes de madeira/pedra/ferro são permanentes nesta versão; terreno não é voxel e não é escavável. Valores de economia de materiais, XP e habilidades são provisórios, precisam de playtest. Os arquivos e licenças dos assets foram preservados. O código completo está neste ZIP; não foi enviado ao repositório remoto.
+Não há executável Godot disponível neste ambiente e a rede do container não permite obtê-lo. Não foi possível executar testes GDScript, importar modelos, compilar ou validar colisões. O teste `tests/survival_009_test.gd` cobre regras de progressão e fabricação, mas deve ser executado com `godot --headless --path . -s tests/survival_009_test.gd`. Há testes históricos para as versões anteriores (incluindo a cidade) que não representam mais o comportamento esperado. Os scripts sociais legados foram mantidos apenas como referência, sem carregar no mundo 0.09. Fontes de madeira/pedra/minério são esgotáveis e o estado persiste; não há regeneração automática nesta versão. Terreno não é voxel e não é escavável. Valores de economia de materiais, XP e habilidades são provisórios, precisam de playtest. Os arquivos e licenças dos assets foram preservados. O código completo está neste ZIP; não foi enviado ao repositório remoto.
+
+## Mudancas 0.10
+
+- Coleta limitada ao saldo real da fonte, incluindo bonus de habilidade. Arvores caem, pedras e depositos esgotados desaparecem; colisao e navegacao sao atualizadas.
+- Fornalha fisica com lotes temporizados; progresso e resultado aguardando retirada sobrevivem ao salvamento. O jogo fechado nao avanca o processamento.
+- Minerio bruto integrado a mochila, baus e recursos perdidos ao morrer.
+- Teste novo: `godot --headless --path . -s tests/resources_010_test.gd`.
+- Munição e armas continuam exigindo a bancada, sem fabricação portátil.

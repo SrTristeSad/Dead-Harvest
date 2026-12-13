@@ -85,9 +85,9 @@ func on_site_recovered(id: int) -> void:
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
 	var goal := "Colete madeira e pedra com 1, depois N"
-	if int(p.get("tool_tier",0))>=1: goal="Minere ferro e construa bancada (F8)"
+	if int(p.get("tool_tier",0))>=1: goal="Minere e funda ferro na fornalha (F9); bancada (F8)"
 	if world.rules.gun_owned("local"): goal="Explore, construa e melhore as habilidades"
-	return "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]
+	return "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]
 
 func forage() -> void:
 	var at := ground_target()
@@ -333,7 +333,7 @@ func update_market() -> void:
 	if p.is_empty(): return
 	if active_shop in ["craft","bench"]:
 		if is_instance_valid(ammo_button): ammo_button.disabled=not bench_access() or int(p.iron)<RULES.SURVIVAL_AMMO_COST
-		market_status.text="Madeira %d | Pedra %d | Ferro %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
+		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
 			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2)
@@ -392,6 +392,7 @@ func tick(dt: float) -> void:
 			"craft_menu": open_market(true)
 			"skills": open_market(false)
 			"bench": furniture.use("bench")
+			"furnace": furniture.use("furnace")
 			"fish": homestead.start_fishing()
 			"chicken": homestead.tend()
 			"chest": furniture.use("chest")
@@ -399,6 +400,7 @@ func tick(dt: float) -> void:
 			"dismantle": furniture.dismantle()
 			"save": save_world()
 	homestead.tick(dt)
+	furniture.tick_furnaces(dt)
 	trap_clock+=dt
 	if trap_clock>=0.15:
 		trap_clock=0.0
@@ -483,7 +485,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":9,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":9,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -505,6 +507,7 @@ func save_world(notify: bool=true) -> bool:
 func restore(record: Dictionary) -> void:
 	world.rules.time=float(record.time)
 	world.rules.players["local"]=record.player
+	world.rules.players["local"]["raw_iron"]=int(record.player.get("raw_iron",0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)
 	seeds=int(record.seeds)
@@ -531,6 +534,7 @@ func restore(record: Dictionary) -> void:
 	furniture.restore(record.get("furniture",{}))
 	forage_cells=record.get("forage_cells",{})
 	for at in record.ores: world.spawn_iron(at)
+	world.restore_resources(record.get("resource_remaining",{}))
 	for item in record.cars:
 		var car: Node3D=world.spawn_car(item[0],int(item[2]))
 		car.rotation.y=float(item[1])

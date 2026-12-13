@@ -1,6 +1,6 @@
 extends RefCounted
 ## Only ordinary gathered resources may enter loot. No XP, ammo or weapons.
-const KEYS = ["iron", "wood", "food", "stone"]
+const KEYS = ["iron", "wood", "food", "stone", "raw_iron"]
 const REACH := 2.8
 const LIFETIME := 180.0
 const MAX_CRATES := 48
@@ -30,5 +30,5 @@ static func describe(crate: Dictionary) -> String:
 	var parts := PackedStringArray()
 	for key in KEYS:
 		var n := int(crate.get(key,0))
-		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra"}[key]])
+		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto"}[key]])
 	return " | ".join(parts)

@@ -60,7 +60,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -103,10 +103,11 @@ func stone_amount(id: String) -> int:
 func wood_amount(id: String) -> int:
 	return WOOD_PER_HIT+tool_tier(id)*2+skill_rank(id,"gather")*2 if survival_mode else WOOD_PER_HIT
 
-func gather_stone(id: String) -> bool:
+func gather_stone(id: String, limit: int=2147483647) -> bool:
 	var p := living(id)
 	if p.is_empty(): return false
-	var amount := stone_amount(id)
+	var amount := mini(stone_amount(id),limit)
+	if amount<=0: return false
 	p.stone=int(p.get("stone",0))+amount
 	gain(p,amount,0)
 	return true
@@ -173,10 +174,37 @@ func mine(id: String, amount: int) -> bool:
 	gain(p, amount * 2, amount)
 	return true
 
-func gather_wood(id: String) -> bool:
+func mine_raw(id: String, amount: int) -> bool:
+	var p := living(id)
+	if not survival_mode or p.is_empty() or tool_tier(id)<1 or amount<=0: return false
+	p.raw_iron=int(p.get("raw_iron",0))+amount
+	gain(p,amount*2,0)
+	return true
+
+func start_smelting(id: String, station: Dictionary) -> bool:
+	var p := living(id)
+	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or int(station.get("smelt_output",0))>0: return false
+	if int(p.get("raw_iron",0))<5 or int(p.wood)<2: return false
+	p.raw_iron-=5
+	p.wood-=2
+	station.smelt_left=10.0
+	station.smelt_output=5
+	return true
+
+func collect_smelting(id: String, station: Dictionary) -> bool:
+	var p := living(id)
+	var amount := int(station.get("smelt_output",0))
+	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or amount<=0: return false
+	station.smelt_output=0
+	p.iron+=amount
+	gain(p,5,0)
+	return true
+
+func gather_wood(id: String, limit: int=2147483647) -> bool:
 	var p := living(id)
 	if p.is_empty(): return false
-	var amount := wood_amount(id)
+	var amount := mini(wood_amount(id),limit)
+	if amount<=0: return false
 	p.wood += amount
 	gain(p,amount*2,amount)
 	return true
@@ -318,7 +346,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"tool_tier":tool_tier(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

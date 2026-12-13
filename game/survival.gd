@@ -342,7 +342,7 @@ func update_market() -> void:
 	if active_shop in ["craft","bench"]:
 		if is_instance_valid(ammo_button): ammo_button.disabled=not bench_access() or int(p.iron)<RULES.SURVIVAL_AMMO_COST
 		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
-		market_status.text+="\nCarvao %d | Aco %d" % [int(p.get("coal",0)),int(p.get("steel",0))]
+		market_status.text+="\nCarvao %d | Aco %d | Cobre bruto %d | Cobre %d" % [int(p.get("coal",0)),int(p.get("steel",0)),int(p.get("raw_copper",0)),int(p.get("copper",0))]
 		market_status.text+="\n"+world.rules.equipment_status("local")
 		for key in equipment_buttons:
 			var disabled: bool=not bench_access()
@@ -418,6 +418,8 @@ func tick(dt: float) -> void:
 			"skills": open_market(false)
 			"bench": furniture.use("bench")
 			"furnace": furniture.use("furnace")
+			"generator": furniture.use("generator")
+			"lamp": furniture.use("lamp")
 			"fish": homestead.start_fishing()
 			"chicken": homestead.tend()
 			"chest": furniture.use("chest")
@@ -426,6 +428,7 @@ func tick(dt: float) -> void:
 			"save": save_world()
 	homestead.tick(dt)
 	furniture.tick_furnaces(dt)
+	furniture.tick_power(dt)
 	trap_clock+=dt
 	if trap_clock>=0.15:
 		trap_clock=0.0
@@ -510,7 +513,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":9,"minerals_011":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":9,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -532,7 +535,7 @@ func save_world(notify: bool=true) -> bool:
 func restore(record: Dictionary) -> void:
 	world.rules.time=float(record.time)
 	world.rules.players["local"]=record.player
-	for key in ["raw_iron","coal","steel","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
+	for key in ["raw_iron","coal","steel","raw_copper","copper","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)
 	seeds=int(record.seeds)
@@ -569,6 +572,7 @@ func restore(record: Dictionary) -> void:
 		var crate: Node3D=world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))
 		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))
 	if not record.get("minerals_011",false): world.spawn_coal_deposits()
+	if not record.get("minerals_013",false): world.spawn_copper_deposits()
 
 
 func add_trap(at: Vector3, armed: bool=true) -> void:

@@ -81,7 +81,7 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 	var body: StaticBody3D=entry.body
 	body.collision_layer=0
 	body.collision_mask=0
-	if entry.kind in ["ore","coal"]: deposits.erase(root)
+	if entry.kind in ["ore","coal","copper"]: deposits.erase(root)
 	else: building_bounds.erase(entry.bounds)
 	navigation_dirty=true
 	if animate and entry.kind=="wood":
@@ -111,10 +111,10 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 		"stone":
 			amount=mini(left,rules.stone_amount(id))
 			ok=rules.gather_stone(id,amount)
-		"ore","coal":
+		"ore","coal","copper":
 			if rules.effective_tool_tier(id)<1: return {"requires_stone":true}
 			amount=mini(left,rules.mining_amount(id))
-			ok=rules.mine_coal(id,amount) if kind=="coal" else rules.mine_raw(id,amount)
+			ok=rules.mine_coal(id,amount) if kind=="coal" else (rules.mine_copper(id,amount) if kind=="copper" else rules.mine_raw(id,amount))
 	if not ok: return {}
 	resource_remaining[key]=left-amount
 	if left==amount: exhaust_resource(key,true)
@@ -213,6 +213,7 @@ func start_match(replica: bool) -> void:
 		if saved.is_empty():
 			for i in range(IRON_COUNT): spawn_iron(open_position())
 			spawn_coal_deposits()
+			spawn_copper_deposits()
 			for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
@@ -835,8 +836,23 @@ func spawn_coal_deposits() -> void:
 		var at := open_position()
 		if is_open(at) and spawn_is_clear(at,1.3) and survival.free_spot(at) and at.distance_to(player.position)>5.0: spawn_iron(at,"coal")
 
+func spawn_copper_deposits() -> void:
+	var count: int=0
+	for i in range(80):
+		if count>=18: break
+		var at: Vector3=open_position()
+		if not is_open(at) or not spawn_is_clear(at,1.3) or not survival.free_spot(at): continue
+		var blocked: bool=false
+		for piece in build_pieces:
+			if is_instance_valid(piece) and piece.position.distance_to(at)<3.0: blocked=true
+		for item in survival.furniture.pieces:
+			if item.at.distance_to(at)<2.5: blocked=true
+		if blocked: continue
+		spawn_iron(at,"copper")
+		count+=1
+
 func spawn_iron(p: Vector3, kind: String="ore") -> void:
-	if kind not in ["ore","coal"]: return
+	if kind not in ["ore","coal","copper"]: return
 	var n := Node3D.new()
 	add_child(n)
 	n.position=p
@@ -860,7 +876,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	for i in range(5):
 		var angle := TAU*float(i)/5.0+ore_rng.randf_range(-0.22,0.22)
 		var size := Vector3(ore_rng.randf_range(0.16,0.25),ore_rng.randf_range(0.10,0.18),0.16)
-		var vein := box(n,Vector3(cos(angle)*0.36,ore_rng.randf_range(0.43,0.60),sin(angle)*0.36),size,Color("161719") if kind=="coal" else Color("9ba9b3"))
+		var vein := box(n,Vector3(cos(angle)*0.36,ore_rng.randf_range(0.43,0.60),sin(angle)*0.36),size,Color("161719") if kind=="coal" else (Color("b97748") if kind=="copper" else Color("9ba9b3")))
 		vein.rotation=Vector3(ore_rng.randf_range(-0.6,0.6),angle,ore_rng.randf_range(-0.5,0.5))
 	if kind=="ore" and ore_rng.randi_range(0,2)==0:
 		model(n,"res://assets/car/debris-plate-a.glb",Vector3(0.29,0.08,0.28),0.21)
@@ -907,7 +923,7 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 			match str(gathered.kind):
 				"wood": event.wood_gain=gathered.amount
 				"stone": event.stone_gain=gathered.amount
-				"ore","coal":
+				"ore","coal","copper":
 					event.mineral_kind=gathered.kind
 					event.mined=true
 					event.ore_gain=gathered.amount
@@ -969,7 +985,7 @@ func confirm_attack(event: Dictionary) -> void:
 	if event.hit: show_hit(event.critical)
 	if event.get("requires_stone",false): message("Minerio: fabrique uma ferramenta de pedra primeiro (N)")
 	elif event.has("resource_left"):
-		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else "minerio bruto"))
+		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
 		var amount := int(event.wood_gain)+int(event.stone_gain)+int(event.ore_gain)
 		message("+%d %s | %s" % [amount,label,"fonte esgotada" if int(event.resource_left)==0 else "%d restantes" % int(event.resource_left)])
 	elif int(event.get("stone_gain",0))>0: message("+%d pedra | N: fabricar" % int(event.stone_gain))
@@ -1345,9 +1361,9 @@ func update_interaction_hint(dt: float) -> void:
 		if not resource_nodes.has(key): return
 		var left := resource_left(key)
 		var kind := str(resource_nodes[key].kind)
-		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else "Minerio bruto"))
+		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
 		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
-		if kind in ["ore","coal"] and rules.effective_tool_tier("local")==0:
+		if kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
 			interaction_hint.text=label+(" | repare a ferramenta na bancada (F8)" if rules.tool_tier("local")>0 else " | requer ferramenta de pedra (N)")
 		elif player.tool_mode:
 			interaction_hint.text="%s: %d restantes | CLIQUE +%d" % [label,left,mini(left,amount)]
@@ -1536,7 +1552,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | M Buscar sementes | F5 Salvar"
+	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | F11 Gerador | F12 Luz | M Sementes | F5 Salvar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -1651,7 +1667,7 @@ func draw_map() -> void:
 	for c in cars:
 		if is_instance_valid(c): minimap.draw_circle(map_pos(c.position),3,Color("76b2ef"))
 	for n in deposits:
-		if is_instance_valid(n): minimap.draw_circle(map_pos(n.position),2,Color("514944") if n.get_meta("mineral_kind","ore")=="coal" else Color("aab5bd"))
+		if is_instance_valid(n): minimap.draw_circle(map_pos(n.position),2,Color("514944") if n.get_meta("mineral_kind","ore")=="coal" else (Color("b97748") if n.get_meta("mineral_kind","ore")=="copper" else Color("aab5bd")))
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			minimap.draw_rect(Rect2(map_pos(piece.position)-Vector2(1,1),Vector2(2,2)),Color("d6a76e"))

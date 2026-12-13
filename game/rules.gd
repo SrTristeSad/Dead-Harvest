@@ -45,6 +45,7 @@ const ARMOR_LIFE := [0, 100, 220]
 const ARMOR_REDUCTION := [0.0, 0.25, 0.40]
 const SMELT_RECIPES = {
 	"iron":{"name":"Ferro refinado","input":"raw_iron","amount":5,"output":"iron","yield":5,"seconds":10.0},
+	"copper":{"name":"Cobre refinado","input":"raw_copper","amount":5,"output":"copper","yield":5,"seconds":12.0},
 	"steel":{"name":"Aco","input":"iron","amount":5,"output":"steel","yield":3,"seconds":18.0},
 }
 const GEAR = {
@@ -73,7 +74,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -273,6 +274,13 @@ func mine_coal(id: String, amount: int) -> bool:
 	gain(p,amount*2,0)
 	return true
 
+func mine_copper(id: String, amount: int) -> bool:
+	var p: Dictionary=living(id)
+	if not survival_mode or p.is_empty() or effective_tool_tier(id)<1 or amount<=0: return false
+	p.raw_copper=int(p.get("raw_copper",0))+amount
+	gain(p,amount*2,0)
+	return true
+
 func start_smelting(id: String, station: Dictionary, recipe: String="iron", fuel: String="wood") -> bool:
 	var p := living(id)
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or int(station.get("smelt_output",0))>0: return false
@@ -295,7 +303,7 @@ func collect_smelting(id: String, station: Dictionary) -> bool:
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or amount<=0: return false
 	station.smelt_output=0
 	var key: String=str(station.get("smelt_kind","iron"))
-	if key not in ["iron","steel"]: key="iron"
+	if key not in ["iron","steel","copper"]: key="iron"
 	p[key]=int(p.get(key,0))+amount
 	gain(p,8 if key=="steel" else 5,0)
 	return true
@@ -450,7 +458,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"tool_tier":effective_tool_tier(id),"equipment_status":equipment_status(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"raw_copper":p.get("raw_copper",0),"copper":p.get("copper",0),"tool_tier":effective_tool_tier(id),"equipment_status":equipment_status(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

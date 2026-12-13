@@ -1,4 +1,4 @@
-# Dead Harvest 0.12 — Equipamentos e reparos
+# Dead Harvest 0.13 — Cobre e energia
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -49,3 +49,13 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Ferramentas de pedra, ferro e aco: 90/180/300 acertos uteis respectivamente. Ao esgotar, usa reserva de madeira (pedra desgastada) ou pedra (ferro/aco desgastados); a reserva nao se desgasta e permite obter material de reparo. A bancada restaura a ferramenta avancada, com custo proporcional ao desgaste: ate 4 pedra, 6 ferro ou 4 aco. Armaduras custam ate 8 ferro ou 6 aco para reparo. Reparos nao rendem XP.
 - Mochila Tab e bancada exibem durabilidade; HUD mostra usos restantes ou reserva basica. Equipamentos e desgaste sobrevivem a morte e salvamento. Dados anteriores sem desgaste recebem valores iniciais (sem armadura, ferramentas existentes intactas).
 - Teste novo: `godot --headless --path . -s tests/equipment_012_test.gd`. Nao executado neste ambiente. Valores de balanceamento provisorios.
+
+## Mudancas 0.13
+
+- Depósitos de cobre bruto (24 unidades por depósito), marcados em laranja no minimapa. Ferramenta de pedra ou superior.
+- F9: na fornalha, 5 cobre bruto + 1 carvão produzem 5 cobre refinado em 12 segundos.
+- F11: mirar no solo ou piso livre para construir gerador (12 ferro, 8 cobre, 3 aço); mirar no gerador a menos de 3,5 m para inserir 1 carvão e acrescentar 120 segundos de energia, até 600 segundos acumulados.
+- F12: construir luminária (3 ferro, 2 cobre); mirar nela de perto e alternar ligado/desligado. Alcance de 15 m de qualquer gerador abastecido. Sem cabos, sem limite individual de carga; combustível corre mesmo sem luminárias ligadas, mas somente durante o jogo.
+- Estoque de cobre, combustível e interruptores persistem no salvamento local. Limite compartilhado de 24 móveis. Mundos antigos recebem depósitos de cobre uma única vez; recomenda-se backup antes de migrar.
+- Modelos elétricos provisórios; cercas elétricas e automação ainda não implementadas.
+- Teste escrito: `godot --headless --path . --script res://tests/power_013_test.gd`. O executável Godot não está disponível neste ambiente; teste de execução pendente.

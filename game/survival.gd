@@ -1,8 +1,9 @@
 extends Node
 ## Offline survival loop. Uses simulation time; nothing advances while closed.
-const SAVE := "user://harvest_survival.save"
-const BACKUP := "user://harvest_survival.backup"
-const TEMP := "user://harvest_survival.tmp"
+const SAVE_STORE = preload("res://game/save_store.gd")
+const SAVE := SAVE_STORE.SAVE
+const BACKUP := SAVE_STORE.BACKUP
+const TEMP := SAVE_STORE.TEMP
 const RULES = preload("res://game/rules.gd")
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
@@ -643,12 +644,8 @@ func tick_electric_fences(dt: float) -> void:
 				break
 
 func read_save() -> Dictionary:
-	for path in [SAVE,BACKUP]:
-		var f := FileAccess.open(path,FileAccess.READ)
-		if f==null: continue
-		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13,14,15,16,17,18,19,20,21] and raw.has("seed") and raw.has("player"): return raw
-	return {}
+	var best: Dictionary=SAVE_STORE.inspect().best
+	return best.get("record",{})
 
 func save_world(notify: bool=true) -> bool:
 	if not is_instance_valid(world.player): return false
@@ -679,20 +676,9 @@ func save_world(notify: bool=true) -> bool:
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
 	var record := {"version":21,"resource_layout":world.resource_layout,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
-	var f := FileAccess.open(TEMP,FileAccess.WRITE)
-	if f==null:
-		world.message("Falha ao salvar")
-		return false
-	f.store_var(record,false)
-	f.flush()
-	f.close()
-	if FileAccess.file_exists(SAVE):
-		if FileAccess.file_exists(BACKUP): DirAccess.remove_absolute(BACKUP)
-		if DirAccess.rename_absolute(SAVE,BACKUP)!=OK:
-			world.message("Falha ao preparar backup")
-			return false
-	if DirAccess.rename_absolute(TEMP,SAVE)!=OK:
-		world.message("Falha ao salvar; backup preservado")
+	var result: Dictionary=SAVE_STORE.save(record)
+	if not bool(result.ok):
+		world.message(str(result.message))
 		return false
 	if notify: world.message("Mundo salvo")
 	return true

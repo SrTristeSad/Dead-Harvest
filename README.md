@@ -1,3 +1,9 @@
+# Dead Harvest 0.76 — Salvamento e recuperação
+
+**0.76:** salvamentos novos incluem revisão crescente e verificação SHA-256 do conteúdo. Antes de substituir o arquivo principal, o jogo grava e relê um temporário válido, preservando a cópia anterior verificada. Ao continuar, procura a revisão válida mais recente entre o principal, backup e temporários. Arquivos truncados, corrompidos ou estruturalmente inválidos são rejeitados; continuar não inicia silenciosamente um mundo novo. O menu pede confirmação para substituir um slot existente. O formato principal de dados continua 21; arquivos legados 9–21 continuam aceitos quando válidos. Não adiciona slots, serviço online ou novo formato de mundo.
+
+[Notas da versão 0.76](docs/CHANGELOG_0.76.md)
+
 # Dead Harvest 0.75 — Atividade dos zumbis e cenário
 
 **0.75:** zumbis comuns distantes e ociosos usam menos buscas de alvo e rotas de caminhada, com animações atualizadas cerca de 12 vezes por segundo. Aproximação do jogador, ruídos, dano e investigação restauram o ritmo normal; chefes, perseguições, retornos e ataques permanecem ativos. Física e colisões continuam em todos os ticks. Árvores, arbustos, pedras e bases de depósitos reutilizam oito malhas primitivas e materiais fixos de paleta; escala individual preserva a geometria original. Sem alteração de terreno, inventário, atributos, saves ou qualidade geométrica próxima.

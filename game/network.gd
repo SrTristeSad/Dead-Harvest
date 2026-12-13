@@ -3,6 +3,7 @@ extends Node
 const PORT := 24560
 const VERSION := 33
 const GRAPHICS = preload("res://game/graphics_quality.gd")
+const SAVE_STORE = preload("res://game/save_store.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const POSE = preload("res://game/pose_buffer.gd")
 const INTERPOLATION_DELAY := 0.15
@@ -83,10 +84,23 @@ func menu() -> void:
 	var button:=Button.new()
 	button.text="Novo mundo"
 	panel.add_child(button)
-	button.pressed.connect(start.bind("solo"))
+	var slot: Dictionary=SAVE_STORE.inspect()
+	var confirm := ConfirmationDialog.new()
+	lobby.add_child(confirm)
+	confirm.title="Novo mundo"
+	confirm.dialog_text="A partida atual será substituída no próximo salvamento. Criar um novo mundo?"
+	confirm.confirmed.connect(func():
+		world.resume_requested=false
+		start("solo"))
+	button.pressed.connect(func():
+		if int(SAVE_STORE.inspect().present)>0: confirm.popup_centered()
+		else:
+			world.resume_requested=false
+			start("solo"))
 	var resume:=Button.new()
 	resume.text="Continuar mundo salvo"
-	resume.disabled=not FileAccess.file_exists("user://harvest_survival.save") and not FileAccess.file_exists("user://harvest_survival.backup")
+	resume.disabled=slot.best.is_empty()
+	if not slot.best.is_empty() and slot.best.path!=SAVE_STORE.SAVE: resume.text="Recuperar mundo salvo"
 	resume.pressed.connect(func():
 		world.resume_requested=true
 		start("solo"))
@@ -97,6 +111,8 @@ func menu() -> void:
 	quit_button.pressed.connect(func(): get_tree().quit())
 	status=Label.new()
 	status.text="F5 salva | F10 salva e retorna ao menu. Novo mundo substitui o slot quando salvo."
+	if int(slot.present)>0 and slot.best.is_empty(): status.text="Nenhum salvamento válido. Os arquivos existentes não foram alterados."
+	elif not slot.best.is_empty() and slot.best.path!=SAVE_STORE.SAVE: status.text="Cópia válida encontrada. Recuperar mundo salvo mantém a partida existente."
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(status)
 
@@ -108,8 +124,10 @@ func start(choice: String) -> void:
 	if choice!="solo" or world.started: return
 	mode="solo"
 	names["local"]="Jogador"
-	if is_instance_valid(lobby): lobby.queue_free()
-	world.start_match(false)
+	if world.start_match(false):
+		if is_instance_valid(lobby): lobby.queue_free()
+	elif is_instance_valid(status):
+		status.text="Não foi possível carregar uma cópia válida. Nenhum mundo novo foi iniciado."
 
 func connected() -> void:
 	if mode=="client": hello.rpc_id(1,VERSION,local_name)

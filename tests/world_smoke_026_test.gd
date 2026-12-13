@@ -188,8 +188,10 @@ func run() -> void:
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
+	check(int(saved.get("save_revision",0))>0 and world.survival.SAVE_STORE.inspect().best.checked,"save checksum and revision verified")
 	check(world.survival.save_world(false) and FileAccess.file_exists("user://harvest_survival.backup"), "second save preserves backup")
 	# Capture the second save; objective updates are included by the production saver.
+	check(world.survival.SAVE_STORE.read_candidate(world.survival.BACKUP).revision==int(saved.save_revision),"backup contains previous revision")
 	saved = world.survival.read_save()
 	var expected_player: Dictionary = saved.player.duplicate(true)
 	var expected_remaining: Dictionary = saved.resource_remaining.duplicate(true)
@@ -200,6 +202,14 @@ func run() -> void:
 	var expected_resources: Array=world.resource_nodes.keys()
 	expected_resources.sort()
 	check(int(saved.get("resource_layout",0))==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout recorded")
+	# Simulate interruption after a complete temporary write; recover the actual world.
+	var pending: Dictionary=saved.duplicate(true)
+	pending.save_revision=int(saved.save_revision)+1
+	check(world.survival.SAVE_STORE.write_candidate(world.survival.TEMP,pending)==OK,"complete world staged for recovery")
+	var file := FileAccess.open(world.survival.SAVE,FileAccess.WRITE)
+	file.store_32(500)
+	file.close()
+	check(world.survival.SAVE_STORE.inspect().best.path==world.survival.TEMP,"real slot recovers verified temporary")
 	world.free()
 	await process_frame
 	world = new_world(true)

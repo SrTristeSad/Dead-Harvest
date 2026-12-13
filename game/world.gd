@@ -321,8 +321,15 @@ func _ready() -> void:
 	add_child(settings_menu)
 	network.menu()
 
-func start_match(replica: bool) -> void:
-	if started or replica: return
+func start_match(replica: bool) -> bool:
+	if started or replica: return false
+	var saved: Dictionary={}
+	var recovered: bool=false
+	if resume_requested:
+		var best: Dictionary=SURVIVAL.SAVE_STORE.inspect().best
+		if best.is_empty(): return false
+		saved=best.record
+		recovered=best.path!=SURVIVAL.SAVE_STORE.SAVE
 	started=true
 	rules.survival_mode=true
 	if settings_open(): settings_menu.close()
@@ -334,7 +341,6 @@ func start_match(replica: bool) -> void:
 	survival=SURVIVAL.new()
 	survival.world=self
 	add_child(survival)
-	var saved: Dictionary=survival.read_save() if resume_requested else {}
 	resource_layout=RESOURCE_DISTRIBUTION.layout_from_save(saved)
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
@@ -397,7 +403,8 @@ func start_match(replica: bool) -> void:
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
-	message("Dead Harvest | 1–2: mãos | Tab: inventário | N: fabricar")
+	message("Mundo recuperado de uma cópia válida | F5 salva" if recovered else "Dead Harvest | 1–2: mãos | Tab: inventário | N: fabricar")
+	return true
 
 func roadside_vehicle_clear(point: Vector2) -> bool:
 	var p := Vector3(point.x,0,point.y)

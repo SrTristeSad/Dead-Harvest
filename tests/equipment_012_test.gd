@@ -37,6 +37,7 @@ func _initialize() -> void:
 	assert(rules.armor_remaining("local")==100)
 	p.tool_tier=3
 	p.steel=12
+	RULES.BLUEPRINTS.learn(p,["steel_armor"])
 	assert(rules.craft_armor("local","steel_armor",true).contains("equipada") and p.steel==0)
 	assert(not rules.hurt("local",20) and p.hp==51 and rules.armor_remaining("local")==212)
 	assert(rules.snapshot("local").equipment_status.contains("Armadura de aco"))

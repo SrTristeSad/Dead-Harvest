@@ -4,6 +4,7 @@ const SAVE := "user://harvest_survival.save"
 const BACKUP := "user://harvest_survival.backup"
 const TEMP := "user://harvest_survival.tmp"
 const RULES = preload("res://game/rules.gd")
+const BLUEPRINTS = preload("res://game/blueprints.gd")
 const GROW_SECONDS := 95.0
 const CROPS := {
 	"greens":{"name":"Hortalicas","grow":95.0,"yield":3,"color":Color("649946")},
@@ -78,18 +79,33 @@ func make_exploration() -> void:
 
 func spawn_exploration_loot() -> void:
 	settlement.spawn_site_loot()
+	BLUEPRINTS.migrate(world.rules.players["local"],[],settlement.sites.size())
 
-func on_site_recovered(id: int) -> void:
-	if id>=0 and id<settlement.sites.size() and id not in recovered_sites:
-		recovered_sites.append(id)
-		world.rules.gain(world.rules.living("local"),25,0)
-		world.message("Suprimentos recuperados! +25 XP")
+func site_blueprints(id: int) -> Array[String]:
+	return BLUEPRINTS.for_site(id,settlement.sites.size())
+
+func on_site_recovered(id: int) -> String:
+	if id<0 or id>=settlement.sites.size() or id in recovered_sites: return ""
+	var state: Dictionary=world.rules.living("local")
+	if state.is_empty(): return ""
+	recovered_sites.append(id)
+	var learned: Array[String]=BLUEPRINTS.learn(state,site_blueprints(id))
+	world.rules.gain(state,25,0)
+	var feedback := " | Local explorado: +25 XP"
+	if not learned.is_empty(): feedback+=" | Projetos: "+BLUEPRINTS.describe(learned)
+	return feedback
+
+func blueprint_status(state: Dictionary) -> String:
+	var known: Array[String]=[]
+	for key in BLUEPRINTS.ORDER:
+		if BLUEPRINTS.known(state,key): known.append(str(key))
+	return "Projetos %d/%d: %s" % [known.size(),BLUEPRINTS.ORDER.size(),BLUEPRINTS.describe(known) if not known.is_empty() else "Explore os locais laranja do mapa"]
 
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
 	var goal := "Colete madeira e pedra com 1, depois N"
 	if int(p.get("tool_tier",0))>=1: goal="Minere e funda ferro na fornalha (F9); bancada (F8)"
-	if world.rules.gun_owned("local"): goal="Explore, construa e melhore as habilidades"
+	if world.rules.gun_owned("local"): goal=blueprint_status(p)
 	return "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]
 
 func forage() -> void:
@@ -346,6 +362,7 @@ func update_market() -> void:
 		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
 		market_status.text+="\nCarvao %d | Aco %d | Cobre bruto %d | Cobre %d" % [int(p.get("coal",0)),int(p.get("steel",0)),int(p.get("raw_copper",0)),int(p.get("copper",0))]
 		market_status.text+="\n"+world.rules.equipment_status("local")
+		market_status.text+="\n"+blueprint_status(p)
 		for key in equipment_buttons:
 			var disabled: bool=not bench_access()
 			if key in RULES.ARMOR_RECIPES:
@@ -353,13 +370,19 @@ func update_market() -> void:
 				disabled=disabled or world.rules.armor_tier("local")>=int(recipe.tier) or int(p.level)<int(recipe.level) or world.rules.tool_tier("local")<int(recipe.tool) or int(p.wood)<int(recipe.wood) or int(p.iron)<int(recipe.iron) or int(p.steel)<int(recipe.steel)
 			elif key=="repair_tool": disabled=disabled or int(p.get("tool_wear",0))<=0
 			elif key=="repair_armor": disabled=disabled or int(p.get("armor_wear",0))<=0
+			if key=="steel_armor":
+				var known: bool=BLUEPRINTS.known(p,key)
+				equipment_buttons[key].text="Armadura de aco | 12 aco + 6 madeira | Nv 6"+("" if known else " | Projeto desconhecido")
+				disabled=disabled or not known
 			equipment_buttons[key].disabled=disabled
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
 			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2) or (key=="steel_tool" and world.rules.tool_tier("local")>=3)
 			gear_buttons[key].text=(str(r.name)+" | "+("Equipar" if key in p.owned_weapons else "Fabricada")) if owned else "%s | %d madeira / %d pedra / %d ferro | Nv %d%s" % [r.name,r.wood,r.stone,r.iron,r.level," + bancada" if r.bench else ""]
 			if not owned and int(r.get("steel",0))>0: gear_buttons[key].text+=" | %d aco" % int(r.steel)
-			gear_buttons[key].disabled=bool(r.bench) and not owned and not bench_access()
+			var locked: bool=not owned and not BLUEPRINTS.known(p,str(key))
+			if locked: gear_buttons[key].text+=" | Projeto desconhecido"
+			gear_buttons[key].disabled=locked or (bool(r.bench) and not owned and not bench_access())
 	else:
 		market_status.text="Nivel %d | XP %d | Pontos disponiveis: %d\nGanhe XP coletando, fabricando, plantando e combatendo." % [int(p.level),int(p.xp),int(p.skill_points)]
 		for key in skill_buttons:
@@ -573,6 +596,7 @@ func restore(record: Dictionary) -> void:
 	harvested=int(record.harvested)
 	last_night=int(record.get("last_night",-1))
 	recovered_sites.assign(record.get("recovered_sites",[]))
+	BLUEPRINTS.migrate(world.rules.players["local"],recovered_sites,settlement.sites.size())
 	selected_crop=str(record.get("selected_crop","greens"))
 	if not CROPS.has(selected_crop): selected_crop="greens"
 	for kind in ["carrot","tomato"]:

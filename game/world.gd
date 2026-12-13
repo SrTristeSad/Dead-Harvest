@@ -1353,6 +1353,8 @@ func update_interaction_hint(dt: float) -> void:
 	var nearby := nearest_loot(player)
 	if is_instance_valid(nearby):
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
+		if is_instance_valid(survival) and nearby.has_meta("site_id"):
+			interaction_hint.text+=" | Projeto de fabricacao"
 		return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
@@ -2207,7 +2209,8 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if not LOOT.grant(rules.living(id),items): return "Coleta indisponível"
 	if rules.survival_mode: rules.gain(rules.living(id),5,0)
 	# Remove synchronously from the authority list before another request runs.
+	var site_feedback: String=""
 	if is_instance_valid(survival) and crate.has_meta("site_id"):
-		survival.on_site_recovered(int(crate.get_meta("site_id")))
+		site_feedback=survival.on_site_recovered(int(crate.get_meta("site_id")))
 	discard_loot(crate)
-	return "+ " + LOOT.describe(items)
+	return "+ " + LOOT.describe(items)+site_feedback

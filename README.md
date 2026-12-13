@@ -1,4 +1,4 @@
-# Dead Harvest 0.14 — Defesa elétrica e irrigação
+# Dead Harvest 0.16 — Projetos de fabricacao
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -75,3 +75,12 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - A distribuição de novos inimigos muda com o nível: corredores desde o nível 1 (15%); brutos a partir do 3; perseguidores a partir do 4. Invasões garantem um corredor na segunda vaga (nível 2+) e um bruto na terceira (nível 3+), se houver posições válidas. Limites de quantidade permanecem inalterados.
 - Barras de vida coloridas e nomes identificam variantes especiais; bruto usa o modelo Zombie_Chubby existente. Não foram importados novos personagens. O estado dos inimigos individuais continua não persistente: são recriados ao carregar conforme o nível salvo. Nenhum novo campo obrigatório de salvamento. Faça backup antes de atualizar.
 - Teste escrito: `godot --headless --path . --script res://tests/zombie_types_015_test.gd`. Sem Godot instalado, não foi possível executar GDScript, validar animações, navegação, colisões nem balanceamento em jogo. O código completo permanece no ZIP, não no GitHub.
+
+
+## Mudanças 0.16
+
+- Projetos de fabricação permanentes: rifle, arma pesada e armadura de aço. A bancada exige conhecimento do projeto além dos requisitos de nível, ferramenta e materiais existentes. Pistola, munição e ferramentas não dependem de projeto.
+- Recolher a caixa de suprimentos de um local abandonado com T libera seu projeto: oficina (rifle), depósito (arma pesada), acampamento (armadura de aço). A última localização gerada acumula os projetos restantes se houver menos de três. Na rara hipótese de nenhum local ser gerado, os projetos ficam conhecidos desde o início para não bloquear a evolução.
+- HUD e bancada exibem progresso de descoberta e receitas bloqueadas; o aviso de coleta identifica projetos aprendidos. O conhecimento não é perdido ao morrer; caixas não concedem o bônus de descoberta repetidamente.
+- Salvamentos anteriores: projetos dos locais já recuperados e equipamentos já fabricados são reconhecidos automaticamente. Formato de salvamento continua versão 9; faça backup antes de atualizar.
+- Teste escrito: `godot --headless --path . --script res://tests/blueprints_016_test.gd`. Atualizados os testes 0.09 e 0.12 para reconhecer os requisitos novos. Não foi possível executar o Godot neste ambiente.

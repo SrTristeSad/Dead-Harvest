@@ -37,6 +37,7 @@ func _initialize() -> void:
 	assert(g.spend_skill("local","combat") and g.tool_damage("local")==21)
 	assert(g.spend_skill("local","vitality") and g.max_health("local")==115)
 	assert(g.craft_gear("local","iron_tool",true).ends_with("fabricada!"))
+	RULES.BLUEPRINTS.learn(p,["rifle"])
 	assert(g.craft_gear("local","rifle",true).ends_with("fabricada!"))
 	assert(p.ammo==23 and p.clip==0 and p.weapon=="rifle")
 	assert(g.equip_gun("local","pistol") and p.ammo==23)

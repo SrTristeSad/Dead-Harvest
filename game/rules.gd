@@ -48,6 +48,7 @@ const SMELT_RECIPES = {
 	"copper":{"name":"Cobre refinado","input":"raw_copper","amount":5,"output":"copper","yield":5,"seconds":12.0},
 	"steel":{"name":"Aco","input":"iron","amount":5,"output":"steel","yield":3,"seconds":18.0},
 }
+const BLUEPRINTS = preload("res://game/blueprints.gd")
 const GEAR = {
 	"stone_tool":{"name":"Ferramenta de pedra","wood":4,"stone":8,"iron":0,"tier":0,"level":1,"bench":false},
 	"iron_tool":{"name":"Ferramenta de ferro","wood":6,"stone":0,"iron":12,"tier":1,"level":2,"bench":true},
@@ -74,7 +75,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -146,6 +147,7 @@ func craft_armor(id: String, key: String, bench: bool) -> String:
 	if not bench: return "Use a bancada (F8)"
 	var r: Dictionary=ARMOR_RECIPES[key]
 	if armor_tier(id)>=int(r.tier): return "Armadura ja fabricada; use reparo"
+	if not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tool): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tool)+1]
 	for material in ["wood","iron","steel"]:
 		if int(p.get(material,0))<int(r[material]): return "Materiais insuficientes"
@@ -215,6 +217,7 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	var r: Dictionary=GEAR[key]
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
+	if survival_mode and not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
 	for material in ["wood","stone","iron","steel"]:
 		if int(p.get(material,0))<int(r.get(material,0)): return "Materiais insuficientes"
 	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))

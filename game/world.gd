@@ -374,7 +374,7 @@ func make_daylight() -> void:
 	daylight_environment.background_mode=Environment.BG_SKY
 	daylight_environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	daylight_environment.ambient_light_sky_contribution=0.0
-	daylight_environment.reflected_light_source=Environment.REFLECTED_SOURCE_DISABLED
+	daylight_environment.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	var sky := Sky.new()
 	sky.radiance_size=Sky.RADIANCE_SIZE_32
 	daylight_sky=ProceduralSkyMaterial.new()

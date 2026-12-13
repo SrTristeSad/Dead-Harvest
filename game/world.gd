@@ -338,10 +338,11 @@ func start_match(replica: bool) -> void:
 		if saved.is_empty():
 			# Leave one hand free for the first stack of wood.
 			local_state.tools=[local_state.tools[0]]
-			spawn_loot_crate(terrain.grounded(player.position+Vector3(1.0,0,1.0)),{"food":2},0.0,true)
+			spawn_loot_crate(terrain.grounded(player.position+Vector3(1.0,0,1.0)),{"food":2,"seed_greens":2},0.0,true)
 		elif int(saved.get("version",0))<13 and not local_state.get("backpack",false):
 			# Old saves may have two tools and reserves; never discard those.
 			local_state.backpack=true
+		survival.initialize_farm_inventory(local_state,saved.is_empty())
 		RULES.CARRY.sync(local_state,not saved.is_empty())
 		player.tool_mode=not rules.gun_owned("local")
 		if is_instance_valid(inventory): inventory.apply_selected()
@@ -1200,7 +1201,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id"]:
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id","farm_slots"]:
 			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0

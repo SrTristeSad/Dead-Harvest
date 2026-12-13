@@ -414,6 +414,10 @@ func apply_selected() -> void:
 	elif key.begins_with("gun:") and world.rules.equip_gun("local",key.trim_prefix("gun:")):
 		p.tool_mode=false
 		p.empty_hand=false
+	elif key.begins_with("stack:") and is_instance_valid(world.survival):
+		var kind: String=str(CARRY.stack(own,key).get("kind",""))
+		if kind.begins_with("seed_") and world.survival.CROPS.has(kind.trim_prefix("seed_")):
+			world.survival.selected_crop=kind.trim_prefix("seed_")
 	p.preview_tap=false
 
 func activate_slot(index: int) -> void:

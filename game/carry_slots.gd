@@ -6,7 +6,7 @@ const PACK := 16
 const QUICK := 8
 const PACK_WOOD := 12
 const PACK_STONE := 0
-const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64}
+const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16}
 
 static func catalog(p: Dictionary) -> Array[String]:
 	var result: Array[String]=[]
@@ -115,6 +115,33 @@ static func space_for(p: Dictionary, kind: String) -> int:
 			var record := stack(p,key)
 			if record.get("kind","")==kind: free+=int(LIMITS[kind])-int(record.count)
 	return free
+
+# Apply multi-item recipes/harvests atomically: consume inputs before checking
+# outputs, and never change the live inventory when a result will not fit.
+static func try_change(p: Dictionary, changes: Dictionary) -> bool:
+	if p.is_empty(): return false
+	var trial: Dictionary=p.duplicate(true)
+	for kind in changes:
+		if not LIMITS.has(kind): return false
+		var delta: int=int(changes[kind])
+		if delta<0:
+			if int(trial.get(kind,0)) < -delta: return false
+			trial[kind]=int(trial.get(kind,0))+delta
+	for kind in changes:
+		var delta: int=int(changes[kind])
+		if delta<=0: continue
+		if space_for(trial,str(kind))<delta: return false
+		trial[kind]=int(trial.get(kind,0))+delta
+	for kind in changes: p[kind]=int(trial.get(kind,0))
+	if p.has("carry_slots"): sync(p)
+	return true
+
+# Import legacy farming counters once. Existing overflow is preserved by sync.
+static func migrate_farming(p: Dictionary, totals: Dictionary) -> void:
+	if p.get("farm_slots",false): return
+	for kind in ["seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato"]:
+		p[kind]=maxi(0,int(totals.get(kind,0)))
+	p.farm_slots=true
 
 static func split(p: Dictionary, index: int) -> bool:
 	sync(p)

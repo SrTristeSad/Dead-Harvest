@@ -74,8 +74,9 @@ func craft(kind: String) -> String:
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
 			var crop := kind.trim_prefix("cook_")
 			if survival.crop_count(crop)<2: return "Precisa de 2 vegetais"
-			survival.add_crop(crop,-2)
-			p.food+=1
+			var changes: Dictionary={"food":1}
+			changes[crop]=-2
+			if not RULES.CARRY.try_change(p,changes): return "Sem espaço para a refeição"
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"cook_fish", "cook_egg":

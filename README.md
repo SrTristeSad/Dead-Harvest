@@ -1,4 +1,15 @@
-# Dead Harvest 0.30 — Descarte de equipamentos
+# Dead Harvest 0.31 — Agricultura no inventário
+
+## Atualização 0.31
+
+- Hortaliças, cenouras e tomates ocupam pilhas de até 16; suas sementes, até 32. Podem ser movidos, divididos, descartados e recolhidos como os demais recursos.
+- Selecione uma pilha de sementes na barra rápida para escolher o cultivo; I continua plantando/colhendo. Procurar sementes com M só consome a busca se houver espaço.
+- A colheita exige espaço para todos os vegetais e a semente devolvida; não remove a plantação quando a mochila está cheia. Cozinhar vegetais exige espaço para a refeição após consumir os ingredientes.
+- Partidas novas guardam as duas sementes iniciais na caixa de suprimentos próxima ao jogador, deixando a segunda mão livre para madeira. Partidas anteriores migram os seis contadores uma vez, preservando excedentes na reserva de compatibilidade. Sementes e vegetais agora caem na caixa de morte junto aos recursos.
+- Salvamento 15 aceita versões 9–15. Peixes, ovos, mudas, galinhas e armazenamento ainda não foram migrados. A capacidade ainda não é universal.
+- Teste `tests/farming_slots_031_test.gd` cobre capacidade, troca atômica, migração e descarte. Godot indisponível no ambiente: teste e compilação ainda não executados.
+
+## Histórico 0.30
 
 ## Atualização 0.30
 

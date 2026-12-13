@@ -78,8 +78,6 @@ func flat_delta(p: Vector3) -> Vector3:
 
 func valid_prey(n: Node3D) -> bool:
 	if not is_instance_valid(n) or n.is_queued_for_deletion(): return false
-	if n.has_meta("resident_id"):
-		return is_instance_valid(world.survival) and world.survival.social.alive(str(n.get_meta("resident_id")))
 	var id := "local" if n==world.player else str(n.get("player_id"))
 	if world.rules.living(id).is_empty(): return false
 	return world.safe<=0 if n==world.player else float(n.get("invulnerable"))<=0
@@ -103,14 +101,6 @@ func find_prey() -> void:
 		if distance< (42.0 if boss else 18.0) and weighted<best and can_see_target(n):
 			best=weighted
 			selected=n
-	if is_instance_valid(world.survival):
-		for n in world.survival.social.targets():
-			if not valid_prey(n) or home_distance(n.global_position)>leash_radius(): continue
-			var distance := flat_delta(n.global_position).length()
-			var weighted := distance*0.85 if n==prey else distance
-			if distance<(42.0 if boss else 18.0) and weighted<best and can_see_target(n):
-				best=weighted
-				selected=n
 	if selected!=null and selected!=prey:
 		if not is_instance_valid(prey): chase_elapsed=0.0
 		prey=selected
@@ -182,10 +172,7 @@ func _physics_process(dt: float) -> void:
 					barrier_target.hit(24 if boss else 9)
 				barrier_target=null
 			elif distance <= reach + 0.25 and absf(target.y - global_position.y) < 2.0 and can_see_target(prey):
-				if prey.has_meta("resident_id"):
-					world.survival.social.hurt(str(prey.get_meta("resident_id")),24 if boss else 9)
-				else:
-					world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),24 if boss else 9)
+				world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),24 if boss else 9)
 			recovery = 0.75 if boss else 0.9
 	elif stagger > 0 or recovery > 0:
 		face(delta, dt)

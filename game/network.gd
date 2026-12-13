@@ -64,11 +64,11 @@ func menu() -> void:
 	panel.add_theme_constant_override("separation",12)
 	center.add_child(panel)
 	var title:=Label.new()
-	title.text="DEAD HARVEST  /  0.02"
+	title.text="DEAD HARVEST  /  0.09"
 	title.add_theme_font_size_override("font_size",36)
 	panel.add_child(title)
 	var desc:=Label.new()
-	desc.text="Sobrevivência rural | Um jogador | Offline\nBase técnica em desenvolvimento."
+	desc.text="Sobrevivência | Fabricação | Um jogador offline\nBase técnica em desenvolvimento."
 	panel.add_child(desc)
 	var quality := OptionButton.new()
 	quality_option=quality
@@ -86,7 +86,7 @@ func menu() -> void:
 	button.pressed.connect(start.bind("solo"))
 	var resume:=Button.new()
 	resume.text="Continuar mundo salvo"
-	resume.disabled=not FileAccess.file_exists("user://harvest.save") and not FileAccess.file_exists("user://harvest.backup")
+	resume.disabled=not FileAccess.file_exists("user://harvest_survival.save") and not FileAccess.file_exists("user://harvest_survival.backup")
 	resume.pressed.connect(func():
 		world.resume_requested=true
 		start("solo"))

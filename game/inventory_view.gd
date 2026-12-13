@@ -31,8 +31,9 @@ static func view(state: Dictionary, perks: Array, normal_weapon: String, tool: b
 	var max_hp := int(state.get("max_hp",100))
 	var legend := bool(state.get("legend",false))
 	var alive := bool(state.get("alive",false))
+	var owned := bool(state.get("gun_owned",true))
 	var loading := bool(state.get("reloading",false))
-	return {"weapon":WEAPON_NAMES.get(weapon,weapon),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(active.capacity),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and iron>=cost,"can_reload":alive and not loading and clip<int(active.capacity) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
+	return {"weapon":WEAPON_NAMES.get(weapon,weapon) if owned else "Sem arma", "owned":owned,"stone":int(state.get("stone",0)),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(active.capacity),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and owned and iron>=cost,"can_reload":alive and owned and not loading and clip<int(active.capacity) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
 
 func style(selected: bool=false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -107,7 +108,7 @@ func _ready() -> void:
 	var grid := HBoxContainer.new()
 	grid.add_theme_constant_override("separation",8)
 	body.add_child(grid)
-	for item in [["iron","FERRO"],["wood","MADEIRA"],["food","COMIDA"],["hp","VIDA"]]:
+	for item in [["iron","FERRO"],["stone","PEDRA"],["wood","MADEIRA"],["food","COMIDA"],["hp","VIDA"]]:
 		var card := PanelContainer.new()
 		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		card.add_theme_stylebox_override("panel",style())
@@ -164,8 +165,8 @@ func update_view() -> void:
 	quick_values[2].text="%s • %d" % [BUILD.NAMES[v.kind],v.wood]
 	quick_values[3].text="∞" if v.legend else "%d reserva" % v.ammo
 	quick_values[4].text="%d unidades" % v.food
-	quick_values[5].text="Ferro %d" % v.iron
-	for key in ["iron","wood","food"]: details[key].text=str(v[key])
+	quick_values[5].text="Ferro %d | Pedra %d" % [v.iron,v.stone]
+	for key in ["iron","stone","wood","food"]: details[key].text=str(v[key])
 	details.hp.text="%d/%d" % [v.hp,v.max_hp]
 	details.weapon.text="%s%s" % [v.weapon,"  •  %ds restantes | arma normal: %s" % [v.legend_left,v.normal] if v.legend else ""]
 	details.ammo.text="Carregador %d/%d  |  Reserva %s%s" % [v.clip,v.capacity,"infinita (normal: %d)" % v.ammo if v.legend else str(v.ammo),"  |  Recarga %d%%" % v.reload_pct if v.loading else ""]
@@ -176,7 +177,7 @@ func update_view() -> void:
 	buttons.reload.disabled=not v.can_reload
 	buttons.eat.disabled=not v.can_eat
 	buttons.pick.disabled=not v.can_equip
-	buttons.gun.disabled=not v.can_equip
+	buttons.gun.disabled=not v.can_equip or not v.owned
 	for i in range(piece_buttons.size()):
 		piece_buttons[i].disabled=not v.can_equip
 		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else Color.WHITE

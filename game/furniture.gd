@@ -2,8 +2,8 @@ extends RefCounted
 ## Local furniture and durable storage. No world simulation while offline.
 const CAPACITY := 240
 const LIMIT := 12
-const KEYS := ["wood","iron","food","ammo"]
-const LABELS := {"wood":"Madeira","iron":"Ferro","food":"Comida","ammo":"Municao"}
+const KEYS := ["wood","stone","iron","food","ammo"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -55,7 +55,7 @@ func placement(hit: Dictionary, kind: String) -> Vector3:
 		if absf(at.x-body.position.x)>0.9 or absf(at.z-body.position.z)>0.9: return Vector3.INF
 		at.y=body.position.y+0.18
 	else: at.y=ground.y
-	var size := Vector3(1.15,0.66,0.84) if kind=="chest" else Vector3(0.95,0.52,1.8)
+	var size := Vector3(1.15,0.66,0.84) if kind=="chest" else (Vector3(1.4,1.0,0.8) if kind=="bench" else Vector3(0.95,0.52,1.8))
 	if not w.terrain.flat_area(Rect2(Vector2(at.x-size.x/2,at.z-size.z/2),Vector2(size.x,size.z))): return Vector3.INF
 	var shape := BoxShape3D.new()
 	shape.size=size
@@ -71,7 +71,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 	var node := Node3D.new()
 	w.add_child(node)
 	node.position=at
-	var size := Vector3(1.1,0.65,0.8) if kind=="chest" else Vector3(0.95,0.48,1.8)
+	var size := Vector3(1.1,0.65,0.8) if kind=="chest" else (Vector3(1.4,1.0,0.8) if kind=="bench" else Vector3(0.95,0.48,1.8))
 	var body: StaticBody3D=w.collider(node,Vector3(0,size.y/2,0),size)
 	body.set_meta("furniture_index",pieces.size())
 	if kind=="chest":
@@ -80,17 +80,20 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 		for x in [-0.38,0.38]:
 			w.box(node,Vector3(x,0.32,0.415),Vector3(0.09,0.6,0.04),Color("505759"))
 		w.box(node,Vector3(0,0.46,0.43),Vector3(0.14,0.15,0.07),Color("d0ae62"))
+	elif kind=="bench":
+		w.model(node,"res://assets/furniture/table.glb",Vector3.ZERO,0.95,1.4)
+		w.model(node,"res://assets/survival/Axe.fbx",Vector3(0.3,0.97,0),0.28)
 	else:
 		w.box(node,Vector3(0,0.14,0),Vector3(0.95,0.28,1.8),Color("795332"))
 		w.box(node,Vector3(0,0.33,0),Vector3(0.91,0.18,1.72),Color("c8bfaa"))
 		w.box(node,Vector3(0,0.43,0.25),Vector3(0.91,0.1,1.15),Color("596e6b"))
 		w.box(node,Vector3(0,0.46,-0.61),Vector3(0.75,0.15,0.42),Color("e7dfcf"))
 	var label := Label3D.new()
-	label.position.y=0.95
+	label.position.y=1.35 if kind=="bench" else 0.95
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size=0.004
 	label.font_size=32
-	label.text="BAU | F2" if kind=="chest" else "CAMA | F3"
+	label.text="BAU | F2" if kind=="chest" else ("BANCADA | N" if kind=="bench" else "CAMA | F3")
 	node.add_child(label)
 	var clean := {}
 	for key in KEYS: clean[key]=clampi(int(stock.get(key,0)),0,CAPACITY)
@@ -104,9 +107,10 @@ func use(kind: String) -> void:
 	var index := aimed_index(hit)
 	if index>=0 and index<pieces.size():
 		if pieces[index].kind!=kind:
-			w.message("F2: bau | F3: cama")
+			w.message("F2: bau | F3: cama | F8: bancada")
 			return
 		if kind=="chest": open(index)
+		elif kind=="bench": survival.open_market(true)
 		else:
 			active_bed=index
 			update_beds()
@@ -119,7 +123,7 @@ func use(kind: String) -> void:
 	if at==Vector3.INF:
 		w.message("Mire em solo plano ou centro de piso livre, a distancia")
 		return
-	var cost := 12 if kind=="chest" else 16
+	var cost := 12 if kind=="chest" else (12 if kind=="bench" else 16)
 	if not w.rules.pay_wood("local",cost):
 		w.message("Precisa de %d madeira" % cost)
 		return
@@ -127,7 +131,7 @@ func use(kind: String) -> void:
 	if kind=="bed":
 		active_bed=pieces.size()-1
 		update_beds()
-	w.message("Bau construido. Mire e use F2." if kind=="chest" else "Cama instalada. Renascimento definido.")
+	w.message("Bau construido. Mire e use F2." if kind=="chest" else ("Bancada construida. N para fabricar perto dela." if kind=="bench" else "Cama instalada. Renascimento definido."))
 
 func bounds() -> Array:
 	var result: Array=[]
@@ -146,7 +150,7 @@ func dismantle() -> void:
 		return
 	var pack: Dictionary=w.rules.living("local")
 	if pack.is_empty(): return
-	pack.wood+=6 if item.kind=="chest" else 8
+	pack.wood+=6 if item.kind in ["chest","bench"] else 8
 	item.body.collision_layer=0
 	item.node.queue_free()
 	pieces.remove_at(index)
@@ -251,7 +255,7 @@ func record() -> Dictionary:
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
-		if item.size()==3 and item[0] in ["chest","bed"] and pieces.size()<LIMIT: add_piece(item[0],item[1],item[2])
+		if item.size()==3 and item[0] in ["chest","bed","bench"] and pieces.size()<LIMIT: add_piece(item[0],item[1],item[2])
 	active_bed=int(data.get("bed",-1))
 	if active_bed<0 or active_bed>=pieces.size() or pieces[active_bed].kind!="bed": active_bed=-1
 	update_beds()

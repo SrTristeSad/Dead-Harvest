@@ -57,7 +57,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				tool_mode=true
 			KEY_2:
 				build_mode=false
-				tool_mode=false
+				if world.rules.gun_owned("local"): tool_mode=false
+				else: world.message("Fabrique uma arma no menu N")
 			KEY_L:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 					flashlight_enabled=not flashlight_enabled
@@ -81,11 +82,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F4:
 				if is_instance_valid(world.survival): world.survival.request("dismantle")
 			KEY_F7:
-				if is_instance_valid(world.survival): world.survival.request("social")
+				if is_instance_valid(world.survival): world.survival.request("skills")
 			KEY_F8:
-				if is_instance_valid(world.survival): world.survival.request("home")
+				if is_instance_valid(world.survival): world.survival.request("bench")
 			KEY_M:
-				if is_instance_valid(world.survival): world.survival.request("market")
+				if is_instance_valid(world.survival): world.survival.request("forage")
 			KEY_K:
 				if is_instance_valid(world.survival): world.survival.request("camp")
 			KEY_U:

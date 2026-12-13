@@ -25,6 +25,26 @@ const EVOLUTION_LABELS = {
 	"prospector":"Prospector | +2 ferro por golpe", "field_medic":"Socorrista | +15 HP por comida",
 }
 const WOOD_PER_HIT := 4
+const SURVIVAL_XP = [0,30,84,162,264,390,540,714,912,1134,1380,1650,1944,2262,2604,2970,3360,3774,4212,4674,5160,5670]
+const SKILLS = {
+	"gather":{"name":"Coleta","desc":"+2 madeira e +1 pedra por grau"},
+	"mining":{"name":"Mineracao","desc":"+2 ferro por grau"},
+	"combat":{"name":"Combate","desc":"+15% dano por grau"},
+	"vitality":{"name":"Vitalidade","desc":"+15 vida maxima por grau"},
+	"agility":{"name":"Agilidade","desc":"+8% velocidade por grau"},
+	"farming":{"name":"Agricultura","desc":"+1 produto por colheita por grau"},
+	"survival":{"name":"Sobrevivencia","desc":"-10% consumo de fome/sede por grau"},
+}
+const TOOL_NAMES = ["Ferramenta de madeira","Ferramenta de pedra","Ferramenta de ferro"]
+const GEAR = {
+	"stone_tool":{"name":"Ferramenta de pedra","wood":4,"stone":8,"iron":0,"tier":0,"level":1,"bench":false},
+	"iron_tool":{"name":"Ferramenta de ferro","wood":6,"stone":0,"iron":12,"tier":1,"level":2,"bench":true},
+	"pistol":{"name":"Pistola","wood":4,"stone":0,"iron":14,"tier":1,"level":2,"bench":true},
+	"rifle":{"name":"Rifle","wood":10,"stone":0,"iron":30,"tier":2,"level":4,"bench":true},
+	"heavy":{"name":"Arma pesada","wood":12,"stone":0,"iron":42,"tier":2,"level":6,"bench":true},
+}
+var survival_mode := false
+
 const LEGEND_DURATION = 180.0
 const BOSS_RESPAWN = 60.0
 var time := 0.0
@@ -36,6 +56,8 @@ var legend_until := 0.0
 
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
+	if survival_mode:
+		p.merge({"stone":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -44,26 +66,99 @@ func living(id: String) -> Dictionary:
 	return p if p.get("alive", false) else {}
 
 func gain(p: Dictionary, xp: int, score: int) -> void:
-	p.xp += xp
+	var old_level := int(p.level)
+	p.xp += maxi(0,xp)
 	p.score += score
-	for i in range(LEVEL_XP.size()):
-		if p.xp >= LEVEL_XP[i]: p.level = i + 1
+	var thresholds: Array=level_thresholds()
+	for i in range(thresholds.size()):
+		if int(p.xp) >= int(thresholds[i]): p.level = i + 1
+	if survival_mode: p.skill_points=int(p.get("skill_points",0))+maxi(0,int(p.level)-old_level)
+
+func level_thresholds() -> Array:
+	return SURVIVAL_XP if survival_mode else LEVEL_XP
+
+func skill_rank(id: String, key: String) -> int:
+	return clampi(int(players.get(id,{}).get("skills",{}).get(key,0)),0,3)
+
+func spend_skill(id: String, key: String) -> bool:
+	var p := living(id)
+	if not survival_mode or p.is_empty() or not SKILLS.has(key) or int(p.get("skill_points",0))<=0 or skill_rank(id,key)>=3: return false
+	p.skills[key]=skill_rank(id,key)+1
+	p.skill_points-=1
+	if key=="vitality": p.hp=mini(int(p.hp)+15,max_health(id))
+	return true
+
+func tool_tier(id: String) -> int:
+	return clampi(int(players.get(id,{}).get("tool_tier",0)),0,2)
+
+func tool_damage(id: String) -> int:
+	return roundi(float([10,18,28][tool_tier(id)])*(1.0+0.15*skill_rank(id,"combat"))) if survival_mode else 12
+
+func stone_amount(id: String) -> int:
+	return 3+tool_tier(id)+skill_rank(id,"gather")
+
+func wood_amount(id: String) -> int:
+	return WOOD_PER_HIT+tool_tier(id)*2+skill_rank(id,"gather")*2 if survival_mode else WOOD_PER_HIT
+
+func gather_stone(id: String) -> bool:
+	var p := living(id)
+	if p.is_empty(): return false
+	var amount := stone_amount(id)
+	p.stone=int(p.get("stone",0))+amount
+	gain(p,amount,0)
+	return true
+
+func gun_owned(id: String) -> bool:
+	var p: Dictionary=players.get(id,{})
+	return not survival_mode or str(p.get("weapon","")) in p.get("owned_weapons",[])
+
+func equip_gun(id: String, key: String) -> bool:
+	var p := living(id)
+	if p.is_empty() or key not in p.get("owned_weapons",[]): return false
+	if str(p.weapon)!=key:
+		p.ammo+=int(p.clip)
+		p.clip=0
+		p.weapon=key
+		p.reload_at=0.0
+	return true
+
+func craft_gear(id: String, key: String, bench: bool) -> String:
+	var p := living(id)
+	if p.is_empty() or not GEAR.has(key): return "Receita indisponivel"
+	if key in p.get("owned_weapons",[]):
+		equip_gun(id,key)
+		return "Arma equipada. R recarrega."
+	if key=="stone_tool" and tool_tier(id)>=1 or key=="iron_tool" and tool_tier(id)>=2: return "Ferramenta ja fabricada"
+	var r: Dictionary=GEAR[key]
+	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
+	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
+	for material in ["wood","stone","iron"]:
+		if int(p.get(material,0))<int(r[material]): return "Materiais insuficientes"
+	for material in ["wood","stone","iron"]: p[material]=int(p.get(material,0))-int(r[material])
+	if key=="stone_tool": p.tool_tier=1
+	elif key=="iron_tool": p.tool_tier=2
+	else:
+		p.owned_weapons.append(key)
+		equip_gun(id,key)
+	gain(p,15+int(r.iron),0)
+	return "%s fabricada!" % str(r.name)
+
 
 func has_perk(id: String, perk: String) -> bool:
 	return perk in players.get(id, {}).get("perks", [])
 
 func max_health(id: String) -> int:
-	return 125 if has_perk(id,"armor") else 100
+	return 100+15*skill_rank(id,"vitality") if survival_mode else (125 if has_perk(id,"armor") else 100)
 
 func walk_speed(id: String) -> float:
-	return 7.2 if has_perk(id,"runner") else 6.0
+	return 6.0*(1.0+0.08*skill_rank(id,"agility")) if survival_mode else (7.2 if has_perk(id,"runner") else 6.0)
 
 func mining_amount(id: String) -> int:
-	return 4 + (2 if has_perk(id,"miner") else 0) + (2 if has_perk(id,"prospector") else 0)
+	return 2+tool_tier(id)*2+skill_rank(id,"mining")*2 if survival_mode else 4 + (2 if has_perk(id,"miner") else 0) + (2 if has_perk(id,"prospector") else 0)
 
 func next_evolution(id: String) -> Array:
 	var p := living(id)
-	if p.is_empty(): return []
+	if p.is_empty() or survival_mode: return []
 	var stage := int(p.get("evolution_stage",1))+1
 	if stage > int(p.level): return []
 	return EVOLUTION.get(stage, [])
@@ -78,8 +173,9 @@ func mine(id: String, amount: int) -> bool:
 func gather_wood(id: String) -> bool:
 	var p := living(id)
 	if p.is_empty(): return false
-	p.wood += WOOD_PER_HIT
-	gain(p,WOOD_PER_HIT*2,WOOD_PER_HIT)
+	var amount := wood_amount(id)
+	p.wood += amount
+	gain(p,amount*2,amount)
 	return true
 
 func pay_wood(id: String, cost: int) -> bool:
@@ -113,12 +209,13 @@ func clip_key(id: String) -> String:
 
 func craft(id: String) -> bool:
 	var p := living(id)
-	if p.is_empty(): return false
+	if p.is_empty() or not gun_owned(id): return false
 	var w: Dictionary = WEAPONS[p.weapon]
 	var cost := maxi(1,int(w.cost)-(2 if has_perk(id,"recycler") else 0))
 	if p.iron < cost: return false
 	p.iron -= cost
 	p.ammo += w.batch + (8 if has_perk(id,"supplier") else 0)
+	if survival_mode: gain(p,3,0)
 	return true
 
 func upgrade(id: String, choice: String) -> bool:
@@ -138,7 +235,7 @@ func upgrade(id: String, choice: String) -> bool:
 
 func reload(id: String) -> bool:
 	var p := living(id)
-	if p.is_empty(): return false
+	if p.is_empty() or not gun_owned(id) and not has_legend(id): return false
 	var w: Dictionary = WEAPONS[active(id)]
 	if p.reload_at > 0 or p[clip_key(id)] >= w.capacity: return false
 	if not has_legend(id) and p.ammo <= 0: return false
@@ -148,13 +245,13 @@ func reload(id: String) -> bool:
 
 func fire(id: String) -> int:
 	var p := living(id)
-	if p.is_empty(): return 0
+	if p.is_empty() or not gun_owned(id) and not has_legend(id): return 0
 	var w: Dictionary = WEAPONS[active(id)]
 	var key := clip_key(id)
 	if p.reload_at > 0 or time - p.last_shot + 0.000001 < w.interval or p[key] <= 0: return 0
 	p.last_shot = time
 	p[key] -= 1
-	return w.damage
+	return roundi(float(w.damage)*(1.0+0.15*skill_rank(id,"combat"))) if survival_mode else int(w.damage)
 
 func end_legend() -> void:
 	if players.has(holder):
@@ -212,7 +309,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"gun_owned":gun_owned(id),"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

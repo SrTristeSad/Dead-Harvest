@@ -117,6 +117,7 @@ func _ready() -> void:
 func start_match(replica: bool) -> void:
 	if started or replica: return
 	started=true
+	rules.survival_mode=true
 	if settings_open(): settings_menu.close()
 	client_mode=replica
 	if not replica:
@@ -129,12 +130,11 @@ func start_match(replica: bool) -> void:
 	var saved: Dictionary=survival.read_save() if resume_requested else {}
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
-		survival.town_layout=bool(saved.get("town_layout",false))
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
 		rules.players["local"].food=2
-		rules.players["local"].wood=8
+		rules.players["local"].wood=0
 	make_world()
 	rebuild_navigation()
 	make_player()
@@ -153,13 +153,14 @@ func start_match(replica: bool) -> void:
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
+		player.tool_mode=not rules.gun_owned("local")
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
 			if point != Vector3.INF: spawn_mob(point,false)
 			else: pending.append({"type":"mob","time":5.0})
 		rebuild_navigation()
 	refresh()
-	message("Dead Harvest | I: plantar/colher | M: mercado | F5: salvar")
+	message("Dead Harvest | 1: coletar | N: fabricar | F7: habilidades | F5: salvar")
 
 func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	var car := Node3D.new()
@@ -251,9 +252,6 @@ func zombie_spawn_position() -> Vector3:
 		for id in rules.players:
 			var n: Node3D=competitor_node(id)
 			if is_instance_valid(n) and Vector2(p.x-n.position.x,p.z-n.position.z).length()<14.0: spaced=false
-		if is_instance_valid(survival):
-			for resident in survival.social.targets():
-				if Vector2(p.x-resident.position.x,p.z-resident.position.z).length()<14.0: spaced=false
 		if spaced: return terrain.grounded(p)
 	return Vector3.INF
 
@@ -324,7 +322,7 @@ func model(parent: Node3D, path: String, pos: Vector3, height: float, width: flo
 	return pivot
 func make_world() -> void:
 	if not network.dedicated: make_daylight()
-	terrain.generate(map_seed,is_instance_valid(survival) and survival.town_layout)
+	terrain.generate(map_seed,false)
 	var ground := StaticBody3D.new()
 	ground.name="NaturalTerrain"
 	add_child(ground)
@@ -345,7 +343,7 @@ func make_world() -> void:
 		collider(self,Vector3(0,10,v),Vector3(MAP_EDGE*2+2,24,1))
 	print("Dead Harvest map seed: ",map_seed)
 	layout.generate(map_seed)
-	if is_instance_valid(survival): survival.make_market()
+	if is_instance_valid(survival): survival.make_exploration()
 	if not network.dedicated: make_map_texture()
 	for lot in layout.lots:
 		var r: Rect2=lot.rect
@@ -664,7 +662,8 @@ func make_rock(p: Vector3, scale_value: float) -> void:
 	add_child(mesh)
 	mesh.position=p+Vector3(0,scale_value*0.37,0)
 	var size := Vector3(scale_value,scale_value*0.7,scale_value)
-	collider(self,mesh.position,size)
+	var rock_body := collider(self,mesh.position,size)
+	rock_body.set_meta("stone_source",true)
 	mark_solid(mesh.position,size)
 
 func make_player() -> void:
@@ -793,7 +792,8 @@ func attack(pick: bool) -> void:
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
 	if event.is_empty():
-		if not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
+		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma no menu N")
+		elif not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
 		return
 	if pick: animate_pick()
 	else: player.kick_weapon()
@@ -802,26 +802,33 @@ func attack(pick: bool) -> void:
 
 func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direction: Vector3, pick: bool) -> Dictionary:
 	if client_mode or rules.living(id).is_empty() or is_instance_valid(source.get("car")): return {}
-	var damage: int=12 if pick else rules.fire(id)
+	var damage: int=rules.tool_damage(id) if pick else rules.fire(id)
 	if damage<=0: return {}
 	var endpoint := origin+direction.normalized()*(3.5 if pick else 75.0)
 	var query := PhysicsRayQueryParameters3D.create(origin,endpoint,15,[source.get_rid()])
 	var result := get_world_3d().direct_space_state.intersect_ray(query)
-	var event := {"id":id,"epoch":int(source.get("pose_epoch")),"origin":origin,"end":endpoint,"normal":Vector3.ZERO,"pick":pick,"contact":false,"hit":false,"critical":false,"mined":false,"ore_gain":0,"wood_gain":0,"food_gain":0,"time":rules.time}
+	var event := {"id":id,"epoch":int(source.get("pose_epoch")),"origin":origin,"end":endpoint,"normal":Vector3.ZERO,"pick":pick,"contact":false,"hit":false,"critical":false,"mined":false,"ore_gain":0,"stone_gain":0,"wood_gain":0,"food_gain":0,"time":rules.time}
 	if result.is_empty(): return event
 	event.end=result.position
 	event.normal=result.normal
 	event.contact=true
 	var target: Node3D=result.collider
 	if not is_instance_valid(target): return event
-	if pick and target.has_meta("iron_node"):
-		var deposit: Node3D=target.get_meta("iron_node")
-		event.mined=collect_iron(id,deposit)
-		event.hit=event.mined
-		if event.mined: event.ore_gain=rules.mining_amount(id)
+	if pick and target.has_meta("stone_source"):
+		event.hit=rules.gather_stone(id)
+		if event.hit: event.stone_gain=rules.stone_amount(id)
+	elif pick and target.has_meta("iron_node"):
+		if rules.survival_mode and rules.tool_tier(id)==0:
+			event.hit=rules.gather_stone(id)
+			if event.hit: event.stone_gain=rules.stone_amount(id)
+		else:
+			var deposit: Node3D=target.get_meta("iron_node")
+			event.mined=collect_iron(id,deposit)
+			event.hit=event.mined
+			if event.mined: event.ore_gain=rules.mining_amount(id)
 	elif pick and target.has_meta("wood_source"):
 		event.hit=rules.gather_wood(id)
-		if event.hit: event.wood_gain=RULES.WOOD_PER_HIT
+		if event.hit: event.wood_gain=rules.wood_amount(id)
 	elif target==player or remote_players.values().has(target):
 		var victim: String="local" if target==player else str(target.get("player_id"))
 		var state: Dictionary=rules.living(victim)
@@ -831,7 +838,7 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 			event.hit=true
 	elif target.has_method("hit") and not target.is_queued_for_deletion():
 		if target.has_method("pick_hit") and bool(target.get("dead")): return event
-		if pick and target.has_method("pick_hit"):
+		if pick and target.has_method("pick_hit") and not rules.survival_mode:
 			var food_before := int(rules.players[id].food)
 			event.critical=bool(target.call("pick_hit",result.position,id))
 			event.food_gain=maxi(0,int(rules.players[id].food)-food_before)
@@ -863,7 +870,8 @@ func render_attack(event: Dictionary) -> void:
 func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
 	if event.hit: show_hit(event.critical)
-	if event.mined: message("+%d ferro | depósito permanente" % int(event.ore_gain))
+	if int(event.get("stone_gain",0))>0: message("+%d pedra | N: fabricar" % int(event.stone_gain))
+	elif event.mined: message("+%d ferro | depósito permanente" % int(event.ore_gain))
 	elif int(event.get("wood_gain",0))>0: message("+%d madeira | árvore permanente" % int(event.wood_gain))
 	elif event.critical: message("ACERTO NA CABEÇA! +%d comida | +12 XP" % int(event.get("food_gain",1)))
 
@@ -896,13 +904,15 @@ func hurt_player(amount: int, killer: String = "") -> void:
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon"]: rules.players["local"][key]=old[key]
-		rules.players["local"].clip=RULES.WEAPONS[old.weapon].capacity
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","skills","skill_points"]: rules.players["local"][key]=old[key]
+		# Crafted gear survives death; ammunition is not replenished.
+		rules.players["local"].clip=0
+		rules.players["local"].ammo=0
 		rules.players["local"].hp=rules.max_health("local")
 		if is_instance_valid(survival): survival.on_death()
 		player.position=survival.furniture.respawn(spawn) if is_instance_valid(survival) else spawn
 		player.pose_epoch+=1
-		player.tool_mode=false
+		player.tool_mode=true
 		player.build_mode=false
 		build_request.clear()
 		maintenance_request=""
@@ -916,7 +926,7 @@ func action(kind: String) -> void:
 		return
 	if not kind in ["craft","reload","eat"]: return
 	var ok=rules.call(kind, "local")
-	if kind=="craft": message("Munição criada" if ok else "Ferro insuficiente")
+	if kind=="craft": message("Munição criada" if ok else "Fabrique uma arma (N) e obtenha ferro")
 	if kind=="eat":
 		if is_instance_valid(survival):
 			if ok: survival.hunger=minf(100.0,survival.hunger+30.0)
@@ -1223,10 +1233,13 @@ func update_interaction_hint(dt: float) -> void:
 		return
 	if not hit.is_empty() and origin.distance_to(hit.position)>3.5: return
 	if not hit.is_empty() and hit.collider.has_meta("wood_source"):
-		interaction_hint.text="CLIQUE • +%d madeira | árvore permanente" % RULES.WOOD_PER_HIT if player.tool_mode else "1 • equipar picareta para coletar madeira"
+		interaction_hint.text="CLIQUE • +%d madeira" % rules.wood_amount("local") if player.tool_mode else "1 • equipar ferramenta para coletar madeira"
+		return
+	if not hit.is_empty() and hit.collider.has_meta("stone_source"):
+		interaction_hint.text="CLIQUE • +%d pedra" % rules.stone_amount("local") if player.tool_mode else "1 • equipar ferramenta"
 		return
 	if not hit.is_empty() and hit.collider.has_meta("iron_node"):
-		interaction_hint.text="CLIQUE • +%d ferro | depósito permanente" % rules.mining_amount("local") if player.tool_mode else "1 • equipar picareta para minerar"
+		interaction_hint.text=("CLIQUE • +%d pedra | ferramenta de pedra libera ferro" % rules.stone_amount("local") if rules.tool_tier("local")==0 else "CLIQUE • +%d ferro" % rules.mining_amount("local")) if player.tool_mode else "1 • equipar ferramenta para minerar"
 		return
 
 func update_feedback(dt: float) -> void:
@@ -1244,21 +1257,22 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
 	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
-	var key: String="pick" if player.tool_mode else str(data.get("weapon","pistol"))
+	var key: String="pick_%d" % rules.tool_tier("local") if player.tool_mode else str(data.get("weapon","pistol"))
 	if key==player.current_model: return
 	player.current_model=key
 	player.begin_equip()
 	for child in player.viewmodel.get_children():
 		player.viewmodel.remove_child(child)
 		child.queue_free()
-	if key=="pick":
+	if key.begins_with("pick_"):
 		var tool:=Node3D.new()
 		player.viewmodel.add_child(tool)
 		tool.rotation_degrees=Vector3(8,0,-28)
 		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
-		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),Color("65707b"))
+		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0")][rules.tool_tier("local")]
+		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
 		for side in [-1.0,1.0]:
-			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),Color("8996a1"))
+			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
 			tip.rotation.z=-side*0.35
 		box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
 	else:
@@ -1401,7 +1415,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="R Recarga  |  E Carro  |  L Lanterna  |  Botão direito: mirar  |  Esc: opções  |  F5: salvar | F10: salvar e sair"
+	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | M Buscar sementes | F5 Salvar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -1448,7 +1462,7 @@ func refresh() -> void:
 	health_bar.value=data.hp
 	ranking.hide()
 	var lv: int=data.level
-	var thresholds: Array=RULES.LEVEL_XP
+	var thresholds: Array=rules.level_thresholds()
 	var start: int=thresholds[lv-1]
 	var finish: int=thresholds[lv] if lv<thresholds.size() else start+1
 	xp_bar.value=100.0 if lv>=thresholds.size() else 100.0*float(data.xp-start)/float(finish-start)
@@ -1467,10 +1481,10 @@ func refresh() -> void:
 	var chosen := PackedStringArray()
 	for perk in perks:
 		chosen.append(str(RULES.EVOLUTION_LABELS.get(perk,perk)).get_slice(" | ",0))
-	evolution_history.visible=not chosen.is_empty()
-	evolution_history.text="Melhorias:\n"+" • ".join(chosen)
+	evolution_history.visible=false
+	evolution_history.text=""
 	var upgrade_text := ""
-	var weapon_text: String="PICARETA" if player!=null and player.tool_mode else str(data.weapon).to_upper()
+	var weapon_text: String=str(RULES.TOOL_NAMES[rules.tool_tier("local")]) if player!=null and player.tool_mode else str(data.weapon).to_upper()
 	var ammo_text: String="RECARREGANDO %d%%" % roundi(float(data.reload_progress)*100.0) if data.reloading else "%d / %s"%[data.clip,"INF" if data.legend else str(data.ammo)]
 	if player!=null and player.tool_mode: ammo_text="Coleta"
 	if player!=null and player.build_mode:
@@ -1528,15 +1542,9 @@ func draw_map() -> void:
 			minimap.draw_circle(mark,5,Color("ff4242"))
 			minimap.draw_arc(mark,11,0,TAU,32,Color("ff4242"),2)
 	if is_instance_valid(survival):
-		minimap.draw_circle(map_pos(survival.market_pos),5,Color("f3d165"))
-		if survival.town_layout:
-			for resident in survival.social.targets():
-				minimap.draw_circle(map_pos(resident.position),2.5,Color("d8a9e8"))
-			if survival.social.home!=Vector3.INF:
-				minimap.draw_arc(map_pos(survival.social.home),6,0,TAU,20,Color("efb1e1"),1.5)
-			for site in survival.settlement.sites:
-				var mark:=map_pos(site.at)
-				minimap.draw_circle(mark,4,Color("8a9999") if int(site.id) in survival.recovered_sites else Color("e9a15d"))
+		for site in survival.settlement.sites:
+			var mark:=map_pos(site.at)
+			minimap.draw_circle(mark,4,Color("8a9999") if int(site.id) in survival.recovered_sites else Color("e9a15d"))
 	var p=map_pos(player.position)
 	minimap.draw_circle(p,5,Color("ff4242") if data.get("legend",false) else Color("73dcff"))
 	if data.get("legend",false): minimap.draw_arc(p,11,0,TAU,32,Color("ff4242"),2)
@@ -1769,6 +1777,7 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
 	if kind==7: rules.players[id].iron-=6
 	spawn_build_piece(cell,kind,turn,id,level)
+	if rules.survival_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
 	return "%s construída! -%d madeira" % [BUILD.NAMES[kind],BUILD.COSTS[kind]]
 
@@ -2041,6 +2050,7 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if not is_instance_valid(crate): return "Nenhum suprimento ao alcance"
 	var items: Dictionary=crate.get_meta("loot")
 	if not LOOT.grant(rules.living(id),items): return "Coleta indisponível"
+	if rules.survival_mode: rules.gain(rules.living(id),5,0)
 	# Remove synchronously from the authority list before another request runs.
 	if is_instance_valid(survival) and crate.has_meta("site_id"):
 		survival.on_site_recovered(int(crate.get_meta("site_id")))

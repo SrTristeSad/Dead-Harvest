@@ -33,7 +33,9 @@ func start_fishing() -> void:
 		bite=0.0
 		if w.player.global_position.distance_to(fishing_at)<=0.9:
 			fish+=1
-			w.message("+1 peixe. Cozinhe ou venda na cidade.")
+			w.message("+1 peixe. Cozinhe na fogueira.")
+			var p := state()
+			if not p.is_empty(): w.rules.gain(p,5,0)
 		else: w.message("Peixe escapou")
 		return
 	if fishing>0.0:
@@ -65,13 +67,15 @@ func craft(kind: String) -> String:
 			p.wood-=6
 			p.iron-=2
 			rod=true
+			survival.world.rules.gain(p,8,0)
 			return "Vara fabricada. P na margem para pescar."
-		"cook_greens", "cook_tomato":
+		"cook_greens", "cook_tomato", "cook_carrot":
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
-			var crop := "greens" if kind=="cook_greens" else "tomato"
+			var crop := kind.trim_prefix("cook_")
 			if survival.crop_count(crop)<2: return "Precisa de 2 vegetais"
 			survival.add_crop(crop,-2)
 			p.food+=1
+			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"cook_fish", "cook_egg":
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
@@ -82,9 +86,10 @@ func craft(kind: String) -> String:
 				if eggs<=0: return "Sem ovos"
 				eggs-=1
 			p.food+=1
+			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"ammo":
-			return "Municao fabricada" if survival.world.rules.craft("local") else "Ferro insuficiente"
+			return "Municao fabricada" if survival.world.rules.craft("local") else "Fabrique uma arma primeiro e obtenha ferro"
 	return "Receita desconhecida"
 
 func oval(parent: Node3D, at: Vector3, scale_value: Vector3, tint: Color) -> void:
@@ -156,7 +161,7 @@ func tend() -> void:
 		update_label(pen)
 		return
 	if chickens<=0:
-		w.message("Compre galinhas na loja agricola")
+		w.message("Procure galinhas selvagens ao vasculhar o solo (M)")
 		return
 	if pens.size()>=8 or not survival.free_spot(at):
 		w.message("Mire no solo livre (limite de 8 galinhas)")

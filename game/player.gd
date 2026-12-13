@@ -94,7 +94,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F8:
 				if is_instance_valid(world.survival): world.survival.request("bench")
 			KEY_M:
-				if is_instance_valid(world.survival): world.survival.request("forage")
+				if is_instance_valid(world.survival): world.survival.request("replant" if event.shift_pressed else "forage")
 			KEY_K:
 				if is_instance_valid(world.survival): world.survival.request("camp")
 			KEY_U:

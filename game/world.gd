@@ -61,6 +61,11 @@ var deposits: Array = []
 # Stable position keys; only changed resource quantities are persisted.
 var resource_nodes: Dictionary = {}
 var resource_remaining: Dictionary = {}
+const REGROWTH = preload("res://game/resource_regrowth.gd")
+var dormant_resources: Dictionary = {}
+var planted_trees: Dictionary = {}
+var sapling_markers: Dictionary = {}
+var regrowth_clock: float=0.0
 
 func resource_key(kind: String, at: Vector3) -> String:
 	return "%s:%d:%d" % [kind,roundi(at.x*1000),roundi(at.z*1000)]
@@ -77,8 +82,10 @@ func resource_left(key: String) -> int:
 func exhaust_resource(key: String, animate: bool=false) -> void:
 	if not resource_nodes.has(key): return
 	var entry: Dictionary=resource_nodes[key]
-	resource_nodes.erase(key)
 	var root: Node3D=entry.node
+	if not dormant_resources.has(key):
+		dormant_resources[key]=REGROWTH.record(str(entry.kind),root.position,root.get_meta("resource_shape",{}),rules.time)
+	resource_nodes.erase(key)
 	var body: StaticBody3D=entry.body
 	body.collision_layer=0
 	body.collision_mask=0
@@ -93,10 +100,109 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 		root.hide()
 		root.queue_free()
 
-func restore_resources(saved: Dictionary) -> void:
+func restore_resources(saved: Dictionary, dormant: Dictionary={}, planted: Dictionary={}) -> void:
 	resource_remaining=saved.duplicate(true)
+	dormant_resources=dormant.duplicate(true)
+	planted_trees=planted.duplicate(true)
+	# Trees planted by the player are not part of the original map seed.
+	for key in planted_trees.keys():
+		if resource_nodes.has(key) or dormant_resources.has(key): continue
+		spawn_resource_record(planted_trees[key])
 	for key in resource_nodes.keys():
 		if resource_left(key)<=0: exhaust_resource(key)
+	# Older saves omitted depleted mineral nodes from the active deposit list.
+	for key in resource_remaining.keys():
+		if int(resource_remaining[key])>0 or resource_nodes.has(key) or dormant_resources.has(key): continue
+		var kind: String=str(key).get_slice(":",0)
+		if kind not in ["ore","coal","copper"]: continue
+		var at: Vector3=REGROWTH.point_from_key(str(key))
+		if at!=Vector3.INF:
+			dormant_resources[key]=REGROWTH.record(kind,terrain.grounded(at),{},rules.time)
+	for key in planted_trees.keys():
+		if dormant_resources.has(key) and not resource_nodes.has(key): add_sapling_marker(str(key),planted_trees[key].at)
+
+func spawn_resource_record(entry: Dictionary) -> void:
+	var at: Vector3=entry.at
+	var kind: String=str(entry.kind)
+	var shape: Dictionary=entry.get("shape",{})
+	match kind:
+		"wood": make_tree(at,float(shape.get("height",4.5)),bool(shape.get("pine",false)),true)
+		"stone": make_rock(at,float(shape.get("scale",1.0)))
+		"ore","coal","copper": spawn_iron(at,kind)
+
+func resource_site_clear(at: Vector3, clearance: float, planting: bool=false) -> bool:
+	if not is_open(at,clearance): return false
+	var point := Vector2(at.x,at.z)
+	if point.distance_to(Vector2(spawn.x,spawn.z))<2.5: return false
+	for piece in build_pieces:
+		if not is_instance_valid(piece) or piece.is_queued_for_deletion(): continue
+		if BUILD.footprint(piece.cell,piece.kind,piece.turn).grow(clearance).has_point(point): return false
+	for node in deposits+cars+mobs+remote_players.values():
+		if not is_instance_valid(node) or node.is_queued_for_deletion(): continue
+		var other: Vector3=node.position
+		if point.distance_to(Vector2(other.x,other.z))<clearance+(2.5 if node in cars else 1.5): return false
+	if is_instance_valid(player):
+		var here: Vector3=player.position
+		if point.distance_to(Vector2(here.x,here.z))<(2.0 if planting else REGROWTH.SAFE_DISTANCE): return false
+	if is_instance_valid(survival):
+		for plot in survival.plots:
+			if at.distance_to(plot.pos)<clearance+1.0: return false
+		for camp in survival.camps:
+			if is_instance_valid(camp) and at.distance_to(camp.position)<clearance+1.5: return false
+		for trap in survival.traps:
+			if at.distance_to(trap.pos)<clearance+0.8: return false
+		if not survival.homestead.near_pen(at,clearance+1.0).is_empty(): return false
+	return true
+
+func add_sapling_marker(key: String, at: Vector3) -> void:
+	if sapling_markers.has(key): return
+	var marker := Node3D.new()
+	add_child(marker)
+	marker.position=at
+	box(marker,Vector3(0,0.22,0),Vector3(0.08,0.44,0.08),Color("795a3e"))
+	var leaves := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius=0.19
+	mesh.height=0.36
+	leaves.mesh=mesh
+	leaves.material_override=color_mat(Color("638b46"))
+	marker.add_child(leaves)
+	leaves.position.y=0.43
+	sapling_markers[key]=marker
+
+func plant_tree(at: Vector3) -> bool:
+	if at==Vector3.INF or planted_trees.size()>=REGROWTH.MAX_PLANTED or not resource_site_clear(at,1.4,true): return false
+	var key := resource_key("wood",at)
+	if resource_nodes.has(key) or dormant_resources.has(key): return false
+	for waiting in dormant_resources.values():
+		if at.distance_to(waiting.at)<2.8: return false
+	var entry := REGROWTH.record("wood",at,{"height":4.5,"pine":false},rules.time,true)
+	planted_trees[key]=entry.duplicate(true)
+	dormant_resources[key]=entry
+	resource_remaining[key]=0
+	add_sapling_marker(key,at)
+	return true
+
+func tick_regrowth(dt: float) -> void:
+	regrowth_clock+=dt
+	if regrowth_clock<5.0: return
+	regrowth_clock=0.0
+	var renewed: int=0
+	for key in dormant_resources.keys():
+		var entry: Dictionary=dormant_resources[key]
+		if not REGROWTH.due(entry,rules.time) or not resource_site_clear(entry.at,1.4 if entry.kind=="wood" else 1.0): continue
+		if resource_nodes.has(key): continue
+		spawn_resource_record(entry)
+		if not resource_nodes.has(key): continue
+		resource_remaining.erase(key)
+		dormant_resources.erase(key)
+		if sapling_markers.has(key):
+			var marker: Node3D=sapling_markers[key]
+			if is_instance_valid(marker): marker.queue_free()
+			sapling_markers.erase(key)
+		navigation_dirty=true
+		renewed+=1
+		if renewed>=4: break
 
 func take_resource(id: String, target: Node3D) -> Dictionary:
 	var key := str(target.get_meta("resource_key",""))
@@ -678,7 +784,7 @@ func make_shrub(p: Vector3, radius: float) -> void:
 	add_child(shrub)
 	shrub.position=p+Vector3(0,radius*0.36,0)
 
-func make_tree(p: Vector3, height: float, pine: bool) -> void:
+func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> void:
 	var root := Node3D.new()
 	add_child(root)
 	root.position=p
@@ -697,9 +803,10 @@ func make_tree(p: Vector3, height: float, pine: bool) -> void:
 	var tree_body := collider(root,center-p,trunk_size)
 	tree_body.set_meta("wood_source",true)
 	mark_solid(center,trunk_size)
+	root.set_meta("resource_shape",{"height":height,"pine":pine})
 	register_resource("wood",root,tree_body,p,36,building_bounds.back())
 	var greens := [Color("376747"),Color("4e793e"),Color("638b46"),Color("467e58")]
-	var tint: Color = greens[layout.rng.randi_range(0,greens.size()-1)]
+	var tint: Color = greens[posmod(hash(resource_key("wood",p)),greens.size()) if renewing else layout.rng.randi_range(0,greens.size()-1)]
 	if pine:
 		for i in range(3):
 			var crown := MeshInstance3D.new()
@@ -743,6 +850,7 @@ func make_rock(p: Vector3, scale_value: float) -> void:
 	var rock_body := collider(root,mesh.position,size)
 	rock_body.set_meta("stone_source",true)
 	mark_solid(p+mesh.position,size)
+	root.set_meta("resource_shape",{"scale":scale_value})
 	register_resource("stone",root,rock_body,p,24,building_bounds.back())
 
 func make_player() -> void:
@@ -1308,7 +1416,9 @@ func _physics_process(dt: float) -> void:
 		update_build_preview()
 		return
 	safe=maxf(0,safe-dt)
-	if is_instance_valid(survival): survival.tick(dt)
+	if is_instance_valid(survival):
+		survival.tick(dt)
+		tick_regrowth(dt)
 	if loot_requested:
 		loot_requested=false
 		message(collect_loot(player,"local"))

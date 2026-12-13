@@ -4,6 +4,8 @@
 
 [Notas da versão 0.72](docs/CHANGELOG_0.72.md)
 
+**Validação Godot 4.6.2:** 177 scripts verificados, zero falhas; 20 testes de regressão aprovados, incluindo 55 verificações de animação, e 85 verificações de mundo/salvamento aprovadas. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49178720113). Qualidade visual, contato exato dos golpes e desempenho no Windows ainda precisam de avaliação manual.
+
 # Dead Harvest 0.71 — Percepção e perseguição dos zumbis
 
 **0.71:** zumbis adquirem o jogador por visão direcional e linha de visão física, com percepção próxima em todas as direções. Corridas próximas e disparos podem iniciar investigação sonora, sem revelar automaticamente o jogador. Ao perder visão, perseguem a última posição conhecida e procuram brevemente na região antes de retornar. A movimentação direta só é usada se o corredor do A* estiver livre, evitando insistência em janelas e móveis; rotas são invalidadas quando a navegação muda. Ataques continuam verificando alcance e colisão real.

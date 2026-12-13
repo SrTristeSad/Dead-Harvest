@@ -102,3 +102,12 @@ func apply_pose(progress: float, reloading: bool, aim: float) -> void:
 	left_arm.visible=not pick and not resource
 	left_cuff.visible=not pick and not resource
 	left_hand.visible=not pick and not resource
+
+# Standalone left hand for the second carried item; never drives attack state.
+func configure_support(grip: Vector3) -> void:
+	left_arm=ellipsoid(self,Vector3.ZERO,Vector3.ONE,SLEEVE)
+	left_cuff=ellipsoid(self,Vector3.ZERO,Vector3.ONE,CUFF)
+	left_hand=make_glove(-1.0)
+	left_hand.position=grip
+	left_hand.rotation=Vector3(-0.15,0.0,0.30)
+	link_arm(left_arm,left_cuff,grip+Vector3(-0.035,-0.025,0.025),Vector3(-0.22,-0.29,0.39))

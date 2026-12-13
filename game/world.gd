@@ -1600,9 +1600,67 @@ func update_feedback(dt: float) -> void:
 const FIRST_PERSON_HANDS = preload("res://game/first_person_hands.gd")
 const HELD_RESOURCE = preload("res://game/held_resource.gd")
 
+func make_held_tool(parent: Node3D,key: String,tier: int) -> Vector3:
+	var tool:=Node3D.new()
+	parent.add_child(tool)
+	tool.rotation_degrees=Vector3(8,0,-28)
+	tool.scale=Vector3.ONE*0.70
+	var tool_grip: Vector3=tool.transform*Vector3(0,-0.055,0)
+	box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
+	var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][clampi(tier,0,3)]
+	if key.begins_with("axe_"):
+		box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
+		box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
+		box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
+	else:
+		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
+		for side in [-1.0,1.0]:
+			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
+			tip.rotation.z=-side*0.35
+	box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
+	return tool_grip
+
+const HAND_SLOTS = preload("res://game/hand_slots.gd")
+
+# The second hand is cosmetic; the selected slot remains the sole action source.
+func update_support_hand(dt: float) -> void:
+	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
+	var active: String=HAND_SLOTS.active_key(own)
+	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
+	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.build_mode and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	if not visible:
+		if is_instance_valid(player.support_rig): player.support_rig.hide()
+		return
+	var key: String=str(descriptor.key)
+	if not is_instance_valid(player.support_rig) or player.support_key!=key:
+		if is_instance_valid(player.support_rig):
+			player.support_rig.hide()
+			player.support_rig.queue_free()
+		var rig:=Node3D.new()
+		player.camera.add_child(rig)
+		player.support_rig=rig
+		player.support_key=key
+		var grip: Vector3=HELD_RESOURCE.GRIP
+		if descriptor.kind=="resource":
+			var prop:=HELD_RESOURCE.new()
+			rig.add_child(prop)
+			prop.configure(str(descriptor.resource))
+		else:
+			grip=make_held_tool(rig,str(descriptor.kind),int(descriptor.tier))
+		var hands:=FIRST_PERSON_HANDS.new()
+		rig.add_child(hands)
+		hands.configure_support(grip)
+		rig.position=Vector3(-0.36,-0.37,-0.64)
+	var phase: float=player.motion_phase
+	var stride: float=player.movement_blend
+	var target:=Vector3(-0.36+sin(phase)*0.018*stride,-0.37+cos(phase*2.0)*0.012*stride,-0.64)
+	player.support_rig.position=player.support_rig.position.lerp(target,1.0-exp(-dt*15.0))
+	player.support_rig.show()
+
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	player.update_consumption(dt)
+	update_support_hand(dt)
 	var resource: String=player.held_resource
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
 	reticle.update_state(player.aim_blend,player.tool_mode or player.empty_hand,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
@@ -1636,23 +1694,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),Color("bca479"))
 		box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),Color("505b62"))
 	elif key.begins_with("pick_") or key.begins_with("axe_"):
-		var tool:=Node3D.new()
-		player.viewmodel.add_child(tool)
-		tool.rotation_degrees=Vector3(8,0,-28)
-		tool.scale=Vector3.ONE*0.70
-		tool_grip=tool.transform*Vector3(0,-0.055,0)
-		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
-		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][rules.effective_tool_tier("local")]
-		if key.begins_with("axe_"):
-			box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
-			box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
-			box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
-		else:
-			box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
-			for side in [-1.0,1.0]:
-				var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
-				tip.rotation.z=-side*0.35
-		box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
+		tool_grip=make_held_tool(player.viewmodel,key,rules.effective_tool_tier("local"))
 	else:
 		var paths={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
 		# All four original meshes have the muzzle toward -Z (camera forward).

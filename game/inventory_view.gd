@@ -416,7 +416,7 @@ func refresh_carry(own: Dictionary) -> void:
 		quick_icons[i].visible=not icon.is_empty()
 		if not icon.is_empty(): quick_icons[i].texture=item_texture(icon)
 	var tier: int=CARRY.pack_tier(own)
-	carry_title.text="BARRA RÁPIDA  ·  mãos 1–2" if tier>0 else "MÃOS  ·  sem mochila"
+	carry_title.text="BARRA RÁPIDA  ·  mãos 1–2" if tier>0 else "MÃOS  ·  sem mochila  ·  Q alterna"
 	reserve_title.visible=tier>0
 	carry_grid.visible=tier>0
 	var used: int=0
@@ -515,6 +515,12 @@ func activate_slot(index: int) -> void:
 	apply_selected()
 	world.refresh()
 	update_view()
+
+func switch_hand() -> void:
+	var own := carry_state()
+	if own.is_empty(): return
+	var selected: int=int(own.get("carry_selected",0))
+	if selected in [0,1]: activate_slot(1-selected)
 
 func cycle_slot(step: int) -> void:
 	var own := carry_state()

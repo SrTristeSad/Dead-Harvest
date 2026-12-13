@@ -5,6 +5,8 @@ var world
 var camera: Camera3D
 var viewmodel: Node3D
 var hand_rig: Node3D
+var support_rig: Node3D
+var support_key: String = ""
 var aim_rig: Node3D
 var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
@@ -145,6 +147,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build_mode: build_kind=(build_kind+1)%BUILD.NAMES.size()
 			KEY_Q:
 				if build_mode: build_turn=(build_turn+1)%4
+				elif world.rules.survival_mode and is_instance_valid(world.inventory): world.inventory.switch_hand()
 			KEY_Z:
 				if build_mode: build_level=maxi(0,build_level-1)
 			KEY_X:

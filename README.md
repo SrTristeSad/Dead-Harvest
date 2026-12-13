@@ -1,4 +1,8 @@
-# Dead Harvest 0.43 — Consumo de refeições
+# Dead Harvest 0.44 — Item na mão de apoio
+
+**0.44:** quando um dos dois primeiros espaços está ativo, a outra posição pode mostrar madeira, pedras, outros recursos, machado ou picareta na mão esquerda. Q alterna entre os dois espaços (1 e 2); no modo construção, Q continua girando a peça. O item ativo continua na mão direita, com as mesmas regras de ataque e coleta. A mão de apoio é visual e não executa ataques simultâneos, não altera quantidades nem desgaste. Armas e vara de pesca não exibem item de apoio; menus, consumo, veículos e morte ocultam o segundo modelo. Nenhuma mudança no formato dos salvamentos.
+
+## Histórico 0.43
 
 A interface Tab organiza os mesmos oito atalhos do HUD em uma única fila, com apenas as duas mãos visíveis sem mochila. A reserva contém os espaços físicos restantes (sem duplicação de capacidade). Ícones de recursos, ferramentas, armas e coletes, indicador de ocupação, seleção destacada e ações de pilha logo abaixo dos atalhos. Os totais de recursos e estado do jogador, diário e construção ficam recolhidos ao abrir; continuam acessíveis pelos botões. Não foram alterados receitas, danos, capacidade, regras de transferência ou formato do salvamento. A aparência e a compilação precisam de validação no Godot.
 

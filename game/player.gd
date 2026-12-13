@@ -1,0 +1,247 @@
+extends CharacterBody3D
+const WALK_CAMERA := Vector3(0,0.65,0)
+const VIEWMODEL_REST := Vector3(0.27,-0.30,-0.62)
+var world
+var camera: Camera3D
+var viewmodel: Node3D
+var aim_rig: Node3D
+var motion_rig: Node3D
+const SETTINGS = preload("res://game/local_settings.gd")
+const MOTION = preload("res://game/weapon_motion.gd")
+var recoil := 0.0
+var switch_left := 0.0
+var motion_phase := 0.0
+var movement_blend := 0.0
+var motion_last_pos := Vector3.ZERO
+var motion_sampled := false
+var motion_epoch := -1
+var aim_blend := 0.0
+const HIP_FOV := 80.0
+const AIM_FOV := 48.0
+var tool_mode := false
+var build_mode := false
+var build_kind := 0
+var build_turn := 0
+var build_level := 0
+const BUILD = preload("res://game/build_layout.gd")
+var current_model := ""
+var attack_timer := 0.0
+var tap_serial := 0
+var preview_tap := false
+var preview_age := 10.0
+const RULES = preload("res://game/rules.gd")
+var car: Node3D
+var steer := 0.0
+var drive_speed := 0.0
+var weapon_tween: Tween
+var vehicle_transition := false
+var pose_epoch := 0
+var flashlight_enabled := false
+var flashlight: SpotLight3D
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _unhandled_input(event: InputEvent) -> void:
+	if world.gameplay_ui_open(): return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if not is_instance_valid(car):
+			var sensitivity := SETTINGS.mouse_factor(world.local_settings,aim_blend)
+			rotate_y(-event.relative.x*sensitivity)
+			camera.rotation.x = clampf(camera.rotation.x-event.relative.y*sensitivity,-1.45,1.45)
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			KEY_1:
+				build_mode=false
+				tool_mode=true
+			KEY_2:
+				build_mode=false
+				tool_mode=false
+			KEY_L:
+				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
+					flashlight_enabled=not flashlight_enabled
+					world.message("Lanterna ligada" if flashlight_enabled else "Lanterna desligada")
+			KEY_T: world.submit_loot()
+			KEY_C: world.action("craft")
+			KEY_R: world.action("reload")
+			KEY_F: world.action("eat")
+			KEY_G: world.submit_maintenance("edit_piece")
+			KEY_H: world.submit_maintenance("repair_piece")
+			KEY_B:
+				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
+					build_mode=not build_mode
+					preview_tap=false
+					build_turn=posmod(roundi(rotation.y/(PI/2.0)),4)
+					build_level=clampi(floori(global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
+			KEY_V:
+				if build_mode: build_kind=(build_kind+1)%BUILD.NAMES.size()
+			KEY_Q:
+				if build_mode: build_turn=(build_turn+1)%4
+			KEY_Z:
+				if build_mode: build_level=maxi(0,build_level-1)
+			KEY_X:
+				if build_mode: build_level=mini(BUILD.MAX_LEVEL,build_level+1)
+			KEY_3: world.choose_evolution(0)
+			KEY_4: world.choose_evolution(1)
+			KEY_E:
+				build_mode=false
+				if world.client_mode:
+					if world.network.client_ready: world.network.request_action.rpc_id(1,"vehicle")
+				else: world.car_requested = true
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and build_mode:
+		world.submit_build()
+	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and world.client_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
+		tap_serial+=1
+		preview_tap=true
+
+func reset_weapon_pose() -> void:
+	if weapon_tween != null and weapon_tween.is_valid(): weapon_tween.kill()
+	viewmodel.position=VIEWMODEL_REST
+	viewmodel.rotation=Vector3.ZERO
+
+func kick_weapon() -> void:
+	if tool_mode or build_mode or is_instance_valid(car): return
+	recoil=MOTION.kick_amount(str(world.data.get("weapon","pistol")),recoil)
+
+func begin_equip() -> void:
+	reset_weapon_pose()
+	recoil=0.0
+	switch_left=MOTION.SWITCH_TIME
+	motion_rig.position=Vector3(0,-0.34,0)
+	motion_rig.rotation=Vector3(-0.48,0,0)
+
+func update_weapon_motion(dt: float) -> void:
+	var pos := global_position
+	var displacement := Vector2(pos.x-motion_last_pos.x,pos.z-motion_last_pos.z).length()
+	var epoch := int(world.network.local_epoch) if world.client_mode else pose_epoch
+	var valid_motion := motion_sampled and epoch==motion_epoch and displacement<1.0
+	motion_last_pos=pos
+	motion_sampled=true
+	motion_epoch=epoch
+	if motion_sampled and not valid_motion and displacement>=1.0:
+		reset_weapon_pose()
+	if not valid_motion:
+		movement_blend=0.0
+		recoil=0.0
+	var hidden := build_mode or is_instance_valid(car)
+	var speed := displacement/maxf(dt,0.001) if valid_motion and not hidden else 0.0
+	movement_blend=lerpf(movement_blend,clampf(speed/6.0,0.0,1.0),1.0-exp(-dt*12.0))
+	motion_phase=fmod(motion_phase+dt*lerpf(3.0,10.0,movement_blend),TAU*100.0)
+	recoil=move_toward(recoil,0.0,dt*0.85)
+	switch_left=move_toward(switch_left,0.0,dt)
+	if hidden:
+		motion_rig.position=Vector3.ZERO
+		motion_rig.rotation=Vector3.ZERO
+		return
+	var reloading: bool=bool(world.data.get("reloading",false)) and not tool_mode
+	var progress := float(world.data.get("reload_progress",0.0))
+	var pose := MOTION.sample(motion_phase,movement_blend,aim_blend,recoil,switch_left,progress,reloading)
+	motion_rig.position=motion_rig.position.lerp(pose.position,1.0-exp(-dt*30.0))
+	motion_rig.rotation=motion_rig.rotation.lerp(pose.rotation,1.0-exp(-dt*30.0))
+
+func swing_tool() -> void:
+	reset_weapon_pose()
+	# Draw back, arc forward, brief follow-through, recover. 0.42 seconds total.
+	weapon_tween=create_tween().set_trans(Tween.TRANS_QUAD)
+	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(0.12,0.10,0.16),0.09).set_ease(Tween.EASE_OUT)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(0.58,-0.20,-0.26),0.09)
+	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(-0.10,-0.09,-0.24),0.11).set_ease(Tween.EASE_IN)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(-0.80,0.14,0.28),0.11)
+	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(-0.09,-0.13,-0.16),0.035)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(-1.05,0.12,0.31),0.035)
+	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST,0.185).set_ease(Tween.EASE_OUT)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3.ZERO,0.185)
+
+func reset_driving_camera() -> void:
+	vehicle_transition=true
+	drive_speed=0.0
+	steer=0.0
+	camera.position=WALK_CAMERA
+	camera.rotation=Vector3.ZERO
+	aim_blend=0.0
+	camera.fov=HIP_FOV
+	aim_rig.position=Vector3.ZERO
+	motion_sampled=false
+	motion_rig.position=Vector3.ZERO
+	motion_rig.rotation=Vector3.ZERO
+	viewmodel.show()
+
+func drive_camera(dt: float) -> void:
+	# Follow the vehicle from outside, retract against walls to avoid looking through them.
+	var focus := global_position+Vector3(0,0.95,0)
+	var desired := to_global(Vector3(0,2.5,5.3))
+	var query := PhysicsRayQueryParameters3D.create(focus,desired,1,[get_rid()])
+	var parked: StaticBody3D=car.get_meta("parked_body")
+	query.exclude=[get_rid(),parked.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var offset: Vector3=hit.position-focus
+		desired=focus+offset.normalized()*maxf(0.15,offset.length()-0.3)
+	# Move inward immediately; extend smoothly once clear.
+	var local_target := to_local(desired)
+	if camera.position.distance_to(to_local(focus))>local_target.distance_to(to_local(focus)):
+		camera.position=local_target
+	else:
+		camera.position=camera.position.lerp(local_target,minf(dt*9,1.0))
+	if camera.global_position.distance_to(focus)>0.05: camera.look_at(focus)
+
+func update_aim(dt: float) -> void:
+	var active := not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not is_instance_valid(car) and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	aim_blend=move_toward(aim_blend,1.0 if active else 0.0,dt*7.0)
+	camera.fov=lerpf(HIP_FOV,AIM_FOV,aim_blend)
+	# Separate pivot: recoil/swing tweens never override aim alignment.
+	aim_rig.position=Vector3.ZERO.lerp(Vector3(-VIEWMODEL_REST.x,0.12,-0.08),aim_blend)
+
+func _physics_process(dt: float) -> void:
+	update_aim(dt)
+	if world.client_mode:
+		world.network.send_input(dt)
+		preview_age+=dt
+		attack_timer=maxf(0,attack_timer-dt)
+		var pressed := preview_tap or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		preview_tap=false
+		if is_instance_valid(car):
+			viewmodel.hide()
+			drive_camera(dt)
+			return
+		viewmodel.visible=not build_mode
+		if not world.gameplay_ui_open() and not build_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and pressed and attack_timer<=0:
+			if tool_mode:
+				swing_tool()
+				attack_timer=0.45
+			elif int(world.data.get("clip",0))>0 and not world.data.get("reloading",false):
+				var weapon: Dictionary=RULES.WEAPONS.get(world.data.get("weapon","pistol"),RULES.WEAPONS.pistol)
+				kick_weapon()
+				preview_age=0.0
+				attack_timer=float(weapon.interval)
+		return
+	# Collision changes are deferred until the current physics step ends.
+	if vehicle_transition:
+		vehicle_transition=false
+		return
+	var captured:=not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var x := ((1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)) if captured else 0.0
+	var z := ((1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0)) if captured else 0.0
+	var driving := is_instance_valid(car)
+	if driving:
+		world.drive_vehicle(self,x,z,dt,"local")
+		if is_instance_valid(car):
+			viewmodel.hide()
+			drive_camera(dt)
+	else:
+		var d := transform.basis * Vector3(x,0,z).normalized()
+		var speed: float=world.rules.walk_speed("local")*world.terrain.movement_factor(global_position,0.9)
+		velocity.x=move_toward(velocity.x,d.x*speed,dt*28)
+		velocity.z=move_toward(velocity.z,d.z*speed,dt*28)
+		if is_on_floor() and captured and Input.is_physical_key_pressed(KEY_SPACE): velocity.y=6
+		if not is_on_floor(): velocity.y-=dt*20
+		elif velocity.y<0: velocity.y=0
+		move_and_slide()
+		viewmodel.visible=not build_mode
+	attack_timer=maxf(0,attack_timer-dt)
+	if not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and attack_timer<=0:
+		world.attack(tool_mode)
+		attack_timer=0.45 if tool_mode else 0.06

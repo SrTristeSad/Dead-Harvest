@@ -1,0 +1,79 @@
+extends RefCounted
+## Multi-storey modular construction. A cell is 4 m wide, with four shared edges.
+const CELL := 4.0
+const HEIGHT := 2.8
+const LIMIT := 29
+const MAX_LEVEL := 2
+const LEVEL_STRIDE := 20
+const MAX_PIECES := 32
+const REACH := 9.0
+const MAINTENANCE_REACH := 4.5
+const EDIT_COST := 2
+const HP_PER_WOOD := 25
+
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa"]
+const COSTS := [8, 10, 6, 8, 10]
+const HEALTH := [150, 120, 100, 120, 120]
+
+static func repair_cost(kind: int, hp: int) -> int:
+	return ceili(float(maxi(0,int(HEALTH[kind])-hp))/HP_PER_WOOD)
+
+static func edited_health(old_kind: int, new_kind: int, hp: int) -> int:
+	return clampi(floori(float(hp)*HEALTH[new_kind]/HEALTH[old_kind]),1,HEALTH[new_kind])
+
+static func valid(cell: Vector2i, kind: int, turn: int, level: int=0) -> bool:
+	return level>=0 and level<=MAX_LEVEL and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
+
+static func encode(cell: Vector2i) -> int:
+	return (cell.x+LIMIT)*(LIMIT*2+1)+cell.y+LIMIT
+
+static func decode(code: int) -> Vector2i:
+	var width := LIMIT*2+1
+	if code<0 or code>=width*width: return Vector2i(999,999)
+	return Vector2i(floori(float(code)/width)-LIMIT,code%width-LIMIT)
+
+static func center(cell: Vector2i) -> Vector3:
+	return Vector3(cell.x*CELL,0,cell.y*CELL)
+
+static func edge(cell: Vector2i, turn: int) -> Vector2i:
+	var directions := [Vector2i(0,-1),Vector2i(-1,0),Vector2i(0,1),Vector2i(1,0)]
+	return cell*2+directions[turn]
+
+static func location(cell: Vector2i, kind: int, turn: int, level: int=0) -> Vector3:
+	if kind<=1:
+		var e := edge(cell,turn)
+		return Vector3(e.x*CELL/2.0,level*HEIGHT,e.y*CELL/2.0)
+	return center(cell)+Vector3.UP*level*HEIGHT
+
+static func key(cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
+	if kind<=1:
+		var e := edge(cell,turn)
+		return "edge:%d:%d:%d" % [e.x,e.y,level]
+	if kind in [2,3]: return "slab:%d:%d:%d" % [cell.x,cell.y,level+(1 if kind==3 else 0)]
+	return "ramp:%d:%d:%d" % [cell.x,cell.y,level]
+
+static func parts(kind: int) -> Array:
+	# [local center, box dimensions, slope angle]. One solid box per structural part.
+	match kind:
+		0: return [[Vector3(0,1.4,0),Vector3(3.78,2.8,0.22),0.0]]
+		1: return [[Vector3(-1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(0,2.56,0),Vector3(1.70,0.48,0.22),0.0]]
+		2: return [[Vector3(0,0.09,0),Vector3(3.98,0.18,3.98),0.0]]
+		3: return [[Vector3(0,2.89,0),Vector3(3.98,0.18,3.98),0.0]]
+		4: return [[Vector3(0,1.506,0),Vector3(3.65,0.18,sqrt(CELL*CELL+HEIGHT*HEIGHT)),atan2(HEIGHT,CELL)]]
+	return []
+
+static func footprint(cell: Vector2i, kind: int, turn: int) -> Rect2:
+	var p := location(cell,kind,turn)
+	var size := Vector2(3.98,3.98)
+	if kind<=1: size=Vector2(3.78,0.22) if turn%2==0 else Vector2(0.22,3.78)
+	return Rect2(Vector2(p.x,p.z)-size/2.0,size)
+
+static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2i:
+	var flat := Vector3(forward.x,0,forward.z).normalized()
+	if flat.length_squared()<0.01: flat=Vector3.FORWARD
+	var distance := 5.5
+	if absf(forward.y)>0.08:
+		var t := (level*HEIGHT-origin.y)/forward.y
+		if t>0.0: distance=clampf(t*Vector2(forward.x,forward.z).length(),1.5,7.0)
+	var p := origin+flat*distance
+	return Vector2i(roundi(p.x/CELL),roundi(p.z/CELL))

@@ -1,0 +1,275 @@
+extends CharacterBody3D
+## Idle -> wander -> pursuit -> wind-up -> recovery; damage only on valid contact.
+var world
+const COMBAT = preload("res://game/combat_zones.gd")
+var body_height := 1.8
+var hp := 100
+var max_hp := 100
+var speed := 2.4
+var boss := false
+var animation: AnimationPlayer
+var dead := false
+var home := Vector3.ZERO
+var last_seen := Vector3.ZERO
+var memory := 0.0
+var chase_elapsed := 0.0
+var returning_home := false
+var disengage_cooldown := 0.0
+var return_stuck := 0.0
+
+func leash_radius() -> float:
+	return 60.0 if boss else 34.0
+
+func chase_limit() -> float:
+	return 24.0 if boss else 14.0
+
+func memory_limit() -> float:
+	return 6.0 if boss else 4.0
+
+func home_distance(point: Vector3) -> float:
+	return Vector2(point.x-home.x,point.z-home.z).length()
+
+func abandon_pursuit() -> void:
+	prey=null
+	memory=0.0
+	chase_elapsed=0.0
+	returning_home=true
+	disengage_cooldown=7.0 if boss else 5.0
+	return_stuck=0.0
+	windup=0.0
+	barrier_target=null
+	last_seen=home
+	repath=0.0
+	path_goal=Vector3.INF
+
+func finish_return() -> void:
+	returning_home=false
+	return_stuck=0.0
+	wander_goal=global_position
+	wander_time=randf_range(2.0,4.0)
+	repath=0.0
+	path_goal=Vector3.INF
+
+func can_acquire() -> bool:
+	return not returning_home and disengage_cooldown<=0.0
+
+var wander_goal := Vector3.ZERO
+var wander_time := 0.0
+var repath := 0.0
+var path := PackedVector3Array()
+var path_index := 0
+var windup := 0.0
+var barrier_target: Node3D
+var recovery := 0.0
+var stagger := 0.0
+var prey: Node3D
+var target_scan := 0.0
+var path_goal := Vector3.INF
+var stuck_time := 0.0
+var route_only := 0.0
+var hp_bar: MeshInstance3D
+var hp_back: MeshInstance3D
+
+func flat_delta(p: Vector3) -> Vector3:
+	var d := p - global_position
+	d.y = 0
+	return d
+
+func valid_prey(n: Node3D) -> bool:
+	if not is_instance_valid(n) or n.is_queued_for_deletion(): return false
+	var id := "local" if n==world.player else str(n.get("player_id"))
+	if world.rules.living(id).is_empty(): return false
+	return world.safe<=0 if n==world.player else float(n.get("invulnerable"))<=0
+
+func can_see_target(n: Node3D) -> bool:
+	return valid_prey(n) and world.clear_shot(self,n)
+
+func find_prey() -> void:
+	if not can_acquire(): return
+	if not valid_prey(prey) and (is_instance_valid(prey) or chase_elapsed>0.0):
+		abandon_pursuit()
+		return
+	var best := 42.0 if boss else 18.0
+	var selected: Node3D
+	for id in world.rules.players:
+		var n: Node3D = world.competitor_node(id)
+		if not valid_prey(n) or home_distance(n.global_position)>leash_radius(): continue
+		var distance := flat_delta(n.global_position).length()
+		# Prefer the current target a little, to prevent indecisive switching in a crowd.
+		var weighted := distance*0.85 if n==prey else distance
+		if distance< (42.0 if boss else 18.0) and weighted<best and can_see_target(n):
+			best=weighted
+			selected=n
+	if selected!=null and selected!=prey:
+		if not is_instance_valid(prey): chase_elapsed=0.0
+		prey=selected
+		repath=0.0
+
+func face(direction: Vector3, dt: float) -> void:
+	if direction.length_squared() > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), minf(dt * 10.0, 1.0))
+
+func path_direction(goal: Vector3, dt: float) -> Vector3:
+	repath -= dt
+	if repath <= 0.0 or path_goal==Vector3.INF or goal.distance_to(path_goal)>2.0:
+		path = world.boss_navigation.route(global_position, goal) if boss else world.navigation.route(global_position, goal)
+		path_goal=goal
+		path_index = 0
+		repath = 0.65 + randf_range(0.0, 0.2)
+	while path_index < path.size() and flat_delta(path[path_index]).length() < 0.38:
+		path_index += 1
+	if path_index < path.size():
+		return flat_delta(path[path_index]).normalized()
+	return Vector3.ZERO
+
+func _physics_process(dt: float) -> void:
+	if dead:
+		return
+	# The cooldown starts after arriving home, rather than expiring on the way.
+	if not returning_home: disengage_cooldown=maxf(0.0,disengage_cooldown-dt)
+	target_scan -= dt
+	if target_scan <= 0 and windup <= 0:
+		find_prey()
+		target_scan = 0.35 + randf_range(0,0.15)
+	var target: Vector3 = prey.global_position if valid_prey(prey) else last_seen
+	var delta := flat_delta(target)
+	var distance := delta.length()
+	var reach := 2.6 if boss else 1.65
+	var visible := can_acquire() and distance < (42.0 if boss else 18.0) and can_see_target(prey)
+	memory = maxf(0, memory - dt)
+	if visible:
+		last_seen = target
+		memory = memory_limit()
+	if (is_instance_valid(prey) or memory>0.0 or chase_elapsed>0.0) and not returning_home:
+		chase_elapsed+=dt
+		if chase_elapsed>=chase_limit() or home_distance(global_position)>=leash_radius() or home_distance(target)>leash_radius() or (not visible and memory<=0.0):
+			abandon_pursuit()
+			visible=false
+	var direction := Vector3.ZERO
+	route_only=maxf(0,route_only-dt)
+	recovery = maxf(0, recovery - dt)
+	stagger = maxf(0, stagger - dt)
+	if returning_home:
+		if flat_delta(home).length()<1.5:
+			finish_return()
+		else:
+			direction=path_direction(home,dt)*0.75
+			if direction.length_squared()<0.01:
+				return_stuck+=dt
+				# If a new player structure blocks every route, stop at a safe reachable location.
+				if return_stuck>=3.0:
+					home=global_position
+					finish_return()
+	elif windup > 0:
+		face(flat_delta(barrier_target.global_position) if is_instance_valid(barrier_target) else delta, dt)
+		windup -= dt
+		if windup <= 0:
+			windup = 0.0
+			# No hits through walls, or if the player dodges during the animation.
+			if is_instance_valid(barrier_target):
+				if not barrier_target.is_queued_for_deletion() and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
+					barrier_target.hit(24 if boss else 9)
+				barrier_target=null
+			elif distance <= reach + 0.25 and absf(target.y - global_position.y) < 2.0 and can_see_target(prey):
+				world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),24 if boss else 9)
+			recovery = 0.75 if boss else 0.9
+	elif stagger > 0 or recovery > 0:
+		face(delta, dt)
+	elif visible and distance <= reach:
+		face(delta, dt)
+		windup = 0.48 if boss else 0.32
+		play_anim("Idle_Attack", true)
+	elif memory > 0:
+		var obstruction: Node3D = world.pursuit_barrier(self,target,reach) if not visible and valid_prey(prey) else null
+		if is_instance_valid(obstruction) and (stuck_time>0.15 or route_only>0 or flat_delta(last_seen).length()<1.1):
+			barrier_target=obstruction
+			face(flat_delta(obstruction.global_position),dt)
+			windup=0.48 if boss else 0.32
+			play_anim("Idle_Attack",true)
+		elif visible and route_only<=0 and not is_on_wall():
+			direction = delta.normalized()
+		else:
+			direction = path_direction(target if visible else last_seen, dt)
+			if not visible and flat_delta(last_seen).length() < 1.1:
+				abandon_pursuit()
+	else:
+		wander_time -= dt
+		if wander_time <= 0:
+			wander_time = randf_range(6.0, 10.0)
+			wander_goal = home + Vector3(randf_range(-12, 12), 0, randf_range(-12, 12))
+			wander_goal.x=clampf(wander_goal.x,-world.MAP_EDGE+2,world.MAP_EDGE-2)
+			wander_goal.z=clampf(wander_goal.z,-world.MAP_EDGE+2,world.MAP_EDGE-2)
+			repath = 0.0
+		direction = path_direction(wander_goal, dt) * 0.45
+	if direction.length_squared() > 0.01:
+		face(direction, dt)
+		play_anim("Walk" if direction.length() < 0.8 or boss else "Run")
+	elif windup <= 0 and recovery <= 0 and stagger <= 0:
+		play_anim("Idle")
+	var surface_speed: float=speed*world.terrain.movement_factor(global_position,body_height/2.0)
+	velocity.x = move_toward(velocity.x, direction.x * surface_speed, dt * 14)
+	velocity.z = move_toward(velocity.z, direction.z * surface_speed, dt * 14)
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * dt
+	var old_position := global_position
+	move_and_slide()
+	# Re-route if a visible target is behind a window, a corner or a physical obstacle.
+	if direction.length_squared()>0.04 and flat_delta(old_position).length()<surface_speed*dt*0.25:
+		stuck_time+=dt
+		if stuck_time>0.35:
+			route_only=2.0
+			repath=0.0
+			stuck_time=0.0
+			if returning_home:
+				return_stuck+=0.35
+				if return_stuck>=3.0:
+					home=global_position
+					finish_return()
+			elif memory<=0: wander_time=0.0
+	else:
+		stuck_time=0.0
+		if returning_home and flat_delta(old_position).length()>surface_speed*dt*0.25:
+			return_stuck=0.0
+
+func play_anim(anim_name: String, restart: bool = false) -> void:
+	if animation == null:
+		return
+	for key in animation.get_animation_list():
+		if str(key).get_file() == anim_name:
+			if restart or animation.current_animation != key or not animation.is_playing():
+				animation.play(key, 0.12)
+			return
+
+func pick_hit(point: Vector3, attacker: String = "local") -> bool:
+	if dead: return false
+	var local_y := to_local(point).y
+	var head := not boss and COMBAT.is_head(local_y,body_height)
+	hit(COMBAT.pick_damage(local_y,body_height,hp,boss),attacker)
+	return head
+
+func hit(amount: int, attacker: String = "local") -> void:
+	if dead or amount <= 0:
+		return
+	hp = maxi(0, hp - amount)
+	if hp_bar != null:
+		hp_bar.scale.x = maxf(0.001, float(hp) / max_hp)
+	if hp <= 0:
+		dead = true
+		set_deferred("collision_layer", 0)
+		set_deferred("collision_mask", 0)
+		if hp_back != null: hp_back.hide()
+		if hp_bar != null: hp_bar.hide()
+		play_anim("Death", true)
+		world.mob_dead(self, attacker)
+		await get_tree().create_timer(1.4).timeout
+		queue_free()
+	else:
+		var attacker_node: Node3D=world.competitor_node(attacker)
+		if can_acquire() and valid_prey(attacker_node) and home_distance(attacker_node.global_position)<=leash_radius():
+			if not is_instance_valid(prey): chase_elapsed=0.0
+			prey=attacker_node
+			last_seen=attacker_node.global_position
+			memory=memory_limit()
+			repath=0.0
+		if windup <= 0 and not boss:
+			stagger = 0.18
+			play_anim("HitReact", true)

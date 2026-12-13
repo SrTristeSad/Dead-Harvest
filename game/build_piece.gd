@@ -1,0 +1,105 @@
+extends StaticBody3D
+const LAYOUT = preload("res://game/build_layout.gd")
+var world
+var cell := Vector2i.ZERO
+var kind := 0
+var turn := 0
+var level := 0
+var builder_id := ""
+var hp := 0
+var preview := false
+var ghost_material: StandardMaterial3D
+var timber_material: StandardMaterial3D
+var trim_material: StandardMaterial3D
+
+func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor_level: int=0) -> void:
+	cell=c
+	kind=k
+	turn=r
+	level=floor_level
+	builder_id=id
+	preview=ghost
+	hp=LAYOUT.HEALTH[kind]
+	position=LAYOUT.location(cell,kind,turn,level)
+	rotation.y=turn*PI/2.0
+	collision_layer=0 if ghost else 1
+	collision_mask=0
+	timber_material=StandardMaterial3D.new()
+	timber_material.albedo_color=Color("b88955")
+	timber_material.roughness=0.95
+	trim_material=StandardMaterial3D.new()
+	trim_material.albedo_color=Color("755033")
+	trim_material.roughness=0.9
+	if ghost:
+		ghost_material=StandardMaterial3D.new()
+		ghost_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		ghost_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		set_valid(true)
+	for p in LAYOUT.parts(kind):
+		var pivot := Node3D.new()
+		add_child(pivot)
+		pivot.position=p[0]
+		pivot.rotation.x=p[2]
+		var size: Vector3=p[1]
+		if not ghost:
+			# Collision shape must be a direct child of the body.
+			var col := CollisionShape3D.new()
+			var shape := BoxShape3D.new()
+			shape.size=size
+			col.shape=shape
+			add_child(col)
+			col.position=p[0]
+			col.rotation.x=p[2]
+		var vertical := kind<=1
+		var count := maxi(1,roundi((size.y if vertical else size.z)/0.31))
+		for i in range(count):
+			var plank := size
+			var at := Vector3.ZERO
+			if vertical:
+				plank.y=size.y/count-0.012
+				at.y=-size.y/2.0+(i+0.5)*size.y/count
+			else:
+				plank.z=size.z/count-0.012
+				at.z=-size.z/2.0+(i+0.5)*size.z/count
+			board(pivot,at,plank,timber_material)
+		if vertical:
+			for x in [-1.0,1.0]:
+				board(pivot,Vector3(x*(size.x/2.0-0.08),0,0),Vector3(0.14,size.y,0.28),trim_material)
+		else:
+			for x in [-1.0,1.0]:
+				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
+
+func board(parent: Node3D, at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
+	var mesh := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size=size
+	mesh.mesh=shape
+	mesh.material_override=ghost_material if preview else mat
+	parent.add_child(mesh)
+	mesh.position=at
+	if preview: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func set_valid(ok: bool) -> void:
+	if ghost_material!=null: ghost_material.albedo_color=Color(0.12,0.85,0.95,0.42) if ok else Color(1.0,0.19,0.17,0.48)
+
+func set_health(value: int) -> void:
+	hp=clampi(value,0,LAYOUT.HEALTH[kind])
+	if timber_material!=null: timber_material.albedo_color=Color("b88955").darkened(0.40*(1.0-float(hp)/LAYOUT.HEALTH[kind]))
+
+func hit(amount: int, _attacker: String="") -> void:
+	if preview or world==null or world.client_mode or is_queued_for_deletion() or amount<=0: return
+	set_health(hp-amount)
+	if hp<=0: world.destroy_build_piece(self)
+
+func nav_rects() -> Array:
+	if level>0: return [] # Ground navigation does not project upper floors onto terrain.
+	if kind==4: return [LAYOUT.footprint(cell,kind,turn)]
+	if kind>1: return []
+	var result: Array=[]
+	for p in LAYOUT.parts(kind):
+		if p[0].y>2.2: continue
+		var point: Vector3=to_global(p[0])
+		var sz: Vector3=p[1]
+		var size := Vector2(sz.x,sz.z) if turn%2==0 else Vector2(sz.z,sz.x)
+		result.append(Rect2(Vector2(point.x,point.z)-size/2,size))
+	return result

@@ -1,0 +1,115 @@
+extends RefCounted
+## Cosmetic only: independent RNG, no colliders, no gameplay state.
+const WIND_SHADER = preload("res://game/ground_cover.gdshader")
+const KINDS := ["grass", "flower", "fern"]
+const BUDGET := {"forest":Vector3i(120,8,24),"grove":Vector3i(150,14,14),"meadow":Vector3i(190,24,6)}
+const RANGE := 60.0
+
+static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable) -> Dictionary:
+	var rect: Rect2=lot.rect
+	var rng := RandomNumberGenerator.new()
+	# Separate stream so decoration cannot change layout.rng or gameplay RNG.
+	rng.seed=seed_value ^ (int(rect.position.x+120)*73856093) ^ (int(rect.position.y+120)*19349663) ^ 280071
+	var budget: Vector3i=BUDGET.get(lot.kind, BUDGET.meadow)
+	var out: Dictionary={"grass":[],"flower":[],"fern":[]}
+	for k in range(KINDS.size()):
+		var kind: String=KINDS[k]
+		var accepted: Array=out[kind]
+		var center := rect.get_center()
+		for attempt in range(budget[k]*3):
+			if accepted.size()>=budget[k]: break
+			# A new patch centre every five candidates gives natural clusters.
+			if attempt%5==0:
+				center=Vector2(rng.randf_range(rect.position.x+2,rect.end.x-2),rng.randf_range(rect.position.y+2,rect.end.y-2))
+			var point := center+Vector2(rng.randf_range(-3.1,3.1),rng.randf_range(-3.1,3.1))
+			if not rect.grow(-0.5).has_point(point): continue
+			if point.length()<7.0: continue
+			if not terrain.dry_area(point,0.35): continue
+			var p: Vector3=terrain.grounded(Vector3(point.x,0.0,point.y))
+			if not clear.call(p,0.45): continue
+			var size := rng.randf_range(0.65,1.25)
+			var angle := rng.randf_range(0.0,TAU)
+			var tint := Color.WHITE
+			if kind=="flower": tint=Color(1.0,rng.randf_range(0.78,1.0),rng.randf_range(0.78,1.0))
+			else: tint=Color(rng.randf_range(0.82,1.0),rng.randf_range(0.85,1.0),rng.randf_range(0.76,1.0))
+			accepted.append({"position":p,"scale":size,"yaw":angle,"tint":tint})
+	return out
+
+static func triangle(st: SurfaceTool, a: Vector3,b: Vector3,c: Vector3, tint: Color) -> void:
+	# Both faces are drawn; upward normals blend with the natural ground lighting.
+	for p in [a,b,c]:
+		st.set_normal(Vector3.UP)
+		st.set_color(tint)
+		st.add_vertex(p)
+
+static func leaf(st: SurfaceTool, angle: float, height: float, width: float, reach: float, tint: Color) -> void:
+	var forward := Vector3(sin(angle),0,cos(angle))
+	var right := Vector3(cos(angle),0,-sin(angle))
+	var root := forward*0.025
+	var mid := forward*reach*0.38+Vector3.UP*height*0.58
+	var tip := forward*reach+Vector3.UP*height
+	var a := root-right*width*0.22
+	var b := root+right*width*0.22
+	var c := mid-right*width
+	var d := mid+right*width
+	triangle(st,a,b,c,tint.darkened(0.18))
+	triangle(st,b,d,c,tint)
+	triangle(st,c,d,tip,tint.lightened(0.12))
+
+static func make_mesh(kind: String) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if kind=="grass":
+		for i in range(6):
+			leaf(st,TAU*i/6.0,0.27+0.06*(i%3),0.035,0.12+0.025*(i%2),Color("719447"))
+	elif kind=="fern":
+		for i in range(7):
+			leaf(st,TAU*i/7.0,0.27+0.035*(i%3),0.10,0.40,Color("4d894a"))
+	else:
+		leaf(st,0.0,0.24,0.025,0.11,Color("659447"))
+		leaf(st,PI,0.23,0.025,0.12,Color("659447"))
+		for angle in [0.0,PI/2.0]:
+			leaf(st,angle,0.41,0.012,0.012,Color("698b46"))
+		var center := Vector3(0,0.43,0)
+		for i in range(5):
+			var direction := Vector3(sin(TAU*i/5.0),0,cos(TAU*i/5.0))
+			var side := Vector3(direction.z,0,-direction.x)
+			triangle(st,center,center+direction*0.095+side*0.04,center+direction*0.095-side*0.04,Color("f4dc8b"))
+	return st.commit()
+
+static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clear: Callable) -> int:
+	var material := ShaderMaterial.new()
+	material.shader=WIND_SHADER
+	var meshes: Dictionary={}
+	for kind in KINDS: meshes[kind]=make_mesh(kind)
+	var total := 0
+	for lot in lots:
+		var rect: Rect2=lot.rect
+		var origin := Vector3(rect.get_center().x,0,rect.get_center().y)
+		var groups := samples(seed_value,lot,terrain,clear)
+		for kind in KINDS:
+			var items: Array=groups[kind]
+			if items.is_empty(): continue
+			var multi := MultiMesh.new()
+			multi.transform_format=MultiMesh.TRANSFORM_3D
+			multi.use_colors=true
+			multi.mesh=meshes[kind]
+			multi.instance_count=items.size()
+			for i in range(items.size()):
+				var item: Dictionary=items[i]
+				var basis := Basis(Vector3.UP,item.yaw).scaled(Vector3.ONE*float(item.scale))
+				multi.set_instance_transform(i,Transform3D(basis,item.position-origin))
+				multi.set_instance_color(i,item.tint)
+			var half := rect.size*0.5
+			multi.custom_aabb=AABB(Vector3(-half.x-1,-2,-half.y-1),Vector3(rect.size.x+2,18,rect.size.y+2))
+			var batch := MultiMeshInstance3D.new()
+			batch.name="Cover_%s_%d" % [kind,total]
+			batch.multimesh=multi
+			batch.material_override=material
+			batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			batch.visibility_range_end=RANGE
+			batch.visibility_range_end_margin=8.0
+			parent.add_child(batch)
+			batch.position=origin
+			total+=items.size()
+	return total

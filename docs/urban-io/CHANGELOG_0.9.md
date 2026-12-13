@@ -1,0 +1,50 @@
+# Urban IO 0.9 — Multiplayer humano (experimental)
+
+Godot 4.6 / GDScript, sem Lua e sem plugins. Base: versão 0.8. Os modelos existentes continuam incluídos. Não é preciso executar PREPARAR.bat.
+
+## Como abrir
+
+Extraia o ZIP, importe `project.godot` no Godot 4.6 e pressione F5. Aguarde a importação de todos os recursos.
+
+- Jogar sozinho: mundo completo, sem adversários artificiais. Zumbis e chefe continuam ativos. Todos os controles anteriores, inclusive veículos.
+- Hospedar partida: escolha seu apelido e a porta UDP (24560 por padrão); a janela que hospeda também participa como jogador real.
+- Entrar em partida: digite o IP do anfitrião, a porta e seu apelido. Em duas instâncias no mesmo PC, use 127.0.0.1. Na LAN, use o IP privado do anfitrião. F10 volta ao menu e encerra a sessão atual.
+
+Para jogar pela internet, é necessário que a porta UDP esteja acessível no firewall/roteador/VPS. Não há serviço de matchmaking, relay, autenticação ou descoberta pública.
+
+## Servidor dedicado
+
+O servidor dedicado não entra no ranking. Nenhum jogador é criado até a conexão de um cliente humano. Use o mesmo projeto importado e uma instalação Godot 4.6 acessível. Em Linux/Windows, primeiro importe os recursos:
+
+```
+godot --headless --path . --editor --import
+```
+
+Inicie o servidor na pasta do projeto:
+
+```
+godot --headless --path . -- --server --port=24560
+```
+
+`servidor.sh` e `SERVIDOR.bat` são atalhos. Se Godot não estiver no PATH, configure a variável GODOT_EXE com o caminho completo do executável. Exemplo Linux: `GODOT_EXE=/opt/godot ./servidor.sh --port=24560`.
+
+Na primeira versão da rede, o limite configurado é de 16 clientes por servidor (provisório, sem testes de carga). Use somente em ambiente de teste com jogadores conhecidos. Sem persistência de contas, autenticação, criptografia de transporte, proteção contra ataques de rede ou anti-cheat completo.
+
+## O que mudou
+
+- Removido `rival.gd` e a criação/respawn de seis bots. O ranking se alimenta exclusivamente de participantes humanos. `network_avatar.gd` representa comandos recebidos de um cliente real; não escolhe alvos nem coleta autonomamente.
+- Servidor autoritativo ENet: clientes enviam direção, mira, salto, disparo e pedidos de ação. A simulação do movimento, alcance e colisão, dano, custo, inventário, munição, XP, pontuação, morte e prêmio lendário acontece na autoridade.
+- Mesmo mapa procedural por seed; snapshots de jogadores, zumbis, chefe, ferro, carros, estruturas e produção. Comandos de movimento em 25 Hz; snapshots em 10 Hz. Comandos discretos com validação e limite simples de frequência.
+- Construções pertencem ao jogador que pagou. Só ele recolhe produção ou desmonta diretamente suas estruturas. Morte/desconexão remove apenas as estruturas daquele jogador. O portador que desconecta perde a lendária; o ciclo de respawn do chefe é mantido.
+- Munição, coleta, níveis, zumbis, recompensa e tempo da lendária permanecem com as regras da 0.8. Em rede, os clientes renascem imediatamente com proteção de 3 segundos, assim como a regra original do jogador local.
+- Veículos: dirigíveis no solo/anfitrião; clientes veem os carros, mas ainda não podem assumir o volante. Na dedicada, condução ainda indisponível. Não há interpolação/predição local completa, lag compensation ou efeitos de tiro sincronizados; latência e tremor podem ocorrer. O protótipo online ainda precisa de testes reais.
+
+## Controles
+
+WASD mover, mouse mirar, espaço pular. 1 picareta, 2 arma, clique esquerdo atacar, C criar munição, R recarregar, F comer, 3/4 evoluir arma. E carro (solo/anfitrião), B construção, V trocar estrutura, Q girar, X desmontar, T recolher produção. Escape libera mouse; F10 retorna ao menu.
+
+## Testes
+
+Os testes existentes de regras continuam em `tests/`. O teste de competição usa identidades sintéticas apenas como dados de teste, não como bots em partidas. Após importar recursos, rode cada script com `godot --headless --path . --script tests/rules_test.gd` (substitua pelo nome desejado). `tests/network_smoke.gd` inicia um processo dedicado separado na porta 24561, conecta um cliente e verifica seed, ausência de bots, snapshots e rejeição de crafting sem ferro. Rode `godot --headless --path . --script tests/network_smoke.gd`. A porta precisa estar livre.
+
+Nesta entrega, o Godot não estava disponível no ambiente de desenvolvimento; testes GDScript e conexão real ainda não foram executados. O ZIP e as referências foram checados estaticamente. Consulte `CHANGELOG_0.8.md` para o histórico das versões anteriores.

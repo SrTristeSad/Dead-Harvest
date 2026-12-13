@@ -1,0 +1,53 @@
+extends SceneTree
+const BUILD = preload("res://game/build_layout.gd")
+var failures := 0
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures+=1
+		printerr("FAIL: ",label)
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	var world=load("res://game/main.tscn").instantiate()
+	root.add_child(world)
+	world.make_hud()
+	world.rules.join("local")
+	world.make_player()
+	world.player.set_physics_process(false)
+	world.player.position=Vector3(40,1,46)
+	world.rules.players.local.wood=500
+	var cell := Vector2i(10,10)
+	check(BUILD.key(cell,3,0,0)==BUILD.key(cell,2,0,1),"roof and next floor share slot")
+	check(BUILD.key(cell,0,0,0)!=BUILD.key(cell,0,0,1),"wall slots separated by height")
+	check(not BUILD.valid(cell,0,0,-1) and not BUILD.valid(cell,0,0,3),"height limits")
+	check(world.try_build_piece(world.player,"local",cell,0,0,1).contains("Precisa"),"floating wall blocked")
+	check(world.rules.players.local.wood==500,"invalid build free")
+	check(world.try_build_piece(world.player,"local",cell,0,0,0).contains("construída"),"ground wall one")
+	check(world.try_build_piece(world.player,"local",cell,1,1,0).contains("construída"),"ground wall two")
+	check(world.try_build_piece(world.player,"local",cell,3,0,0).contains("construída"),"ground roof")
+	check(world.try_build_piece(world.player,"local",cell,2,0,1).contains("ocupado"),"duplicate slab rejected")
+	check(world.try_build_piece(world.player,"local",cell,0,0,1).contains("construída"),"upper wall one")
+	check(world.try_build_piece(world.player,"local",cell,1,1,1).contains("construída"),"upper wall two")
+	check(world.try_build_piece(world.player,"local",cell,3,0,1).contains("construída"),"upper roof")
+	check(world.rules.players.local.wood==448,"only successful pieces charged")
+	var upper: Node3D=world.piece_at(BUILD.key(cell,0,0,1))
+	check(is_equal_approx(upper.position.y,BUILD.HEIGHT),"upper wall at correct height")
+	check(upper.nav_rects().is_empty(),"upper wall not projected onto ground nav")
+	var base: Node3D=world.piece_at(BUILD.key(cell,0,0,0))
+	base.hit(150,"local")
+	check(world.build_pieces.size()==1,"cascade removes both levels")
+	world.remove_owner_pieces("local")
+	check(world.build_pieces.is_empty(),"owner cleanup")
+	world.player.position=Vector3(40,1,46)
+	check(world.try_build_piece(world.player,"local",cell,4,0,0).contains("construída"),"ground ramp")
+	check(world.try_build_piece(world.player,"local",cell,0,0,0).contains("construída"),"wall one by ramp")
+	check(world.try_build_piece(world.player,"local",cell,1,1,0).contains("construída"),"wall two by ramp")
+	check(world.try_build_piece(world.player,"local",cell,3,0,0).contains("saída"),"ramp exit not covered")
+	world.remove_owner_pieces("local")
+	world.client_mode=true
+	world.network.sync_entities([[99,"piece",cell,0,0,"p1",60,2]])
+	check(world.build_pieces.size()==1 and world.build_pieces[0].hp==60 and world.build_pieces[0].level==2,"snapshot carries health and height")
+	world.network.sync_entities([])
+	check(world.build_pieces.is_empty(),"replica cleanup")
+	print("World 0.21 failures: ",failures)
+	quit(1 if failures else 0)

@@ -1,0 +1,87 @@
+# Urban IO 0.12 — Resposta e efeitos de combate em rede (experimental)
+
+Godot 4.6 / GDScript, sem Lua e sem plugins. Base: versão 0.11. Os modelos existentes continuam incluídos. Não é preciso executar PREPARAR.bat.
+
+## Como abrir
+
+Extraia o ZIP, importe `project.godot` no Godot 4.6 e pressione F5. Aguarde a importação de todos os recursos.
+
+- Jogar sozinho: mundo completo, sem adversários artificiais. Zumbis e chefe continuam ativos. Todos os controles anteriores, inclusive veículos.
+- Hospedar partida: escolha seu apelido e a porta UDP (24560 por padrão); a janela que hospeda também participa como jogador real.
+- Entrar em partida: digite o IP do anfitrião, a porta e seu apelido. Em duas instâncias no mesmo PC, use 127.0.0.1. Na LAN, use o IP privado do anfitrião. F10 volta ao menu e encerra a sessão atual.
+
+Para jogar pela internet, é necessário que a porta UDP esteja acessível no firewall/roteador/VPS. Não há serviço de matchmaking, relay, autenticação ou descoberta pública.
+
+## Servidor dedicado
+
+O servidor dedicado não entra no ranking. Nenhum jogador é criado até a conexão de um cliente humano. Use o mesmo projeto importado e uma instalação Godot 4.6 acessível. Em Linux/Windows, primeiro importe os recursos:
+
+```
+godot --headless --path . --editor --import
+```
+
+Inicie o servidor na pasta do projeto:
+
+```
+godot --headless --path . -- --server --port=24560
+```
+
+`servidor.sh` e `SERVIDOR.bat` são atalhos. Se Godot não estiver no PATH, configure a variável GODOT_EXE com o caminho completo do executável. Exemplo Linux: `GODOT_EXE=/opt/godot ./servidor.sh --port=24560`.
+
+Na primeira versão da rede, o limite configurado é de 16 clientes por servidor (provisório, sem testes de carga). Use somente em ambiente de teste com jogadores conhecidos. Sem persistência de contas, autenticação, criptografia de transporte, proteção contra ataques de rede ou anti-cheat completo.
+
+## O que mudou
+
+- Removido `rival.gd` e a criação/respawn de seis bots. O ranking se alimenta exclusivamente de participantes humanos. `network_avatar.gd` representa comandos recebidos de um cliente real; não escolhe alvos nem coleta autonomamente.
+- Servidor autoritativo ENet: clientes enviam direção, mira, salto, disparo e pedidos de ação. A simulação do movimento, alcance e colisão, dano, custo, inventário, munição, XP, pontuação, morte e prêmio lendário acontece na autoridade.
+- Mesmo mapa procedural por seed; snapshots de jogadores, zumbis, chefe, ferro, carros, estruturas e produção. Comandos de movimento em 25 Hz; snapshots em 10 Hz. Comandos discretos com validação e limite simples de frequência.
+- Construções pertencem ao jogador que pagou. Só ele recolhe produção ou desmonta diretamente suas estruturas. Morte/desconexão remove apenas as estruturas daquele jogador. O portador que desconecta perde a lendária; o ciclo de respawn do chefe é mantido.
+- Munição, coleta, níveis, zumbis, recompensa e tempo da lendária permanecem com as regras da 0.8. Em rede, os clientes renascem imediatamente com proteção de 3 segundos, assim como a regra original do jogador local.
+- Veículos: E solicita entrada/saída na autoridade; WASD dirige. O mesmo controlador físico atende solo, anfitrião e clientes do servidor dedicado. O servidor valida proximidade, espaço e motorista exclusivo. A morte ou desconexão libera o carro. Posição, orientação, rodas, velocidade e ocupação seguem no snapshot. Construção e disparos ficam indisponíveis ao volante; o dano por atropelamento é calculado na autoridade.
+- Protocolo 12: versões anteriores são incompatíveis. Atualize servidor e clientes juntos. Ainda não há predição de movimento local nem compensação histórica de latência para disparos. O protótipo online ainda precisa de testes reais.
+
+## Controles
+
+WASD mover, mouse mirar, espaço pular. 1 picareta, 2 arma, clique esquerdo atacar, C criar munição, R recarregar, F comer, 3/4 evoluir arma. E carro (solo e rede), B construção, V trocar estrutura, Q girar, X desmontar, T recolher produção. Escape libera mouse; F10 retorna ao menu.
+
+## Testes
+
+Os testes existentes de regras continuam em `tests/`. O teste de competição usa identidades sintéticas apenas como dados de teste, não como bots em partidas. Após importar recursos, rode cada script com `godot --headless --path . --script tests/rules_test.gd` (substitua pelo nome desejado). `tests/network_smoke.gd` inicia um processo dedicado separado na porta 24561, conecta um cliente e verifica seed, ausência de bots, snapshots e rejeição de crafting sem ferro. Rode `godot --headless --path . --script tests/network_smoke.gd`. A porta precisa estar livre.
+
+Nesta entrega, o Godot não estava disponível no ambiente de desenvolvimento; testes GDScript e conexão real ainda não foram executados. O ZIP e as referências foram checados estaticamente. Consulte `CHANGELOG_0.9.md` e `CHANGELOG_0.8.md` para o histórico. Teste adicional: `godot --headless --path . --script tests/vehicle_authority_test.gd` verifica ocupação exclusiva, troca de forma de colisão e liberação. Também não foi executado neste ambiente.
+
+## Teste manual em duas janelas
+
+Hospede uma partida, entre com outra instância 0.11 via 127.0.0.1 e aproxime ambos os jogadores de um veículo. Pressione E em uma janela, dirija com WASD e observe a outra. Tente assumir o mesmo veículo com o segundo jogador: a solicitação deve ser recusada. Saia com E e tente novamente; teste também desconectar ao volante e reconectar. Os veículos continuam com física arcade, um ocupante e sem dano estrutural próprio.
+
+
+## Novidades da 0.11
+
+- Jogadores remotos, zumbis e carros usam um buffer de até 12 poses com timestamp do servidor; reprodução com atraso nominal de 150 ms, interpolação de posição, ângulo e rodas. Não há extrapolação após o último estado recebido.
+- Jogador local e carro que ele dirige seguem a última posição autorizada com suavização exponencial (24/s), sem o buffer de 150 ms adicional. A câmera continua com mira local imediata; a movimentação ainda depende da rede e não é predita.
+- Motorista e carro compartilham a mesma pose visual. Trocas de ocupação, renascimentos e teletransportes limpam o histórico ou reposicionam imediatamente o personagem. O contador de renascimento é transmitido no snapshot.
+- Pacotes de estado antigos são descartados. O relógio de interpolação ajusta gradualmente sua velocidade para acompanhar o servidor. Após 1 segundo sem estado, é mostrado um aviso; ao retomar, aparece uma mensagem de recuperação.
+- Os temporizadores de envio preservam a fração de tempo restante: entradas em aproximadamente 25 Hz e snapshots em 10 Hz.
+- Nenhuma regra de dano, economia, armas, XP ou IA foi alterada. Sem bots de jogadores.
+
+### Testes adicionais
+
+`godot --headless --path . --script tests/pose_buffer_test.gd` verifica posição interpolada, rotação pelo arco curto, descarte de pacotes antigos, ausência de extrapolação, teletransporte e limite do buffer.
+
+Teste manual: abra duas instâncias 0.12, mova um jogador e observe o outro; dirija um carro, entre/saia, morra e confira o renascimento. Em uma rede com latência, confira se a movimentação permanece suave e se o aviso de conexão aparece ao interromper o tráfego. Não confunda suavização com redução do ping. A atualização foi revisada estaticamente; o motor não estava disponível para executar os testes.
+
+
+## Novidades da 0.12
+
+- Disparos e golpes usam uma única resolução autoritativa para solo, anfitrião e clientes. O servidor conserva os valores de alcance, dano, cadência, munição e recompensas. Não há raycast de dano no cliente.
+- Recuo visual local antecipado quando o último inventário recebido permite disparar. A confirmação de dano e o marcador de acerto continuam exclusivamente autoritativos. Uma previsão cosmética pode ocorrer sem disparo confirmado se o inventário estiver desatualizado ou se a cadência do servidor bloquear o comando.
+- O clique rápido usa um contador monotônico repetido nos pacotes de entrada, de modo que uma pressão curta entre amostras pode ser processada uma vez. Cliques feitos durante cooldown não ficam em fila; vários cliques entre pacotes podem ser agrupados.
+- Rastros de disparo, flashes e impactos simples em 3D. Marcador amarelo para acertos confirmados, vermelho para crítico da picareta, impacto neutro em parede ou jogador protegido. O atirador recebe confirmação confiável, outros clientes recebem efeitos descartáveis no canal 3, alinhados ao relógio de interpolação. Efeitos atrasados são descartados; o número de instâncias é limitado a 96 por cliente. Servidor headless não instancia efeitos gráficos.
+- Sem alteração em modelos originais, geração procedural, regras de economia, IA, construções, veículos ou duração da lendária. Sem bots de jogadores, sem Lua. Efeitos são geometria provisória, sem novos áudios ou animações esqueléticas de tiro.
+
+### Testes da 0.12
+
+- `godot --headless --path . --script tests/combat_authority_test.gd`: testa dano entre anfitrião e cliente representado em cena, proteção de renascimento, bloqueio por parede, consumo de uma bala, cooldown, carregador vazio e rejeição da resolução no cliente.
+- `godot --headless --path . --script tests/network_smoke.gd`: inclui envio de clique curto e reenvio do mesmo contador, verificando o consumo único da munição.
+- Em duas janelas da 0.12, desative a proteção de nascimento aguardando três segundos. Atire em um jogador, em uma parede e no ar; confira consumo de munição, marcador, rastros e impactos nas duas janelas. Teste a picareta na cabeça e no corpo de zumbis, depósitos de ferro, veículos e a arma lendária.
+- Verificação nesta entrega: ZIP, referências estáticas e comparação dos arquivos preservados. Godot não disponível no ambiente: testes acima não foram executados e a aparência e o funcionamento real da rede ainda precisam ser validados.

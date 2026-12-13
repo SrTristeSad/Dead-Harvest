@@ -1,0 +1,1958 @@
+extends Node3D
+const RULES = preload("res://game/rules.gd")
+const PLAYER = preload("res://game/player.gd")
+const ACTOR = preload("res://game/actor.gd")
+const REMOTE = preload("res://game/network_avatar.gd")
+const NETWORK = preload("res://game/network.gd")
+const RETICLE = preload("res://game/reticle.gd")
+var reticle
+const COMBAT_FX = preload("res://game/combat_fx.gd")
+var live_fx: Array[Node3D] = []
+var network
+var started := false
+var client_mode := false
+const NAVIGATION = preload("res://game/navigation.gd")
+const MAP_LAYOUT = preload("res://game/map_layout.gd")
+var layout := MAP_LAYOUT.new()
+const GROUND_COVER = preload("res://game/ground_cover.gd")
+const TERRAIN = preload("res://game/terrain.gd")
+var terrain := TERRAIN.new()
+var map_texture: ImageTexture
+var map_seed: int = 0
+var spawn_exclusions: Array[Rect2] = []
+var boss_spawn := Vector3.ZERO
+var remote_players: Dictionary = {}
+var ranking: Label
+var navigation = NAVIGATION.new()
+var boss_navigation = NAVIGATION.new()
+var building_bounds: Array[Rect2] = []
+var navigation_furniture: Array[Rect2] = []
+var navigation_dirty := false
+var hit_marker: Label
+var hit_time := 0.0
+var health_bar: ProgressBar
+var damage_overlay: ColorRect
+var damage_flash := 0.0
+var xp_bar: ProgressBar
+var status_panel: PanelContainer
+var car_requested := false
+const BUILD = preload("res://game/build_layout.gd")
+const PIECE = preload("res://game/build_piece.gd")
+var build_pieces: Array[Node3D] = []
+var build_preview: Node3D
+var build_preview_key := -1
+var build_request: Array = []
+var maintenance_request := ""
+var walking_shape: CapsuleShape3D
+var rules = RULES.new()
+var player
+var hud: Label
+var notice: Label
+var notice_time := 0.0
+var minimap: Control
+var boss_actor
+var mobs: Array = []
+var cars: Array = []
+var deposits: Array = []
+const LOOT = preload("res://game/loot.gd")
+var loot_crates: Array[Node3D] = []
+var loot_requested := false
+var evolution_panel: PanelContainer
+var evolution_title: Label
+var evolution_options: Array[Label] = []
+var evolution_history: Label
+var interaction_hint: Label
+var hint_acc := 0.0
+const DAY_CYCLE = preload("res://game/day_cycle.gd")
+const NIGHT_LIGHT = preload("res://game/night_lighting.gd")
+const WEATHER = preload("res://game/weather.gd")
+const GRAPHICS = preload("res://game/graphics_quality.gd")
+var graphics_quality := 1
+const SETTINGS = preload("res://game/local_settings.gd")
+const SETTINGS_MENU = preload("res://game/settings_menu.gd")
+var local_settings: Dictionary=SETTINGS.DEFAULTS.duplicate()
+var settings_menu
+const INVENTORY = preload("res://game/inventory_view.gd")
+var inventory
+var ground_cover: Node3D
+var rain_particles: CPUParticles3D
+var weather_state: Dictionary = {}
+var daylight_environment: Environment
+var daylight_sky: ProceduralSkyMaterial
+var daylight_sun: DirectionalLight3D
+var daylight_clock: Label
+var daylight_elapsed := 0.0
+var daylight_acc := 0.0
+const MAP_EDGE := MAP_LAYOUT.EDGE
+const ZOMBIE_COUNT := 10
+const ZOMBIE_SPACING := 22.0
+const IRON_COUNT := 48
+const CAR_COUNT := 9
+const RUNOVER_SPEED := 5.0
+const VEHICLE_GROUND = preload("res://game/vehicle_ground.gd")
+const ZOMBIE_RESPAWN := 35.0
+var pending: Array = []
+var data: Dictionary = {}
+var spawn := Vector3(0,1,0)
+var tick_acc := 0.0
+var safe := 0.0
+var ground_y := 0.0
+func _ready() -> void:
+	graphics_quality=GRAPHICS.read_quality()
+	network=NETWORK.new()
+	network.name="Network"
+	network.world=self
+	add_child(network)
+	local_settings=SETTINGS.load_values()
+	SETTINGS.apply_audio(local_settings)
+	SETTINGS.apply_window(local_settings)
+	settings_menu=SETTINGS_MENU.new()
+	settings_menu.world=self
+	add_child(settings_menu)
+	network.menu()
+
+func start_match(replica: bool) -> void:
+	if started or replica: return
+	started=true
+	if settings_open(): settings_menu.close()
+	client_mode=replica
+	if not replica:
+		map_seed=randi()
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--seed=") and arg.trim_prefix("--seed=").is_valid_int(): map_seed=int(arg.trim_prefix("--seed="))
+	make_hud()
+	if not network.dedicated: rules.join("local")
+	make_world()
+	rebuild_navigation()
+	make_player()
+	if network.dedicated:
+		player.set_physics_process(false)
+		player.set_process_unhandled_input(false)
+		player.collision_layer=0
+		player.collision_mask=0
+		player.position=Vector3(0,-100,0)
+		player.hide()
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	if not replica:
+		for i in range(ZOMBIE_COUNT):
+			var point := zombie_spawn_position()
+			if point != Vector3.INF: spawn_mob(point,false)
+			else: pending.append({"type":"mob","time":5.0})
+		boss_spawn=open_position(2.3)
+		spawn_mob(boss_spawn,true)
+		for i in range(IRON_COUNT): spawn_iron(open_position())
+		for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
+		spawn_supply_crates()
+		rebuild_navigation()
+	refresh()
+	message("Dead Harvest | Mundo %d | F10: menu (sem salvar)" % map_seed)
+
+func spawn_car(p: Vector3, car_index: int) -> Node3D:
+	var car := Node3D.new()
+	add_child(car)
+	car.position = p
+	var orientation_rng := RandomNumberGenerator.new()
+	orientation_rng.seed=hash(Vector2i(roundi(p.x*100),roundi(p.z*100)))
+	car.rotation.y=orientation_rng.randf_range(-PI,PI)
+	var car_names := ["sedan","hatchback-sports","truck"]
+	var lengths := [4.0,3.8,4.6]
+	var visual := model(car,"res://assets/car/"+car_names[car_index]+".glb",Vector3.ZERO,1.5,lengths[car_index])
+	var size := Vector3(1.9,1.65,lengths[car_index])
+	if visual != null:
+		size = visual.get_meta("model_size",size)
+		size.y = maxf(1.3,size.y)
+		car.set_meta("visual",visual)
+		var wheels := visual.find_children("wheel*","Node3D",true,false)
+		car.set_meta("wheels",wheels)
+		var radius := 0.3*float(visual.get_meta("model_scale",1.0))
+		car.set_meta("wheel_radius",radius)
+		var half_track := 0.0
+		var half_wheelbase := 0.0
+		for wheel in wheels:
+			var anchor: Vector3=visual.to_local(wheel.global_position)
+			wheel.set_meta("rest_position",wheel.position)
+			wheel.set_meta("rest_basis",wheel.basis)
+			wheel.set_meta("anchor",anchor)
+			half_track=maxf(half_track,absf(anchor.x))
+			half_wheelbase=maxf(half_wheelbase,absf(anchor.z))
+		car.set_meta("half_track",maxf(0.35,half_track))
+		car.set_meta("half_wheelbase",maxf(0.6,half_wheelbase))
+	car.set_meta("driver", "")
+	car.set_meta("car_index",car_index)
+	car.set_meta("steering",0.0)
+	car.set_meta("speed",0.0)
+	car.set_meta("size",size)
+	car.set_meta("wheel_spin",0.0)
+	var parked:=collider(car,Vector3(0,size.y/2,0),size)
+	car.set_meta("parked_body",parked)
+	if not network.dedicated: make_headlights(car,size)
+	cars.append(car)
+	update_vehicle_suspension(car,0.0,true)
+	return car
+
+func is_open(p: Vector3, clearance: float = 1.3) -> bool:
+	var v := Vector2(p.x,p.z)
+	if not terrain.dry_area(v,clearance): return false
+	if absf(p.x)>MAP_EDGE-2-clearance or absf(p.z)>MAP_EDGE-2-clearance: return false
+	for rect in building_bounds:
+		if rect.grow(clearance).has_point(v): return false
+	for rect in spawn_exclusions:
+		if rect.grow(clearance).has_point(v): return false
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
+			for rect in piece.nav_rects():
+				if rect.grow(clearance).has_point(v): return false
+	return true
+
+func open_position(clearance: float = 1.3, require_flat: bool=false) -> Vector3:
+	for attempt in range(240):
+		var p := Vector3(randf_range(-MAP_EDGE+5,MAP_EDGE-5),0,randf_range(-MAP_EDGE+5,MAP_EDGE-5))
+		if p.length()<8 or not is_open(p,clearance): continue
+		if spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
+	# Search open terrain if random sampling is exhausted.
+	for i in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,2):
+		for p in [Vector3(i,0,0),Vector3(0,0,i)]:
+			if p.length()>=8 and is_open(p,clearance) and spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
+	for x in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,3):
+		for z in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,3):
+			var candidate := Vector3(x,0,z)
+			if candidate.length()>=8 and is_open(candidate,clearance) and spawn_is_clear(candidate,clearance) and spawn_surface_ok(candidate,require_flat):
+				return terrain.grounded(candidate)
+	return terrain.grounded(Vector3(0,0,7))
+
+func spawn_surface_ok(p: Vector3, require_flat: bool) -> bool:
+	return not require_flat or terrain.flat_area(Rect2(Vector2(p.x-3.5,p.z-3.5),Vector2(7,7)))
+
+func zombie_spawn_position() -> Vector3:
+	# No immediate respawn next to a human, and no clusters at birth.
+	for attempt in range(360):
+		var p := Vector3(randf_range(-MAP_EDGE+5,MAP_EDGE-5),0,randf_range(-MAP_EDGE+5,MAP_EDGE-5))
+		if p.length()<10 or not is_open(p,1.3) or not spawn_is_clear(p,1.3): continue
+		var spaced := true
+		for n in mobs:
+			if is_instance_valid(n) and Vector2(p.x-n.position.x,p.z-n.position.z).length()<ZOMBIE_SPACING: spaced=false
+		for id in rules.players:
+			var n: Node3D=competitor_node(id)
+			if is_instance_valid(n) and Vector2(p.x-n.position.x,p.z-n.position.z).length()<14.0: spaced=false
+		if spaced: return terrain.grounded(p)
+	return Vector3.INF
+
+func spawn_is_clear(p: Vector3, clearance: float) -> bool:
+	for node in mobs+deposits+cars+remote_players.values():
+		if not is_instance_valid(node): continue
+		var other: Vector3=node.position
+		if Vector2(p.x-other.x,p.z-other.z).length()<clearance+2.0: return false
+	if is_instance_valid(player) and Vector2(p.x-player.position.x,p.z-player.position.z).length()<clearance+2.0: return false
+	return true
+func color_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color=c
+	m.roughness=0.88
+	return m
+func box(parent: Node3D, pos: Vector3, size: Vector3, c: Color, collision: bool=false) -> Node3D:
+	var n: Node3D
+	if collision: n = StaticBody3D.new()
+	else: n = Node3D.new()
+	parent.add_child(n)
+	n.position=pos
+	var mesh := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size=size
+	mesh.mesh=b
+	mesh.material_override=color_mat(c)
+	n.add_child(mesh)
+	if collision:
+		var col := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size=size
+		col.shape=sh
+		n.add_child(col)
+	return n
+func collider(parent: Node3D, center: Vector3, size: Vector3) -> StaticBody3D:
+	var n := StaticBody3D.new()
+	parent.add_child(n)
+	n.position=center
+	var col := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size=size
+	col.shape=sh
+	n.add_child(col)
+	return n
+func model(parent: Node3D, path: String, pos: Vector3, height: float, width: float=0.0) -> Node3D:
+	if not ResourceLoader.exists(path): return null
+	var packed = load(path)
+	if not packed is PackedScene: return null
+	var pivot := Node3D.new()
+	parent.add_child(pivot)
+	var item = packed.instantiate()
+	pivot.add_child(item)
+	var bounds := AABB()
+	var found := false
+	var meshes: Array = item.find_children("*","MeshInstance3D",true,false)
+	if item is MeshInstance3D: meshes.append(item)
+	for mesh in meshes:
+		var a: AABB = (pivot.global_transform.affine_inverse()*mesh.global_transform)*mesh.get_aabb()
+		if found: bounds=bounds.merge(a)
+		else: bounds=a; found=true
+	if found:
+		var factor := height/maxf(bounds.size.y,0.001) if width<=0 else width/maxf(bounds.size.x,bounds.size.z)
+		item.scale *= factor
+		item.position -= Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
+		pivot.set_meta("model_size",bounds.size*factor)
+		pivot.set_meta("model_scale",factor)
+	pivot.position=pos
+	return pivot
+func make_world() -> void:
+	if not network.dedicated: make_daylight()
+	terrain.generate(map_seed)
+	var ground := StaticBody3D.new()
+	ground.name="NaturalTerrain"
+	add_child(ground)
+	var ground_mesh := MeshInstance3D.new()
+	ground_mesh.mesh=terrain.make_mesh()
+	var terrain_material := ShaderMaterial.new()
+	terrain_material.shader=preload("res://game/terrain.gdshader")
+	ground_mesh.material_override=terrain_material
+	ground.add_child(ground_mesh)
+	var ground_collision := CollisionShape3D.new()
+	var ground_shape := ground_mesh.mesh.create_trimesh_shape()
+	ground_shape.backface_collision=true
+	ground_collision.shape=ground_shape
+	ground.add_child(ground_collision)
+	if not network.dedicated: make_water_surface()
+	for v in [-MAP_EDGE,MAP_EDGE]:
+		collider(self,Vector3(v,10,0),Vector3(1,24,MAP_EDGE*2+2))
+		collider(self,Vector3(0,10,v),Vector3(MAP_EDGE*2+2,24,1))
+	print("Dead Harvest map seed: ",map_seed)
+	layout.generate(map_seed)
+	if not network.dedicated: make_map_texture()
+	for lot in layout.lots:
+		var r: Rect2=lot.rect
+		match lot.kind:
+			"forest": make_woods(r,true)
+			"grove": make_woods(r,false)
+			"meadow":
+				for i in range(8):
+					var p := lot_point(r,1.0)
+					if p.length()>7.0 and is_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.28,0.65))
+				for i in range(2):
+					var p := lot_point(r,2.0)
+					if p.length()>7.0 and is_open(p,1.5): make_rock(p,layout.rng.randf_range(0.7,1.3))
+
+	# Decorative cover is built after all collision obstacles, never on the server.
+	if not network.dedicated:
+		ground_cover=Node3D.new()
+		ground_cover.name="GroundCover"
+		add_child(ground_cover)
+		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,is_open)
+		GRAPHICS.apply_cover(ground_cover,graphics_quality)
+
+func make_daylight() -> void:
+	var env := WorldEnvironment.new()
+	daylight_environment=Environment.new()
+	daylight_environment.background_mode=Environment.BG_SKY
+	daylight_environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	daylight_environment.ambient_light_sky_contribution=0.0
+	daylight_environment.reflected_light_source=Environment.REFLECTED_SOURCE_DISABLED
+	var sky := Sky.new()
+	sky.radiance_size=Sky.RADIANCE_SIZE_32
+	daylight_sky=ProceduralSkyMaterial.new()
+	daylight_sky.sun_angle_max=20.0
+	sky.sky_material=daylight_sky
+	daylight_environment.sky=sky
+	env.environment=daylight_environment
+	add_child(env)
+	daylight_sun=DirectionalLight3D.new()
+	daylight_sun.shadow_enabled=true
+	add_child(daylight_sun)
+	daylight_elapsed=rules.time
+	rain_particles=WEATHER.make_rain(self)
+	apply_graphics()
+
+func apply_daylight() -> void:
+	if not is_instance_valid(daylight_sun): return
+	var state := DAY_CYCLE.sample(daylight_elapsed)
+	weather_state=WEATHER.sample(map_seed,daylight_elapsed)
+	var cloud: float=weather_state.cloud
+	var top: Color=state.top
+	var horizon: Color=state.horizon
+	var ground: Color=state.ground
+	var neutral := Color("293447").lerp(Color("84919b"),smoothstep(0.0,0.6,float(state.sun_energy)))
+	daylight_sky.sky_top_color=top.lerp(neutral,cloud*0.65)
+	daylight_sky.sky_horizon_color=horizon.lerp(neutral,cloud*0.55)
+	daylight_sky.ground_bottom_color=ground.lerp(neutral,cloud*0.25)
+	daylight_sky.ground_horizon_color=daylight_sky.sky_horizon_color
+	daylight_environment.ambient_light_color=state.ambient_color
+	daylight_environment.ambient_light_energy=float(state.ambient_energy)*(1.0-cloud*0.15)
+	daylight_environment.fog_enabled=float(weather_state.fog)>0.0001
+	daylight_environment.fog_light_color=daylight_sky.sky_horizon_color
+	daylight_environment.fog_sun_scatter=0.0
+	daylight_environment.fog_density=float(weather_state.fog)
+	daylight_sun.rotation_degrees=Vector3(-float(state.elevation),float(state.azimuth),0.0)
+	daylight_sun.light_color=state.sun_color
+	daylight_sun.light_energy=float(state.sun_energy)*(1.0-cloud*0.65)
+	daylight_sun.shadow_enabled=GRAPHICS.SUN_SHADOWS[graphics_quality] and float(state.sun_energy)>0.01
+	if is_instance_valid(daylight_clock):
+		daylight_clock.text="%s | %s" % [DAY_CYCLE.clock_text(daylight_elapsed),weather_state.label]
+
+func settings_open() -> bool:
+	return is_instance_valid(settings_menu) and settings_menu.opened
+
+func inventory_open() -> bool:
+	return is_instance_valid(inventory) and inventory.opened
+
+func gameplay_ui_open() -> bool:
+	return settings_open() or inventory_open()
+
+func open_settings() -> void:
+	if inventory_open(): inventory.close()
+	if is_instance_valid(settings_menu): settings_menu.open()
+
+func commit_local_settings(values: Dictionary, quality: int) -> Error:
+	local_settings=SETTINGS.normalize(values)
+	SETTINGS.apply_audio(local_settings)
+	SETTINGS.apply_window(local_settings)
+	apply_reticle_settings()
+	graphics_quality=GRAPHICS.normalized(quality)
+	if is_instance_valid(network.quality_option): network.quality_option.select(graphics_quality)
+	apply_graphics()
+	var quality_error := GRAPHICS.save_quality(graphics_quality)
+	var save_error := SETTINGS.save_values(local_settings)
+	return save_error if save_error!=OK else quality_error
+
+func apply_reticle_settings() -> void:
+	if is_instance_valid(reticle):
+		reticle.configure(SETTINGS.COLORS[int(local_settings.reticle_color)],int(local_settings.reticle_style),float(local_settings.reticle_scale))
+
+func _input(event: InputEvent) -> void:
+	if network.dedicated: return
+	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB and not settings_open():
+		if inventory_open(): inventory.close()
+		elif is_instance_valid(inventory) and is_instance_valid(player): inventory.open()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+		if inventory_open():
+			inventory.close()
+			get_viewport().set_input_as_handled()
+		elif settings_open():
+			settings_menu.close()
+			get_viewport().set_input_as_handled()
+		elif started and is_instance_valid(settings_menu):
+			open_settings()
+			get_viewport().set_input_as_handled()
+
+func set_graphics_quality(value: int) -> void:
+	graphics_quality=GRAPHICS.normalized(value)
+	var result := GRAPHICS.save_quality(graphics_quality)
+	apply_graphics()
+	if started and is_instance_valid(notice):
+		message("Graficos: %s%s" % [GRAPHICS.NAMES[graphics_quality]," (nao salvo)" if result!=OK else ""])
+
+func apply_graphics() -> void:
+	GRAPHICS.apply_cover(ground_cover,graphics_quality)
+	if is_instance_valid(rain_particles):
+		var budget: int=GRAPHICS.RAIN_COUNT[graphics_quality]
+		if budget>0 and rain_particles.amount!=budget: rain_particles.amount=budget
+		if budget==0: rain_particles.emitting=false
+	if is_instance_valid(player) and is_instance_valid(player.flashlight):
+		player.flashlight.shadow_enabled=GRAPHICS.FLASH_SHADOWS[graphics_quality]
+	apply_daylight()
+
+func update_rain() -> void:
+	if not is_instance_valid(rain_particles) or not is_instance_valid(player): return
+	var camera_position: Vector3=player.camera.global_position
+	rain_particles.global_position=camera_position+Vector3(0,10,0)
+	var intensity := float(weather_state.get("rain",0.0))
+	var enabled := GRAPHICS.RAIN_COUNT[graphics_quality]>0 and intensity>0.08
+	# Keep fog and cloud lighting identical even on low quality.
+	rain_particles.emitting=enabled
+	if enabled:
+		var material := rain_particles.material_override as StandardMaterial3D
+		var tint := material.albedo_color
+		tint.a=0.47*intensity
+		material.albedo_color=tint
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not gameplay_ui_open() and started and not network.dedicated and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F6:
+		set_graphics_quality((graphics_quality+1)%GRAPHICS.NAMES.size())
+		get_viewport().set_input_as_handled()
+
+func _process(dt: float) -> void:
+	if is_instance_valid(inventory): inventory.update_view()
+	if not started or not is_instance_valid(daylight_sun): return
+	var age: float=network.last_packet_age if client_mode else 0.0
+	daylight_elapsed=DAY_CYCLE.visual_time(rules.time,age,daylight_elapsed)
+	# Sky and lighting change slowly; do not rebuild them at render frame rate.
+	daylight_acc+=dt
+	if daylight_acc>=0.25:
+		daylight_acc=fmod(daylight_acc,0.25)
+		apply_daylight()
+	update_night_lights()
+	update_rain()
+
+func make_headlights(car: Node3D, size: Vector3) -> void:
+	# Kenney car faces +Z, while a Godot spotlight faces -Z.
+	var mount: Node3D=car.get_meta("visual",car)
+	var lights: Array[SpotLight3D]=[]
+	for side in [-1.0,1.0]:
+		var light := NIGHT_LIGHT.spotlight(mount,Vector3(side*size.x*0.31,size.y*0.36,size.z*0.5+0.08),30.0,29.0,2.0,Color("fff1d5"))
+		light.rotation_degrees=Vector3(-5.0,180.0,0.0)
+		lights.append(light)
+	car.set_meta("headlights",lights)
+
+func update_night_lights() -> void:
+	if not is_instance_valid(player): return
+	var driving := is_instance_valid(player.car)
+	if is_instance_valid(player.flashlight):
+		player.flashlight.visible=NIGHT_LIGHT.flashlight_on(player.flashlight_enabled,driving)
+	var remote_candidates: Array=[]
+	for a in remote_players.values():
+		if not is_instance_valid(a) or not is_instance_valid(a.flashlight): continue
+		if NIGHT_LIGHT.flashlight_on(a.flashlight_enabled,is_instance_valid(a.car)):
+			remote_candidates.append(a)
+	var selected := NIGHT_LIGHT.nearby(remote_candidates,player.global_position,NIGHT_LIGHT.REMOTE_LIMIT)
+	for a in remote_players.values():
+		if not is_instance_valid(a) or not is_instance_valid(a.flashlight): continue
+		a.flashlight.visible=a in selected
+		a.flashlight.rotation.x=a.pitch
+	var car_candidates: Array=[]
+	for car in cars:
+		if not is_instance_valid(car): continue
+		if NIGHT_LIGHT.headlights_on(daylight_elapsed,not str(car.get_meta("driver","")).is_empty()):
+			car_candidates.append(car)
+	var selected_cars := NIGHT_LIGHT.nearby(car_candidates,player.global_position,NIGHT_LIGHT.CAR_LIMIT)
+	for car in cars:
+		if not is_instance_valid(car): continue
+		for light in car.get_meta("headlights",[]):
+			if is_instance_valid(light): light.visible=car in selected_cars
+
+func make_water_surface() -> void:
+	# A flat opaque surface lies below dry ground, visible only in carved basins.
+	# No collision: the riverbed remains the walking/driving surface.
+	var water := MeshInstance3D.new()
+	water.name="WaterSurface"
+	var plane := PlaneMesh.new()
+	plane.size=Vector2(MAP_EDGE*2,MAP_EDGE*2)
+	water.mesh=plane
+	var material := ShaderMaterial.new()
+	material.shader=preload("res://game/water.gdshader")
+	water.material_override=material
+	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	water.position.y=TERRAIN.WATER_Y
+
+func mark_solid(center: Vector3, size: Vector3) -> void:
+	building_bounds.append(Rect2(Vector2(center.x-size.x/2,center.z-size.z/2),Vector2(size.x,size.z)))
+
+func solid_box(pos: Vector3, size: Vector3, tint: Color) -> void:
+	box(self,pos,size,tint,true)
+	mark_solid(pos,size)
+
+func lot_point(r: Rect2, margin: float) -> Vector3:
+	return terrain.grounded(Vector3(layout.rng.randf_range(r.position.x+margin,r.end.x-margin),0,layout.rng.randf_range(r.position.y+margin,r.end.y-margin)))
+
+func make_woods(r: Rect2, dense: bool) -> void:
+	var count := 24 if dense else 7
+	var placed: Array[Vector3] = []
+	for attempt in range(count*8):
+		if placed.size() >= count: break
+		var p := lot_point(r,1.5)
+		var clear := p.length()>7.0 and is_open(p,1.0)
+		for old in placed:
+			if Vector2(old.x-p.x,old.z-p.z).length()<3.4: clear=false
+		if not clear: continue
+		placed.append(p)
+		var h: float = layout.rng.randf_range(3.2,5.4)
+		make_tree(p,h,layout.rng.randf()<0.55)
+	for i in range(3 if dense else 1):
+		var p := lot_point(r,1.2)
+		if p.length()>7.0 and is_open(p,1.3): make_rock(p,layout.rng.randf_range(0.6,1.05))
+	# Small visual-only shrubs create varied forest floor without blocking movement.
+	for i in range(12 if dense else 3):
+		var p := lot_point(r,0.7)
+		if is_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.32,0.7))
+
+func make_shrub(p: Vector3, radius: float) -> void:
+	var shrub := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius=radius
+	mesh.height=radius*1.15
+	mesh.radial_segments=7
+	mesh.rings=3
+	shrub.mesh=mesh
+	shrub.material_override=color_mat(Color("49633a").lightened(layout.rng.randf_range(0.0,0.18)))
+	add_child(shrub)
+	shrub.position=p+Vector3(0,radius*0.36,0)
+
+func make_tree(p: Vector3, height: float, pine: bool) -> void:
+	var trunk := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius=0.15
+	cylinder.bottom_radius=0.27
+	cylinder.height=height*0.73
+	cylinder.radial_segments=7
+	trunk.mesh=cylinder
+	trunk.material_override=color_mat(Color("795a3e"))
+	add_child(trunk)
+	trunk.position=p+Vector3(0,cylinder.height/2,0)
+	var center := p+Vector3(0,cylinder.height/2,0)
+	var trunk_size := Vector3(0.54,cylinder.height,0.54)
+	var tree_body := collider(self,center,trunk_size)
+	tree_body.set_meta("wood_source",true)
+	mark_solid(center,trunk_size)
+	var greens := [Color("376747"),Color("4e793e"),Color("638b46"),Color("467e58")]
+	var tint: Color = greens[layout.rng.randi_range(0,greens.size()-1)]
+	if pine:
+		for i in range(3):
+			var crown := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius=0.0
+			cone.bottom_radius=height*(0.32-i*0.065)
+			cone.height=height*0.47
+			cone.radial_segments=8
+			crown.mesh=cone
+			crown.material_override=color_mat(tint.lightened(i*0.06))
+			add_child(crown)
+			crown.position=p+Vector3(0,height*(0.48+i*0.16),0)
+	else:
+		for offset in [Vector3.ZERO,Vector3(0.72,-0.25,0.1),Vector3(-0.55,-0.2,-0.4)]:
+			var crown := MeshInstance3D.new()
+			var sphere := SphereMesh.new()
+			sphere.radius=height*0.24
+			sphere.height=height*0.50
+			sphere.radial_segments=8
+			sphere.rings=4
+			crown.mesh=sphere
+			crown.material_override=color_mat(tint)
+			add_child(crown)
+			crown.position=p+Vector3(0,height*0.79,0)+offset
+
+func make_rock(p: Vector3, scale_value: float) -> void:
+	var mesh := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius=scale_value*0.68
+	sphere.height=scale_value
+	sphere.radial_segments=6
+	sphere.rings=3
+	mesh.mesh=sphere
+	mesh.material_override=color_mat(Color("89918a"))
+	add_child(mesh)
+	mesh.position=p+Vector3(0,scale_value*0.37,0)
+	var size := Vector3(scale_value,scale_value*0.7,scale_value)
+	collider(self,mesh.position,size)
+	mark_solid(mesh.position,size)
+
+func make_player() -> void:
+	player=CharacterBody3D.new()
+	player.set_script(PLAYER)
+	player.world=self
+	player.floor_snap_length=0.45
+	player.collision_layer=4
+	player.collision_mask=1 | 2 | 8
+	var shape := CapsuleShape3D.new()
+	shape.radius=0.42
+	shape.height=1.8
+	walking_shape=shape
+	var col := CollisionShape3D.new()
+	col.shape=shape
+	col.name="BodyCollision"
+	player.add_child(col)
+	var cam := Camera3D.new()
+	cam.position=Vector3(0,0.65,0)
+	cam.fov=80
+	player.add_child(cam)
+	cam.current=true
+	player.camera=cam
+	if not network.dedicated:
+		player.flashlight=NIGHT_LIGHT.spotlight(cam,Vector3(0.12,-0.10,-0.18),26.0,28.0,2.3,Color("fff4dc"))
+		player.flashlight.shadow_enabled=GRAPHICS.FLASH_SHADOWS[graphics_quality]
+	var aim_rig := Node3D.new()
+	cam.add_child(aim_rig)
+	player.aim_rig=aim_rig
+	var motion_rig := Node3D.new()
+	aim_rig.add_child(motion_rig)
+	player.motion_rig=motion_rig
+	var vm := Node3D.new()
+	motion_rig.add_child(vm)
+	vm.position=PLAYER.VIEWMODEL_REST
+	player.viewmodel=vm
+	add_child(player)
+	player.position=spawn
+func spawn_mob(p: Vector3, is_boss: bool) -> void:
+	var a=CharacterBody3D.new()
+	a.set_script(ACTOR)
+	a.world=self
+	a.boss=is_boss
+	a.hp=650 if is_boss else 60
+	a.max_hp=a.hp
+	a.floor_snap_length=0.45
+	a.collision_layer=2
+	a.collision_mask=1 | 2 | 4 | 8
+	a.speed=2.4 if is_boss else randf_range(2.1,3.0)
+	var sh := CapsuleShape3D.new()
+	sh.height=3.2 if is_boss else 1.8
+	sh.radius=0.85 if is_boss else 0.43
+	a.body_height=sh.height
+	var c := CollisionShape3D.new()
+	c.shape=sh
+	a.add_child(c)
+	add_child(a)
+	a.position=p+Vector3(0,sh.height/2,0)
+	a.home=a.position
+	a.wander_goal=a.position
+	a.last_seen=a.position
+	a.wander_time=randf_range(0.3,2.0)
+	a.repath=randf_range(0,0.5)
+	make_mob_health(a,sh.height/2+0.25)
+	var art = model(a,"res://assets/characters/"+("Zombie_Chubby" if is_boss else "Zombie_Basic")+".gltf",Vector3(0,-sh.height/2,0),sh.height)
+	if art!=null:
+		var anims=art.find_children("*","AnimationPlayer",true,false)
+		if not anims.is_empty():
+			a.animation=anims[0]
+			for key in a.animation.get_animation_list():
+				if str(key).get_file() in ["Walk","Idle","Run"]:
+					a.animation.get_animation(key).loop_mode=Animation.LOOP_LINEAR
+			a.play_anim("Idle")
+	mobs.append(a)
+	if is_boss: boss_actor=a
+func make_mob_health(a, height: float) -> void:
+	var back := MeshInstance3D.new()
+	var front := MeshInstance3D.new()
+	for item in [back, front]:
+		var quad := QuadMesh.new()
+		quad.size=Vector2(1.3 if a.boss else 0.75,0.10 if a.boss else 0.065)
+		item.mesh=quad
+		var material := StandardMaterial3D.new()
+		material.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color=Color("252b30") if item==back else Color("f2a748") if a.boss else Color("69bf63")
+		item.material_override=material
+		a.add_child(item)
+		item.position=Vector3(0,height,0)
+	front.position.y+=0.01
+	front.material_override.render_priority=1
+	back.scale=Vector3(1.08,1.5,1)
+	a.hp_back=back
+	a.hp_bar=front
+func spawn_iron(p: Vector3) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	n.position=p
+	var body := collider(n,Vector3(0,0.4,0),Vector3(1.3,0.8,1.3))
+	body.set_meta("iron_node",n)
+	# Local RNG derived from world position, identical on host and replicas.
+	var ore_rng := RandomNumberGenerator.new()
+	ore_rng.seed=hash(Vector2i(roundi(p.x*100),roundi(p.z*100)))
+	var rock := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius=0.56
+	shape.height=0.72
+	shape.radial_segments=7
+	shape.rings=3
+	rock.mesh=shape
+	rock.material_override=color_mat(Color("4d535b"))
+	n.add_child(rock)
+	rock.position=Vector3(0,0.36,0)
+	rock.rotation.y=ore_rng.randf_range(0,TAU)
+	for i in range(5):
+		var angle := TAU*float(i)/5.0+ore_rng.randf_range(-0.22,0.22)
+		var size := Vector3(ore_rng.randf_range(0.16,0.25),ore_rng.randf_range(0.10,0.18),0.16)
+		var vein := box(n,Vector3(cos(angle)*0.36,ore_rng.randf_range(0.43,0.60),sin(angle)*0.36),size,Color("9ba9b3"))
+		vein.rotation=Vector3(ore_rng.randf_range(-0.6,0.6),angle,ore_rng.randf_range(-0.5,0.5))
+	if ore_rng.randi_range(0,2)==0:
+		model(n,"res://assets/car/debris-plate-a.glb",Vector3(0.29,0.08,0.28),0.21)
+	deposits.append(n)
+# Same authoritative ray and outcomes for solo, host and remote humans.
+func attack(pick: bool) -> void:
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	var event := resolve_attack("local",player,origin,direction,pick)
+	if event.is_empty():
+		if not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
+		return
+	if pick: animate_pick()
+	else: player.kick_weapon()
+	publish_attack(event)
+	refresh()
+
+func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direction: Vector3, pick: bool) -> Dictionary:
+	if client_mode or rules.living(id).is_empty() or is_instance_valid(source.get("car")): return {}
+	var damage: int=12 if pick else rules.fire(id)
+	if damage<=0: return {}
+	var endpoint := origin+direction.normalized()*(3.5 if pick else 75.0)
+	var query := PhysicsRayQueryParameters3D.create(origin,endpoint,15,[source.get_rid()])
+	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	var event := {"id":id,"epoch":int(source.get("pose_epoch")),"origin":origin,"end":endpoint,"normal":Vector3.ZERO,"pick":pick,"contact":false,"hit":false,"critical":false,"mined":false,"ore_gain":0,"wood_gain":0,"food_gain":0,"time":rules.time}
+	if result.is_empty(): return event
+	event.end=result.position
+	event.normal=result.normal
+	event.contact=true
+	var target: Node3D=result.collider
+	if not is_instance_valid(target): return event
+	if pick and target.has_meta("iron_node"):
+		var deposit: Node3D=target.get_meta("iron_node")
+		event.mined=collect_iron(id,deposit)
+		event.hit=event.mined
+		if event.mined: event.ore_gain=rules.mining_amount(id)
+	elif pick and target.has_meta("wood_source"):
+		event.hit=rules.gather_wood(id)
+		if event.hit: event.wood_gain=RULES.WOOD_PER_HIT
+	elif target==player or remote_players.values().has(target):
+		var victim: String="local" if target==player else str(target.get("player_id"))
+		var state: Dictionary=rules.living(victim)
+		var protected: bool=safe>0 if target==player else float(target.get("invulnerable"))>0
+		if not protected and not state.is_empty():
+			hurt_competitor(victim,damage,id)
+			event.hit=true
+	elif target.has_method("hit") and not target.is_queued_for_deletion():
+		if target.has_method("pick_hit") and bool(target.get("dead")): return event
+		if pick and target.has_method("pick_hit"):
+			var food_before := int(rules.players[id].food)
+			event.critical=bool(target.call("pick_hit",result.position,id))
+			event.food_gain=maxi(0,int(rules.players[id].food)-food_before)
+			event.hit=true
+		elif target.has_method("hit"):
+			target.call("hit",damage,id)
+			event.hit=true
+	return event
+
+func publish_attack(event: Dictionary) -> void:
+	if not network.dedicated:
+		if event.id=="local": confirm_attack(event)
+		else: render_attack(event)
+	if network.mode=="host": network.broadcast_attack(event)
+
+func render_attack(event: Dictionary) -> void:
+	if network.dedicated or DisplayServer.get_name()=="headless": return
+	for i in range(live_fx.size()-1,-1,-1):
+		if not is_instance_valid(live_fx[i]): live_fx.remove_at(i)
+	if live_fx.size()>=96:
+		var old: Node3D=live_fx.pop_front()
+		old.hide()
+		old.queue_free()
+	var effect := COMBAT_FX.new()
+	add_child(effect)
+	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0)
+	live_fx.append(effect)
+
+func confirm_attack(event: Dictionary) -> void:
+	render_attack(event)
+	if event.hit: show_hit(event.critical)
+	if event.mined: message("+%d ferro | depósito permanente" % int(event.ore_gain))
+	elif int(event.get("wood_gain",0))>0: message("+%d madeira | árvore permanente" % int(event.wood_gain))
+	elif event.critical: message("ACERTO NA CABEÇA! +%d comida | +12 XP" % int(event.get("food_gain",1)))
+
+func animate_pick() -> void:
+	player.swing_tool()
+func show_hit(critical: bool = false) -> void:
+	hit_marker.modulate=Color("ff654d") if critical else Color("ffde8a")
+	hit_time=0.28 if critical else 0.16
+	hit_marker.show()
+func mob_dead(a, killer: String) -> void:
+	mobs.erase(a)
+	if a.boss:
+		boss_actor=null
+		rules.boss_kill(killer)
+		message("ARMA LENDÁRIA: " + display_name(killer))
+	else:
+		rules.zombie(killer, 1, 12)
+		pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
+		if killer == "local": message("+%d comida | +12 XP" % (2 if rules.has_perk(killer,"hunter") else 1))
+	refresh()
+func hurt_player(amount: int, killer: String = "") -> void:
+	if safe>0: return
+	damage_flash=0.22
+	var died=rules.hurt("local", amount, killer)
+	if died==true:
+		drop_death_loot("local",player.global_position)
+		loot_requested=false
+		release_car(false)
+		# A propriedade permanece no mundo apos a morte.
+		var previous_holder: String = rules.holder
+		rules.join("local")
+		player.position=spawn
+		player.pose_epoch+=1
+		player.tool_mode=false
+		player.build_mode=false
+		build_request.clear()
+		maintenance_request=""
+		player.velocity=Vector3.ZERO
+		safe=3
+		message("Você morreu. Recursos deixados no local; construções preservadas. Progressão reiniciada." + (" Lendária: " + display_name(previous_holder) if previous_holder != "" else ""))
+	refresh()
+func action(kind: String) -> void:
+	if client_mode:
+		network.request_action.rpc_id(1,kind)
+		return
+	if not kind in ["craft","reload","eat"]: return
+	var ok=rules.call(kind, "local")
+	if kind=="craft": message("Munição criada" if ok else "Ferro insuficiente")
+	if kind=="eat": message("Vida recuperada" if ok else "Sem comida ou vida cheia")
+	if kind=="reload" and ok: message("Recarregando...")
+	refresh()
+func choose_evolution(index: int) -> void:
+	var choices: Array=rules.next_evolution("local")
+	if index<0 or index>=choices.size(): return
+	var choice: String=choices[index]
+	if rules.has_legend("local") and choice in ["rifle","heavy"]:
+		message("Escolha a arma após o evento lendário")
+		return
+	if client_mode:
+		network.request_action.rpc_id(1,choice)
+		return
+	var ok: bool=rules.upgrade("local",choice)
+	message("Evolução escolhida" if ok else "Escolha indisponível")
+	refresh()
+# Authority-only vehicle occupancy. One physical body per occupied car.
+func set_vehicle_wheels(car: Node3D, spin: float, steering: float) -> void:
+	car.set_meta("wheel_spin",fposmod(spin,TAU))
+	car.set_meta("steering",steering)
+	for wheel in car.get_meta("wheels",[]):
+		if is_instance_valid(wheel):
+			var rest: Basis=wheel.get_meta("rest_basis",Basis.IDENTITY)
+			var turn := -steering*0.35 if "front" in str(wheel.name) else 0.0
+			wheel.basis=Basis(Vector3.UP,turn)*rest*Basis(Vector3.RIGHT,spin)
+
+func vehicle_contact(car: Node3D, origin: Vector3, yaw: float) -> Dictionary:
+	var size: Vector3=car.get_meta("size")
+	return VEHICLE_GROUND.contact(terrain,origin,yaw,float(car.get_meta("half_track",size.x*0.35)),float(car.get_meta("half_wheelbase",size.z*0.35)))
+
+func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void:
+	if not car.has_meta("visual"): return
+	var visual: Node3D=car.get_meta("visual")
+	if not is_instance_valid(visual): return
+	var pose := vehicle_contact(car,car.global_position,car.rotation.y)
+	var blend := 1.0 if snap else 1.0-exp(-12.0*dt)
+	# The rendered body tilts; the physics box and camera stay upright.
+	visual.rotation.x=lerpf(visual.rotation.x,float(pose.pitch),blend)
+	visual.rotation.z=lerpf(visual.rotation.z,float(pose.roll),blend)
+	visual.position.y=lerpf(visual.position.y,float(pose.lift),blend)
+	var radius := float(car.get_meta("wheel_radius",0.3))
+	for wheel in car.get_meta("wheels",[]):
+		if not is_instance_valid(wheel): continue
+		var rest: Vector3=wheel.get_meta("rest_position")
+		var anchor: Vector3=wheel.get_meta("anchor")
+		var center: Vector3=visual.to_global(anchor)
+		var travel := 0.0
+		if pose.near:
+			travel=VEHICLE_GROUND.suspension_travel(terrain.height_at(center.x,center.z),center.y-radius)
+		# Convert world-up suspension travel to the scaled model parent's space.
+		var parent_basis: Basis=wheel.get_parent().global_transform.basis
+		var target: Vector3=rest+parent_basis.inverse()*Vector3(0,travel,0)
+		wheel.position=wheel.position.lerp(target,blend)
+
+func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
+	# Shared physics for solo, host and human network peers.
+	var car: Node3D=actor.car
+	if not is_instance_valid(car): return
+	actor.steer=move_toward(actor.steer,x,dt*4.0)
+	var car_size: Vector3=car.get_meta("size")
+	var water_factor: float=terrain.movement_factor(actor.global_position,car_size.y/2.0,true)
+	var origin: Vector3=actor.global_position-Vector3(0,car_size.y/2.0,0)
+	var terrain_contact := vehicle_contact(car,origin,actor.rotation.y+PI)
+	var target_speed := VEHICLE_GROUND.speed_target(-z,float(terrain_contact.grade),water_factor)
+	var braking: bool=absf(target_speed)>0.01 and actor.drive_speed*target_speed<0.0
+	var acceleration := 24.0 if braking else (17.0 if absf(z)>0.01 else 9.0)
+	actor.drive_speed=move_toward(actor.drive_speed, target_speed,dt*acceleration)
+	if absf(actor.drive_speed)>0.4:
+		var steering_factor := lerpf(1.0,0.62,smoothstep(5.0,13.0,absf(actor.drive_speed)))
+		actor.rotate_y(-actor.steer*dt*1.8*steering_factor*clampf(actor.drive_speed/5.0,-1.0,1.0))
+	var direction: Vector3=-actor.transform.basis.z*actor.drive_speed
+	actor.velocity.x=direction.x
+	actor.velocity.z=direction.z
+	if not actor.is_on_floor(): actor.velocity.y-=dt*20.0
+	else: actor.velocity.y=-0.1
+	var impact_speed:=Vector2(actor.velocity.x,actor.velocity.z).length()
+	var impact_direction := direction.normalized()
+	var old_pos: Vector3=actor.global_position
+	actor.move_and_slide()
+	var size: Vector3=car.get_meta("size")
+	car.global_position=actor.global_position-Vector3(0,size.y/2,0)
+	car.rotation.y=actor.rotation.y+PI
+	var distance: float=(actor.global_position-old_pos).dot(-actor.transform.basis.z)
+	var spin:=float(car.get_meta("wheel_spin",0.0))+distance/maxf(0.1,float(car.get_meta("wheel_radius",0.3)))
+	set_vehicle_wheels(car,spin,actor.steer)
+	update_vehicle_suspension(car,dt)
+	var contacted := {}
+	for i in actor.get_slide_collision_count():
+		var contact: KinematicCollision3D=actor.get_slide_collision(i)
+		var obj=contact.get_collider()
+		if not is_instance_valid(obj) or contacted.has(obj.get_instance_id()): continue
+		# Only actual vehicle contact, not brushing the floor or a stationary car.
+		if impact_speed<RUNOVER_SPEED or impact_direction.dot(contact.get_normal())> -0.25: continue
+		contacted[obj.get_instance_id()]=true
+		runover(car,obj,id,impact_speed)
+	if actor.is_on_wall(): actor.drive_speed*=0.55
+	car.set_meta("speed",actor.drive_speed)
+
+func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float) -> void:
+	if client_mode or speed_value<RUNOVER_SPEED or rules.living(driver_id).is_empty(): return
+	if not is_instance_valid(target) or target.is_queued_for_deletion(): return
+	if mobs.has(target):
+		if target.dead: return
+		if target.boss:
+			var until := float(car.get_meta("boss_impact_until",0.0))
+			if rules.time<until: return
+			car.set_meta("boss_impact_until",rules.time+0.8)
+			target.hit(50,driver_id)
+		else: target.hit(target.hp,driver_id)
+	elif target==player or remote_players.values().has(target):
+		var victim := "local" if target==player else str(target.get("player_id"))
+		if victim==driver_id or is_instance_valid(target.get("car")): return
+		var state: Dictionary=rules.living(victim)
+		if not state.is_empty(): hurt_competitor(victim,int(state.hp),driver_id)
+
+func release_vehicle(actor, find_exit: bool) -> bool:
+	if not is_instance_valid(actor) or not is_instance_valid(actor.car): return false
+	var car: Node3D=actor.car
+	var parked: StaticBody3D=car.get_meta("parked_body")
+	if find_exit:
+		var exit_found:=false
+		var size: Vector3=car.get_meta("size")
+		var side:=size.x/2+0.95
+		var end:=size.z/2+0.95
+		for offset in [Vector3(side,0,0),Vector3(-side,0,0),Vector3(0,0,end),Vector3(0,0,-end)]:
+			var candidate: Vector3=car.global_position+Vector3(0,1.0,0)+actor.transform.basis*offset
+			candidate.y=maxf(candidate.y,terrain.height_at(candidate.x,candidate.z)+1.0)
+			var query:=PhysicsShapeQueryParameters3D.new()
+			query.shape=walking_shape
+			query.transform=Transform3D(Basis.IDENTITY,candidate)
+			query.exclude=[actor.get_rid()]
+			query.collision_mask=15
+			if get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+				actor.global_position=candidate
+				exit_found=true
+				break
+		if not exit_found: return false
+	car.set_meta("driver","")
+	car.set_meta("speed",0.0)
+	set_vehicle_wheels(car,float(car.get_meta("wheel_spin",0.0)),0.0)
+	parked.set_deferred("collision_layer",1)
+	var body: CollisionShape3D=actor.get_node("BodyCollision")
+	body.set_deferred("shape",walking_shape)
+	actor.car=null
+	actor.floor_snap_length=0.45
+	actor.floor_constant_speed=false
+	actor.velocity=Vector3.ZERO
+	actor.drive_speed=0.0
+	actor.steer=0.0
+	actor.vehicle_transition=true
+	if actor==player: actor.reset_driving_camera()
+	else:
+		actor.yaw=actor.rotation.y
+		actor.firing=false
+		actor.jump=false
+		actor.show()
+	return true
+
+func release_car(find_exit: bool) -> bool:
+	return release_vehicle(player,find_exit)
+
+func toggle_vehicle(actor, id: String) -> String:
+	if not is_instance_valid(actor) or rules.living(id).is_empty(): return "Jogador indisponível"
+	if is_instance_valid(actor.car):
+		return "Você saiu do carro" if release_vehicle(actor,true) else "Sem espaço para sair do carro"
+	var chosen: Node3D
+	var best:=4.0
+	for c in cars:
+		if not is_instance_valid(c): continue
+		var distance: float=actor.global_position.distance_to(c.global_position)
+		if distance<best:
+			best=distance
+			chosen=c
+	if not is_instance_valid(chosen): return "Aproxime-se de um carro"
+	if not str(chosen.get_meta("driver","")).is_empty(): return "Carro ocupado"
+	var parked: StaticBody3D=chosen.get_meta("parked_body")
+	var size: Vector3=chosen.get_meta("size")
+	var driving_shape:=BoxShape3D.new()
+	driving_shape.size=size
+	var query:=PhysicsShapeQueryParameters3D.new()
+	query.shape=driving_shape
+	var entry_position := chosen.global_position+Vector3(0,size.y/2+0.05,0)
+	for x in [-1.0,1.0]:
+		for z in [-1.0,1.0]:
+			var corner := chosen.global_position+Basis(Vector3.UP,chosen.rotation.y)*Vector3(x*size.x/2,0,z*size.z/2)
+			entry_position.y=maxf(entry_position.y,terrain.height_at(corner.x,corner.z)+size.y/2+0.06)
+	query.transform=Transform3D(Basis(Vector3.UP,chosen.rotation.y),entry_position)
+	query.exclude=[actor.get_rid(),parked.get_rid()]
+	query.collision_mask=15
+	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return "Carro bloqueado"
+	# Reserve before deferred collision changes, including simultaneous requests.
+	chosen.set_meta("driver",id)
+	parked.set_deferred("collision_layer",0)
+	var body: CollisionShape3D=actor.get_node("BodyCollision")
+	body.set_deferred("shape",driving_shape)
+	actor.car=chosen
+	actor.floor_snap_length=0.85
+	actor.floor_constant_speed=true
+	actor.vehicle_transition=true
+	actor.rotation.y=chosen.rotation.y-PI
+	actor.global_position=entry_position
+	actor.velocity=Vector3.ZERO
+	actor.drive_speed=0.0
+	actor.steer=0.0
+	if actor==player:
+		actor.camera.rotation.x=-0.18
+	else:
+		actor.yaw=actor.rotation.y
+		actor.firing=false
+		actor.hide()
+	return "WASD dirige | E sai"
+
+func toggle_car() -> void:
+	message(toggle_vehicle(player,"local"))
+func _physics_process(dt: float) -> void:
+	if not started or not is_instance_valid(player): return
+	if client_mode:
+		update_viewmodel(dt)
+		minimap.queue_redraw()
+		update_feedback(dt)
+		update_interaction_hint(dt)
+		update_build_preview()
+		return
+	safe=maxf(0,safe-dt)
+	if loot_requested:
+		loot_requested=false
+		message(collect_loot(player,"local"))
+		refresh()
+	if navigation_dirty: rebuild_navigation()
+	if car_requested:
+		car_requested=false
+		toggle_car()
+	if not build_request.is_empty():
+		var request := build_request.duplicate()
+		build_request.clear()
+		message(try_build_piece(player,"local",request[0],request[1],request[2],request[3]))
+		refresh()
+	if not maintenance_request.is_empty():
+		var command := maintenance_request
+		maintenance_request=""
+		message(maintain_aimed_piece(player,"local",command))
+		refresh()
+	tick_acc+=dt
+	if tick_acc>=0.05:
+		rules.tick(tick_acc)
+		expire_loot()
+		tick_acc=0
+		refresh()
+		if rules.boss_alive and not is_instance_valid(boss_actor):
+			boss_spawn=open_position(2.3)
+			spawn_mob(boss_spawn,true)
+	for i in range(pending.size()-1,-1,-1):
+		pending[i].time-=dt
+		if pending[i].time<=0:
+			var location := zombie_spawn_position()
+			if location == Vector3.INF:
+				pending[i].time=5.0
+				continue
+			pending.remove_at(i)
+			spawn_mob(location,false)
+	update_feedback(dt)
+	if not network.dedicated:
+		update_viewmodel(dt)
+		minimap.queue_redraw()
+		update_interaction_hint(dt)
+		update_build_preview()
+
+func update_interaction_hint(dt: float) -> void:
+	hint_acc+=dt
+	if hint_acc<0.10: return
+	hint_acc=0.0
+	interaction_hint.text=""
+	if player.build_mode: return
+	if is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	var nearby := nearest_loot(player)
+	if is_instance_valid(nearby):
+		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
+		return
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and hit.collider in build_pieces:
+		var piece = hit.collider
+		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
+		if piece.builder_id=="local":
+			var cost := BUILD.repair_cost(piece.kind,piece.hp)
+			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
+			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
+		else: interaction_hint.text+=" | Estrutura de outro jogador"
+		return
+	if not hit.is_empty() and origin.distance_to(hit.position)>3.5: return
+	if not hit.is_empty() and hit.collider.has_meta("wood_source"):
+		interaction_hint.text="CLIQUE • +%d madeira | árvore permanente" % RULES.WOOD_PER_HIT if player.tool_mode else "1 • equipar picareta para coletar madeira"
+		return
+	if not hit.is_empty() and hit.collider.has_meta("iron_node"):
+		interaction_hint.text="CLIQUE • +%d ferro | depósito permanente" % rules.mining_amount("local") if player.tool_mode else "1 • equipar picareta para minerar"
+		return
+
+func update_feedback(dt: float) -> void:
+	if damage_flash>0:
+		damage_flash=maxf(0,damage_flash-dt)
+		damage_overlay.color=Color(0.95,0.08,0.06,damage_flash*0.75)
+	if hit_time>0:
+		hit_time-=dt
+		if hit_time<=0: hit_marker.hide()
+	if notice_time>0:
+		notice_time-=dt
+		if notice_time<=0: notice.text=""
+
+func update_viewmodel(dt: float = 0.0166667) -> void:
+	player.update_weapon_motion(dt)
+	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
+	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
+	var key: String="pick" if player.tool_mode else str(data.get("weapon","pistol"))
+	if key==player.current_model: return
+	player.current_model=key
+	player.begin_equip()
+	for child in player.viewmodel.get_children():
+		player.viewmodel.remove_child(child)
+		child.queue_free()
+	if key=="pick":
+		var tool:=Node3D.new()
+		player.viewmodel.add_child(tool)
+		tool.rotation_degrees=Vector3(8,0,-28)
+		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
+		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),Color("65707b"))
+		for side in [-1.0,1.0]:
+			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),Color("8996a1"))
+			tip.rotation.z=-side*0.35
+		box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
+	else:
+		var paths={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
+		# All four original meshes have the muzzle toward -Z (camera forward).
+		# Independent length and grip offsets keep the trigger near the same point.
+		var lengths := {"pistol":0.42,"rifle":0.87,"heavy":0.58,"legendary":0.78}
+		var grips := {"pistol":Vector2(0.075,0.10),"rifle":Vector2(0.09,0.18),"heavy":Vector2(0.10,0.13),"legendary":Vector2(0.10,0.23)}
+		var grip: Vector2=grips.get(key,Vector2(0.075,0.10))
+		model(player.viewmodel,"res://assets/blaster/"+paths.get(key,"blaster-a")+".glb",Vector3(0,-grip.x,-grip.y),0.25,float(lengths.get(key,0.42)))
+func message(s: String) -> void:
+	notice.text=s
+	notice_time=2.8
+func make_hud() -> void:
+	var canvas:=CanvasLayer.new()
+	add_child(canvas)
+	var overlay:=Control.new()
+	canvas.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	damage_overlay=ColorRect.new()
+	overlay.add_child(damage_overlay)
+	damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	damage_overlay.color=Color(0.95,0.08,0.06,0.0)
+	damage_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	status_panel=PanelContainer.new()
+	overlay.add_child(status_panel)
+	status_panel.position=Vector2(16,16)
+	var panel_style:=StyleBoxFlat.new()
+	panel_style.bg_color=Color(0.055,0.08,0.11,0.9)
+	panel_style.corner_radius_top_left=10
+	panel_style.corner_radius_top_right=10
+	panel_style.corner_radius_bottom_left=10
+	panel_style.corner_radius_bottom_right=10
+	panel_style.content_margin_left=14
+	panel_style.content_margin_right=14
+	panel_style.content_margin_top=10
+	panel_style.content_margin_bottom=10
+	status_panel.add_theme_stylebox_override("panel",panel_style)
+	var stack:=VBoxContainer.new()
+	status_panel.add_child(stack)
+	daylight_clock=Label.new()
+	stack.add_child(daylight_clock)
+	daylight_clock.add_theme_color_override("font_color",Color("cad9ef"))
+	health_bar=make_bar(stack,Color("68c991"))
+	hud=Label.new()
+	stack.add_child(hud)
+	hud.add_theme_font_size_override("font_size",18)
+	xp_bar=make_bar(stack,Color("61a6ee"))
+	evolution_panel=PanelContainer.new()
+	overlay.add_child(evolution_panel)
+	evolution_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	evolution_panel.offset_left=-290
+	evolution_panel.offset_right=290
+	evolution_panel.offset_top=18
+	evolution_panel.add_theme_stylebox_override("panel",panel_style)
+	evolution_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var choices_stack := VBoxContainer.new()
+	evolution_panel.add_child(choices_stack)
+	choices_stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	evolution_title=Label.new()
+	choices_stack.add_child(evolution_title)
+	evolution_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	evolution_title.add_theme_color_override("font_color",Color("ffda83"))
+	var cards := HBoxContainer.new()
+	choices_stack.add_child(cards)
+	cards.add_theme_constant_override("separation",10)
+	cards.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for i in range(2):
+		var card := PanelContainer.new()
+		cards.add_child(card)
+		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var style := StyleBoxFlat.new()
+		style.bg_color=Color("233747")
+		style.border_color=Color("7293ad")
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(7)
+		style.content_margin_left=12
+		style.content_margin_right=12
+		style.content_margin_top=9
+		style.content_margin_bottom=9
+		card.add_theme_stylebox_override("panel",style)
+		var label := Label.new()
+		card.add_child(label)
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		evolution_options.append(label)
+	evolution_title.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	evolution_history=Label.new()
+	stack.add_child(evolution_history)
+	evolution_history.add_theme_font_size_override("font_size",14)
+	evolution_history.add_theme_color_override("font_color",Color("c4d3df"))
+	evolution_history.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	evolution_history.hide()
+	evolution_panel.hide()
+	reticle=RETICLE.new()
+	overlay.add_child(reticle)
+	reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	reticle.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	apply_reticle_settings()
+	hit_marker=Label.new()
+	overlay.add_child(hit_marker)
+	hit_marker.text="×"
+	hit_marker.add_theme_font_size_override("font_size",40)
+	hit_marker.modulate=Color("ffde8a")
+	hit_marker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	hit_marker.offset_left=-30
+	hit_marker.offset_right=30
+	hit_marker.offset_top=-30
+	hit_marker.offset_bottom=30
+	hit_marker.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	hit_marker.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	hit_marker.hide()
+	notice=Label.new()
+	overlay.add_child(notice)
+	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	notice.offset_left=-360
+	notice.offset_right=360
+	notice.offset_top=-164
+	notice.offset_bottom=-128
+	notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	notice.add_theme_font_size_override("font_size",22)
+	notice.add_theme_color_override("font_outline_color",Color("151b24"))
+	notice.add_theme_constant_override("outline_size",6)
+	interaction_hint=Label.new()
+	overlay.add_child(interaction_hint)
+	interaction_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	interaction_hint.offset_left=-240
+	interaction_hint.offset_right=240
+	interaction_hint.offset_top=40
+	interaction_hint.offset_bottom=70
+	interaction_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	interaction_hint.add_theme_color_override("font_outline_color",Color("151b24"))
+	interaction_hint.add_theme_constant_override("outline_size",5)
+	interaction_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var controls:=Label.new()
+	overlay.add_child(controls)
+	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	controls.offset_top=-44
+	controls.offset_bottom=-12
+	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	controls.text="R Recarga  |  E Carro  |  L Lanterna  |  Botão direito: mirar  |  Esc: opções  |  F10: menu (sem salvar)"
+	controls.add_theme_color_override("font_outline_color",Color("151b24"))
+	controls.add_theme_constant_override("outline_size",6)
+	minimap=Control.new()
+	overlay.add_child(minimap)
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left=-190
+	minimap.offset_right=-20
+	minimap.offset_top=18
+	minimap.offset_bottom=188
+	minimap.draw.connect(draw_map)
+	ranking=Label.new()
+	overlay.add_child(ranking)
+	ranking.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	ranking.offset_left=-250
+	ranking.offset_right=-20
+	ranking.offset_top=200
+	ranking.offset_bottom=420
+	ranking.add_theme_font_size_override("font_size",16)
+	ranking.add_theme_color_override("font_outline_color",Color("151b24"))
+	ranking.add_theme_constant_override("outline_size",7)
+	ranking.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for node in [status_panel,stack,hud,health_bar,xp_bar,reticle,hit_marker,notice,controls,minimap]:
+		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	if not network.dedicated:
+		inventory=INVENTORY.new()
+		inventory.world=self
+		add_child(inventory)
+func make_bar(parent: Control, color: Color) -> ProgressBar:
+	var bar:=ProgressBar.new()
+	parent.add_child(bar)
+	bar.custom_minimum_size=Vector2(270,16)
+	bar.show_percentage=false
+	var bg:=StyleBoxFlat.new()
+	bg.bg_color=Color("34404c")
+	var fill:=StyleBoxFlat.new()
+	fill.bg_color=color
+	bar.add_theme_stylebox_override("background",bg)
+	bar.add_theme_stylebox_override("fill",fill)
+	return bar
+func refresh() -> void:
+	data=rules.snapshot("local")
+	if data.is_empty(): return
+	health_bar.max_value=data.max_hp
+	health_bar.value=data.hp
+	ranking.hide()
+	var lv: int=data.level
+	var thresholds: Array=RULES.LEVEL_XP
+	var start: int=thresholds[lv-1]
+	var finish: int=thresholds[lv] if lv<thresholds.size() else start+1
+	xp_bar.value=100.0 if lv>=thresholds.size() else 100.0*float(data.xp-start)/float(finish-start)
+	var legend_text = "\nLENDÁRIA | %ds restantes"%data.legend_left if data.legend else ""
+	var choices: Array=rules.next_evolution("local")
+	evolution_panel.visible=not choices.is_empty() and not network.dedicated
+	if choices.size()==2:
+		var stage := int(rules.players["local"].get("evolution_stage",1))+1
+		evolution_title.text="EVOLUÇÃO • NÍVEL %d | escolha uma melhoria" % stage
+		for i in range(2):
+			var label: String=RULES.EVOLUTION_LABELS[choices[i]]
+			evolution_options[i].text="[%d] %s" % [i+3,label.replace(" | ","\n")]
+		if stage==2 and data.legend:
+			evolution_title.text="EVOLUÇÃO • aguarde o fim da lendária"
+	var perks: Array=rules.players["local"].get("perks",[])
+	var chosen := PackedStringArray()
+	for perk in perks:
+		chosen.append(str(RULES.EVOLUTION_LABELS.get(perk,perk)).get_slice(" | ",0))
+	evolution_history.visible=not chosen.is_empty()
+	evolution_history.text="Melhorias:\n"+" • ".join(chosen)
+	var upgrade_text := ""
+	var weapon_text: String="PICARETA" if player!=null and player.tool_mode else str(data.weapon).to_upper()
+	var ammo_text: String="RECARREGANDO %d%%" % roundi(float(data.reload_progress)*100.0) if data.reloading else "%d / %s"%[data.clip,"INF" if data.legend else str(data.ammo)]
+	if player!=null and player.tool_mode: ammo_text="Coleta"
+	if player!=null and player.build_mode:
+		weapon_text="CONSTRUÇÃO"
+		ammo_text="Andar %d | B sair | V peça | Q girar | Z/X altura" % (player.build_level+1)
+	if player!=null and is_instance_valid(player.car):
+		weapon_text="DIRIGINDO"
+		ammo_text="%d km/h | E: sair" % roundi(absf(player.drive_speed)*3.6)
+	if player!=null:
+		if is_instance_valid(player.car):
+			if NIGHT_LIGHT.headlights_on(daylight_elapsed,true): ammo_text+=" | FAROIS"
+		elif player.flashlight_enabled: ammo_text+=" | LANTERNA"
+		var foot_offset := 0.9
+		if is_instance_valid(player.car):
+			var car_size: Vector3=player.car.get_meta("size")
+			foot_offset=car_size.y/2.0
+		if terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
+			ammo_text+=" | AGUA: velocidade reduzida"
+	hud.text="HP %d / %d\nNível %d   XP %d\n%s   %s%s%s"%[data.hp,data.max_hp,lv,data.xp,weapon_text,ammo_text,legend_text,upgrade_text]
+func make_map_texture() -> void:
+	var image := Image.create(120,120,false,Image.FORMAT_RGB8)
+	var colors := {"forest":Color("365640"),"grove":Color("57734d"),"meadow":Color("82905d")}
+	for z in range(120):
+		for x in range(120):
+			var point := Vector2((x+0.5)*2.0-MAP_EDGE,(z+0.5)*2.0-MAP_EDGE)
+			var bx := clampi(floori(float(x)/20),0,5)
+			var bz := clampi(floori(float(z)/20),0,5)
+			var color: Color=colors[layout.lots[bx*6+bz].kind]
+			var h := terrain.height_at(point.x,point.y)
+			color=color.lightened(clampf(h/30.0,0,0.35))
+			var depth := terrain.water_depth(point.x,point.y)
+			if depth>0.0: color=Color("459aaa").lerp(Color("256784"),clampf(depth/0.86,0,1))
+			elif h<0.0: color=Color("b8b08b")
+			if h>0.5 and fposmod(h,2.0)<0.20: color=color.darkened(0.18)
+			image.set_pixel(x,z,color)
+	map_texture=ImageTexture.create_from_image(image)
+
+func draw_map() -> void:
+	if not is_instance_valid(player): return
+	minimap.draw_rect(Rect2(Vector2.ZERO,Vector2(170,170)),Color(0.07,0.11,0.14,0.86))
+	if map_texture!=null: minimap.draw_texture_rect(map_texture,Rect2(Vector2.ZERO,Vector2(170,170)),false)
+	for c in cars:
+		if is_instance_valid(c): minimap.draw_circle(map_pos(c.position),3,Color("76b2ef"))
+	for n in deposits:
+		if is_instance_valid(n): minimap.draw_circle(map_pos(n.position),2,Color("aab5bd"))
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
+			minimap.draw_rect(Rect2(map_pos(piece.position)-Vector2(1,1),Vector2(2,2)),Color("d6a76e"))
+	if is_instance_valid(boss_actor): minimap.draw_circle(map_pos(boss_actor.position),5,Color("ffb24a"))
+	for id in remote_players:
+		var other: Node3D = remote_players[id]
+		if is_instance_valid(other) and rules.has_legend(id):
+			var mark:=map_pos(other.position)
+			minimap.draw_circle(mark,5,Color("ff4242"))
+			minimap.draw_arc(mark,11,0,TAU,32,Color("ff4242"),2)
+	var p=map_pos(player.position)
+	minimap.draw_circle(p,5,Color("ff4242") if data.get("legend",false) else Color("73dcff"))
+	if data.get("legend",false): minimap.draw_arc(p,11,0,TAU,32,Color("ff4242"),2)
+func map_pos(p: Vector3) -> Vector2:
+	return Vector2(clampf((p.x+MAP_EDGE)/(MAP_EDGE*2),0,1),clampf((p.z+MAP_EDGE)/(MAP_EDGE*2),0,1))*170
+
+func display_name(id: String) -> String:
+	return "Você" if id == "local" else str(network.names.get(id,id))
+
+func competitor_node(id: String) -> Node3D:
+	return player if id == "local" else remote_players.get(id)
+
+func clear_shot(source: Node3D, target: Node3D) -> bool:
+	if not is_instance_valid(source) or not is_instance_valid(target) or target.is_queued_for_deletion(): return false
+	var endpoint := combat_aim(target)
+	var q := PhysicsRayQueryParameters3D.create(source.global_position+Vector3(0,0.45,0),endpoint,1 | 4 | 8,[source.get_rid()])
+	var result := get_world_3d().direct_space_state.intersect_ray(q)
+	return result.is_empty() or result.get("collider") == target
+
+func clear_deposit(source: Node3D, deposit: Node3D) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(source.global_position,deposit.global_position+Vector3(0,0.4,0),1 | 2 | 4 | 8,[source.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and hit.collider.has_meta("iron_node") and hit.collider.get_meta("iron_node") == deposit
+
+func collect_iron(id: String,n: Node3D) -> bool:
+	if not is_instance_valid(n) or n.is_queued_for_deletion(): return false
+	return rules.mine(id,rules.mining_amount(id))
+
+func spawn_remote(id: String, at: Vector3, replica: bool) -> void:
+	var a = CharacterBody3D.new()
+	a.set_script(REMOTE)
+	a.replica=replica
+	a.floor_snap_length=0.45
+	a.world=self
+	a.player_id=id
+	a.collision_layer=8
+	a.collision_mask=1 | 2 | 4 | 8
+	var shape:=CapsuleShape3D.new()
+	shape.height=1.8
+	shape.radius=0.42
+	var col:=CollisionShape3D.new()
+	col.shape=shape
+	col.name="BodyCollision"
+	a.add_child(col)
+	add_child(a)
+	a.position=at
+	a.target_position=at
+	if not network.dedicated:
+		a.flashlight=NIGHT_LIGHT.spotlight(a,Vector3(0.18,0.48,-0.43),26.0,28.0,2.0,Color("fff4dc"))
+	a.collision_layer=8
+	if replica: a.collision_mask=0
+	var art=model(a,"res://assets/characters/Characters_Sam.gltf",Vector3(0,-0.9,0),1.8)
+	if art != null:
+		art.rotation.y=PI
+		var anims=art.find_children("*","AnimationPlayer",true,false)
+		if not anims.is_empty():
+			a.animation=anims[0]
+			for key in a.animation.get_animation_list():
+				if str(key).get_file() in ["Idle","Walk","Run","Idle_Gun","Run_Gun"]: a.animation.get_animation(key).loop_mode=Animation.LOOP_LINEAR
+	else: box(a,Vector3.ZERO,Vector3(0.65,1.7,0.5),Color("648cbb"))
+	a.tag=Label3D.new()
+	a.add_child(a.tag)
+	a.tag.position.y=1.25
+	a.tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	a.tag.font_size=42
+	a.tag.outline_size=10
+	a.weapon_art=Node3D.new()
+	a.add_child(a.weapon_art)
+	a.weapon_art.position=Vector3(0.3,0.05,-0.35)
+	# Imported props are authored as children of the left-hand finger bone.
+	# Hide all props by default, then switch the matching original model.
+	if art != null:
+		for prop_name in ["Axe","Guitar","Knife","Pistol","Rifle","Shotgun","SMG","Spear","WoodenBat_Barbed","WoodenBat_Saw"]:
+			var prop := art.find_child(prop_name,true,false) as Node3D
+			if prop != null:
+				prop.hide()
+				a.weapon_props[prop_name]=prop
+	remote_players[id]=a
+
+func remote_weapon(a, key: String) -> void:
+	for child in a.weapon_art.get_children():
+		a.weapon_art.remove_child(child)
+		child.queue_free()
+	for prop in a.weapon_props.values():
+		if is_instance_valid(prop): prop.hide()
+	var names := {"pick":"Axe","pistol":"Pistol","rifle":"Rifle","heavy":"SMG","legendary":"Shotgun"}
+	var original: Node3D=a.weapon_props.get(names.get(key,"Pistol"))
+	if is_instance_valid(original):
+		original.show()
+		return
+	# Fallback for an import that renames or strips the original weapon props.
+	var paths={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
+	var art=model(a.weapon_art,"res://assets/blaster/"+paths.get(key,"blaster-a")+".glb",Vector3.ZERO,0.18 if key=="pistol" else 0.28)
+	if art!=null: art.rotation.y=0.0
+
+func remote_attack(a) -> void:
+	var origin: Vector3=a.global_position+Vector3(0,0.65,0)
+	var direction := Basis(Vector3.UP,a.yaw)*Vector3(0,sin(a.pitch),-cos(a.pitch))
+	var event := resolve_attack(a.player_id,a,origin,direction,a.pick)
+	if not event.is_empty(): publish_attack(event)
+
+func hurt_competitor(id: String, amount: int, killer: String = "") -> void:
+	if id=="local":
+		hurt_player(amount,killer)
+		return
+	var a=remote_players.get(id)
+	if not is_instance_valid(a) or a.invulnerable>0: return
+	if rules.hurt(id,amount,killer):
+		drop_death_loot(id,a.global_position)
+		release_vehicle(a,false)
+		remove_owner_pieces(id)
+		rules.join(id)
+		a.position=open_position()+Vector3(0,0.92,0)
+		a.pose_epoch+=1
+		a.velocity=Vector3.ZERO
+		a.invulnerable=3.0
+		a.firing=false
+		a.tap_pending=false
+		a.move_input=Vector2.ZERO
+		if killer=="local": message("Você eliminou %s | +50 pontos" % display_name(id))
+	refresh()
+
+func rebuild_navigation() -> void:
+	navigation_dirty=false
+	var obstacles: Array=building_bounds.duplicate()
+	for deposit in deposits:
+		if is_instance_valid(deposit): obstacles.append(Rect2(Vector2(deposit.position.x-0.65,deposit.position.z-0.65),Vector2(1.3,1.3)))
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion(): obstacles.append_array(piece.nav_rects())
+	navigation.configure(obstacles)
+	boss_navigation.configure(obstacles+spawn_exclusions,0.9)
+
+func combat_aim(target: Node3D) -> Vector3:
+	if target in build_pieces: return target.global_position+Vector3(0,1.35,0)
+	return target.global_position
+
+
+# Shared construction rules: preview and authority use identical geometry.
+func piece_at(key: String) -> Node3D:
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and BUILD.key(piece.cell,piece.kind,piece.turn,piece.level)==key: return piece
+	return null
+
+func roof_supports(cell: Vector2i, owner: String, level: int=0) -> int:
+	var total := 0
+	for turn in range(4):
+		var wall := piece_at(BUILD.key(cell,0,turn,level))
+		if is_instance_valid(wall) and wall.get("builder_id")==owner: total+=1
+	return total
+
+func has_owned_slab(cell: Vector2i, owner: String, level: int) -> bool:
+	var slab := piece_at(BUILD.key(cell,2,0,level))
+	return is_instance_valid(slab) and slab.get("builder_id")==owner
+
+func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int) -> bool:
+	if kind==3: return roof_supports(cell,owner,level)>=2
+	if level==0: return true
+	if kind==2: return roof_supports(cell,owner,level-1)>=2
+	if has_owned_slab(cell,owner,level): return true
+	# Shared edge can rest on the slab on either side.
+	if kind<=1:
+		var neighbor := BUILD.edge(cell,turn)-cell
+		return has_owned_slab(neighbor,owner,level)
+	return false
+
+func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
+	if not is_instance_valid(actor) or rules.living(id).is_empty(): return "Construção indisponível"
+	if is_instance_valid(actor.get("car")): return "Saia do carro"
+	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
+	var at := BUILD.location(cell,kind,turn,level)
+	var pos := actor.global_position
+	var low := level*BUILD.HEIGHT
+	var high := low+BUILD.HEIGHT
+	if kind==2: high=low+0.18
+	elif kind==3:
+		low=high
+		high+=0.18
+	var nearest_y := clampf(pos.y,low,high)
+	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
+	if int(rules.living(id).get("wood",0))<BUILD.COSTS[kind]: return "Madeira insuficiente"
+	var count := 0
+	for piece in build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
+	if count>=BUILD.MAX_PIECES or build_pieces.size()>=512: return "Limite de peças"
+	if is_instance_valid(piece_at(BUILD.key(cell,kind,turn,level))): return "Encaixe ocupado"
+	if not supported(cell,kind,turn,id,level):
+		return "Teto/piso precisa de duas paredes suas abaixo" if kind in [2,3] else "Precisa de piso ou teto seu neste andar"
+	# Keep the stairwell clear. A slab above a ramp blocks the exit.
+	if kind==4 and is_instance_valid(piece_at(BUILD.key(cell,2,0,level+1))): return "Rampa precisa de saída livre"
+	if kind==3 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level))): return "Rampa precisa de saída livre"
+	if kind==2 and level>0 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level-1))): return "Rampa precisa de saída livre"
+	var area := BUILD.footprint(cell,kind,turn)
+	var cell_center := BUILD.center(cell)
+	if not terrain.dry_area(Vector2(cell_center.x,cell_center.z),3.0): return "Nao construa na agua"
+	if not terrain.flat_area(Rect2(Vector2(cell_center.x-2.1,cell_center.z-2.1),Vector2(4.2,4.2))): return "Construa em terreno plano"
+	if area.grow(1.2).has_point(Vector2(spawn.x,spawn.z)): return "Proteção do nascimento"
+	for rect in building_bounds+spawn_exclusions:
+		if area.grow(0.06).intersects(rect): return "Terreno ocupado"
+	for node in deposits+cars+mobs+remote_players.values()+[player]:
+		if not is_instance_valid(node) or node.is_queued_for_deletion(): continue
+		if node==player and network.dedicated: continue
+		var fixed: bool=node in deposits or node in cars
+		var radius := 2.5 if node in cars else 0.75
+		var bottom: float=node.global_position.y-(0.0 if fixed else 0.9)
+		var top: float=node.global_position.y+(2.0 if fixed or node==boss_actor else 0.9)
+		if kind==2 and not fixed and bottom>=low-0.10: continue
+		if top<=low+0.03 or bottom>=high-0.03: continue
+		if area.grow(radius).has_point(Vector2(node.position.x,node.position.z)): return "Espaço ocupado"
+	return ""
+
+func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
+	if client_mode: return "Construção indisponível"
+	var error := build_error(actor,id,cell,kind,turn,level)
+	if not error.is_empty(): return error
+	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
+	spawn_build_piece(cell,kind,turn,id,level)
+	navigation_dirty=true
+	return "%s construída! -%d madeira" % [BUILD.NAMES[kind],BUILD.COSTS[kind]]
+
+func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0) -> Node3D:
+	if not BUILD.valid(cell,kind,turn,level): return null
+	var piece = PIECE.new()
+	piece.world=self
+	piece.configure(cell,kind,turn,owner,false,level)
+	add_child(piece)
+	build_pieces.append(piece)
+	return piece
+
+func discard_piece(piece: Node3D) -> void:
+	build_pieces.erase(piece)
+	piece.collision_layer=0
+	piece.hide()
+	piece.queue_free()
+	navigation_dirty=true
+
+func collapse_unsupported() -> void:
+	# Supports always point to lower slabs/walls; iterate until all dependent pieces fall.
+	var changed := true
+	while changed:
+		changed=false
+		for piece in build_pieces.duplicate():
+			if is_instance_valid(piece) and not supported(piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level):
+				discard_piece(piece)
+				changed=true
+
+func destroy_build_piece(piece: Node3D) -> void:
+	if not is_instance_valid(piece) or not build_pieces.has(piece): return
+	discard_piece(piece)
+	collapse_unsupported()
+
+func remove_owner_pieces(id: String) -> void:
+	for piece in build_pieces.duplicate():
+		if is_instance_valid(piece) and piece.builder_id==id: discard_piece(piece)
+	collapse_unsupported()
+
+# Maintenance uses a server-side ray, never a client-supplied piece ID.
+func submit_maintenance(command: String) -> void:
+	if player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if client_mode:
+		if network.client_ready: network.request_action.rpc_id(1,command)
+	else:
+		maintenance_request=command
+
+func maintain_aimed_piece(actor: CharacterBody3D, id: String, command: String) -> String:
+	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
+	if is_instance_valid(actor.get("car")): return "Saia do carro"
+	var origin: Vector3=actor.global_position+Vector3(0,0.65,0)
+	var direction: Vector3
+	if actor==player:
+		origin=player.camera.global_position
+		direction=-player.camera.global_transform.basis.z
+	else:
+		direction=Basis(Vector3.UP,actor.yaw)*Vector3(0,sin(actor.pitch),-cos(actor.pitch))
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[actor.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not hit.collider in build_pieces: return "Mire em uma peça sua"
+	return maintain_piece(actor,id,hit.collider,command)
+
+func maintenance_distance(actor: Node3D, piece: Node3D) -> float:
+	# Distance to the piece bounds, not its ground-level pivot.
+	var at: Vector3=piece.to_local(actor.global_position+Vector3(0,0.65,0))
+	var closest := INF
+	for part in BUILD.parts(piece.kind):
+		var basis := Basis(Vector3.RIGHT,float(part[2]))
+		var local: Vector3=basis.inverse()*(at-part[0])
+		var half: Vector3=part[1]*0.5
+		var nearest := local.clamp(-half,half)
+		closest=minf(closest,local.distance_to(nearest))
+	return closest
+
+func entrance_occupied(piece: Node3D) -> bool:
+	# Closing adds wood in the opening. Ignore the existing frame and floor,
+	# but never trap a player, zombie or vehicle intersecting the new wall.
+	var shape := BoxShape3D.new()
+	shape.size=Vector3(1.70,2.32,0.28)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape=shape
+	q.transform=Transform3D(piece.global_transform.basis,piece.to_global(Vector3(0,1.16,0)))
+	q.collision_mask=15
+	q.exclude=[piece.get_rid()]
+	q.margin=0.02
+	for result in get_world_3d().direct_space_state.intersect_shape(q,64):
+		var node: Node3D=result.collider
+		if node==player or node in mobs or node in remote_players.values(): return true
+		if node.get_parent() in cars: return true
+	return false
+
+func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
+	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
+	if is_instance_valid(actor.get("car")): return "Saia do carro"
+	if not is_instance_valid(piece) or not piece in build_pieces or piece.is_queued_for_deletion(): return "Peça indisponível"
+	if piece.builder_id!=id: return "Esta estrutura não é sua"
+	if maintenance_distance(actor,piece)>BUILD.MAINTENANCE_REACH: return "Muito longe"
+	if command=="repair_piece":
+		var cost := BUILD.repair_cost(piece.kind,piece.hp)
+		if cost==0: return "Estrutura intacta"
+		if not rules.pay_wood(id,cost): return "Madeira insuficiente"
+		piece.set_health(BUILD.HEALTH[piece.kind])
+		return "Reparada! -%d madeira" % cost
+	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
+	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
+	if not rules.pay_wood(id,BUILD.EDIT_COST): return "Madeira insuficiente"
+	var next_kind := 1 if piece.kind==0 else 0
+	var next_hp := BUILD.edited_health(piece.kind,next_kind,piece.hp)
+	# Both kinds share exactly the same edge and support rules. Replace the
+	# node without invoking collapse between removal and insertion.
+	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level)
+	replacement.set_health(next_hp)
+	discard_piece(piece)
+	return "%s editada! -%d madeira" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST]
+
+func update_build_preview() -> void:
+	if not is_instance_valid(player): return
+	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		if is_instance_valid(build_preview): build_preview.hide()
+		return
+	var kind: int=player.build_kind
+	var turn: int=player.build_turn
+	var level: int=player.build_level
+	var cell := BUILD.aim_cell(player.camera.global_position,-player.camera.global_transform.basis.z,level)
+	var preview_key := level*BUILD.LEVEL_STRIDE+kind*4+turn
+	if not is_instance_valid(build_preview) or build_preview_key!=preview_key:
+		if is_instance_valid(build_preview): build_preview.queue_free()
+		build_preview=PIECE.new()
+		build_preview.configure(cell,kind,turn,"local",true,level)
+		add_child(build_preview)
+		build_preview_key=preview_key
+	build_preview.position=BUILD.location(cell,kind,turn,level)
+	build_preview.show()
+	var error := build_error(player,"local",cell,kind,turn,level)
+	build_preview.set_valid(error.is_empty())
+	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind],level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
+
+func submit_build() -> void:
+	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	var level: int=player.build_level
+	var cell := BUILD.aim_cell(player.camera.global_position,-player.camera.global_transform.basis.z,level)
+	if client_mode:
+		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn)
+	else:
+		build_request=[cell,player.build_kind,player.build_turn,level]
+
+func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
+	var ray_origin := source.global_position+Vector3(0,0.35,0)
+	var direction := target-ray_origin
+	direction.y=0
+	if direction.length_squared()<0.01: return null
+	var q := PhysicsRayQueryParameters3D.create(ray_origin,ray_origin+direction.normalized()*reach,1,[source.get_rid()])
+	var result := get_world_3d().direct_space_state.intersect_ray(q)
+	if result.is_empty(): return null
+	var piece: Node3D=result.collider
+	if piece in build_pieces and not piece.is_queued_for_deletion() and piece.get("kind")<=1: return piece
+	return null
+
+
+# Crates are non-solid. The authority alone creates, expires and grants loot.
+func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false) -> Node3D:
+	var crate := Node3D.new()
+	add_child(crate)
+	crate.global_position=at
+	crate.set_meta("loot",LOOT.contents(items))
+	crate.set_meta("expiry",expiry)
+	crate.set_meta("supply",supply)
+	loot_crates.append(crate)
+	if not network.dedicated:
+		if model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
+			box(crate,Vector3(0,0.23,0),Vector3(0.65,0.46,0.50),Color("a17c46"))
+		var label := Label3D.new()
+		label.text="SUPRIMENTOS" if supply else "RECURSOS"
+		label.position=Vector3(0,0.78,0)
+		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size=28
+		label.pixel_size=0.004
+		label.modulate=Color("f7d68b")
+		crate.add_child(label)
+	return crate
+
+func discard_loot(crate: Node3D) -> void:
+	loot_crates.erase(crate)
+	if is_instance_valid(crate):
+		crate.hide()
+		crate.queue_free()
+
+func expire_loot() -> void:
+	for crate in loot_crates.duplicate():
+		if not is_instance_valid(crate):
+			loot_crates.erase(crate)
+		elif float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")):
+			discard_loot(crate)
+
+func drop_death_loot(id: String, at: Vector3) -> void:
+	if client_mode: return
+	var items := LOOT.extract_dead(rules.players.get(id,{}))
+	if items.is_empty(): return
+	expire_loot()
+	if loot_crates.size()>=LOOT.MAX_CRATES:
+		# Oldest death crate first; finite supply caches are not displaced.
+		for crate in loot_crates:
+			if not bool(crate.get_meta("supply")):
+				discard_loot(crate)
+				break
+	var point := terrain.grounded(Vector3(clampf(at.x,-MAP_EDGE+1,MAP_EDGE-1),0,clampf(at.z,-MAP_EDGE+1,MAP_EDGE-1)))
+	# Keep the box above shallow water and on the terrain after owner pieces vanish.
+	point.y=maxf(point.y,TERRAIN.WATER_Y)
+	spawn_loot_crate(point,items,rules.time+LOOT.LIFETIME)
+
+func spawn_supply_crates() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed=map_seed ^ 391713
+	for attempt in range(500):
+		if loot_crates.size()>=LOOT.SUPPLY_COUNT: break
+		var point := Vector3(rng.randf_range(-MAP_EDGE+5,MAP_EDGE-5),0,rng.randf_range(-MAP_EDGE+5,MAP_EDGE-5))
+		if point.length()<12 or not is_open(point,1.0) or not spawn_is_clear(point,1.0): continue
+		var spaced := true
+		for crate in loot_crates:
+			if Vector2(crate.global_position.x-point.x,crate.global_position.z-point.z).length()<12.0: spaced=false
+		if not spaced: continue
+		spawn_loot_crate(terrain.grounded(point),{"iron":8,"wood":12,"food":1},0.0,true)
+
+func nearest_loot(actor: CharacterBody3D) -> Node3D:
+	if not is_instance_valid(actor) or is_instance_valid(actor.get("car")): return null
+	var nearest: Node3D
+	var best := LOOT.REACH
+	for crate in loot_crates:
+		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
+		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
+		var endpoint := crate.global_position+Vector3(0,0.32,0)
+		var distance := actor.global_position.distance_to(endpoint)
+		if distance>best: continue
+		var origin := actor.global_position+Vector3(0,0.25,0)
+		var query := PhysicsRayQueryParameters3D.create(origin,endpoint,1,[actor.get_rid()])
+		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
+		nearest=crate
+		best=distance
+	return nearest
+
+func submit_loot() -> void:
+	if gameplay_ui_open() or player.build_mode or is_instance_valid(player.car): return
+	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if client_mode:
+		if network.client_ready: network.request_action.rpc_id(1,"loot")
+	else: loot_requested=true
+
+func collect_loot(actor: CharacterBody3D, id: String) -> String:
+	if client_mode or rules.living(id).is_empty(): return "Coleta indisponível"
+	var crate := nearest_loot(actor)
+	if not is_instance_valid(crate): return "Nenhum suprimento ao alcance"
+	var items: Dictionary=crate.get_meta("loot")
+	if not LOOT.grant(rules.living(id),items): return "Coleta indisponível"
+	# Remove synchronously from the authority list before another request runs.
+	discard_loot(crate)
+	return "+ " + LOOT.describe(items)

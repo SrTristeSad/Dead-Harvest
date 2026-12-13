@@ -1201,7 +1201,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id","farm_slots","homestead_slots","rod_slots"]:
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","backpack_tier","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id","farm_slots","homestead_slots","rod_slots"]:
 			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0

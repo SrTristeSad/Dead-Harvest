@@ -175,7 +175,7 @@ func _ready() -> void:
 	carry_grid.add_theme_constant_override("h_separation",4)
 	carry_grid.add_theme_constant_override("v_separation",4)
 	body.add_child(carry_grid)
-	for i in range(CARRY.HANDS+CARRY.PACK):
+	for i in range(CARRY.HANDS+CARRY.MAX_PACK):
 		var button=SLOT_BUTTON.new()
 		button.inventory=self
 		button.slot_index=i
@@ -334,11 +334,12 @@ func drop_selected() -> void:
 
 func craft_backpack() -> void:
 	if not opened or not last_view.get("can_equip",false): return
-	if CARRY.craft_pack(carry_state()):
-		world.message("Mochila equipada: 16 espaços")
+	if CARRY.upgrade_pack(carry_state()):
+		var own := carry_state()
+		world.message("%s equipada: %d espaços" % [CARRY.PACK_NAMES[CARRY.pack_tier(own)],CARRY.pack_size(own)])
 		world.refresh()
 		update_view()
-	else: world.message("Materiais insuficientes ou mochila já equipada")
+	else: world.message("Materiais insuficientes ou mochila no nível máximo")
 
 func refresh_carry(own: Dictionary) -> void:
 	var current: Array=own.carry_slots
@@ -357,9 +358,17 @@ func refresh_carry(own: Dictionary) -> void:
 				if card[0]==stack.kind: icon=str(card[2])
 		quick_icons[i].visible=not key.is_empty()
 		if not key.is_empty(): quick_icons[i].texture=load("res://assets/ui/%s.svg" % icon) as Texture2D
-	carry_title.text="Mãos (1–2) + mochila (16 espaços)" if own.backpack else "Mãos (1–2) — sem mochila"
-	buttons.backpack.visible=not own.backpack
-	buttons.backpack.disabled=int(own.get("wood",0))<CARRY.PACK_WOOD or int(own.get("stone",0))<CARRY.PACK_STONE
+	var tier: int=CARRY.pack_tier(own)
+	carry_title.text="Mãos (1–2) + %s (%d espaços)" % [CARRY.PACK_NAMES[tier],CARRY.pack_size(own)] if tier>0 else "Mãos (1–2) — sem mochila"
+	var recipe: Dictionary=CARRY.next_pack_recipe(own)
+	buttons.backpack.visible=not recipe.is_empty()
+	if not recipe.is_empty():
+		var costs := PackedStringArray()
+		for kind in recipe:
+			for card in RESOURCE_CARDS:
+				if card[0]==kind: costs.append("%d %s" % [recipe[kind],card[1]])
+		buttons.backpack.text="%s: %s (%d espaços) | %s" % ["Fabricar" if tier==0 else "Melhorar",CARRY.PACK_NAMES[tier+1],CARRY.PACK_SIZES[tier+1]," + ".join(costs)]
+	buttons.backpack.disabled=not CARRY.can_upgrade_pack(own)
 	for i in range(carry_buttons.size()):
 		var button: Button=carry_buttons[i]
 		button.visible=i<current.size()
@@ -458,7 +467,7 @@ func update_view() -> void:
 	# Consumption, transfers and auto-placement may change the active slot.
 	if slot_key(int(own.carry_selected))!=equipped_slot_key or p.held_resource!=CARRY.selected_stack_kind(own):
 		apply_selected()
-	var signature: String=str(own.carry_slots)+str(own.backpack)+str(owned_tools())+str(own.carry_overflow)+str(own.carry_stacks)+str(own.resource_overflow)+str(move_from)
+	var signature: String=str(own.carry_slots)+str(CARRY.pack_tier(own))+str(owned_tools())+str(own.carry_overflow)+str(own.carry_stacks)+str(own.resource_overflow)+str(move_from)
 	if signature!=carry_signature:
 		carry_signature=signature
 		refresh_carry(own)
@@ -486,7 +495,8 @@ func update_view() -> void:
 		if journal_label.text!=journal_text: journal_label.text=journal_text
 	v.carry_selected=int(own.carry_selected)
 	v.backpack=bool(own.backpack)
-	buttons.backpack.disabled=not v.can_equip or v.wood<CARRY.PACK_WOOD or v.stone<CARRY.PACK_STONE
+	v.backpack_tier=CARRY.pack_tier(own)
+	buttons.backpack.disabled=not v.can_equip or not CARRY.can_upgrade_pack(own)
 	if v==last_view: return
 	last_view=v
 	for i in range(layout.size()):

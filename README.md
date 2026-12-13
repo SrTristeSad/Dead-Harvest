@@ -1,4 +1,6 @@
-# Dead Harvest 0.37 — Recursos nas mãos
+# Dead Harvest 0.38 — Mochilas expansíveis
+
+**0.38:** a mochila básica mantém 16 espaços adicionais (12 madeiras); melhore para 24 (24 madeiras + 4 ferros) e 32 (32 madeiras + 6 aços) pelo inventário (Tab). Dois espaços das mãos e oito atalhos com mochila permanecem. Melhorias em sequência, sem remoção ou troca por mochila menor nesta versão. Os materiais são consumidos apenas se a receita completa estiver disponível. Salvamentos antigos com mochila recebem nível básico e o nível é preservado após morte.
 
 - Selecionar uma pilha na barra rápida mostra um modelo 3D em primeira pessoa (madeira, pedra, minérios, metais, combustível, munição, alimentos, sementes e mudas). Os 20 recursos têm representações procedurais sem colisão ou sombras, sem novos assets externos.
 - A mão acompanha a animação de equipar e o movimento do jogador. As pilhas não são armas, não disparam e não ativam a mira de arma. A quantidade continua visível na barra rápida. O modelo desaparece ou muda quando o espaço selecionado muda ou acaba, inclusive por consumo e transferências.

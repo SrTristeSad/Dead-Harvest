@@ -2,7 +2,11 @@ extends RefCounted
 ## Equipment references and individual stacks. Resource totals stay authoritative
 ## while older crafting, storage and farming systems are migrated.
 const HANDS := 2
-const PACK := 16
+const PACK := 16 # Legacy basic pack size.
+const MAX_PACK := 32
+const PACK_SIZES := [0,16,24,32]
+const PACK_NAMES := ["Sem mochila","Mochila básica","Mochila reforçada","Mochila grande"]
+const PACK_RECIPES := [{},{"wood":12},{"wood":24,"iron":4},{"wood":32,"steel":6}]
 const QUICK := 8
 const PACK_WOOD := 12
 const PACK_STONE := 0
@@ -18,8 +22,39 @@ static func catalog(p: Dictionary) -> Array[String]:
 		if key not in result: result.append(key)
 	return result
 
+# Older saves contain only the boolean. Keep it authoritative for equipped state.
+static func pack_tier(p: Dictionary) -> int:
+	return clampi(int(p.get("backpack_tier",1)),1,PACK_SIZES.size()-1) if p.get("backpack",false) else 0
+
+static func pack_size(p: Dictionary) -> int:
+	return int(PACK_SIZES[pack_tier(p)])
+
 static func capacity(p: Dictionary) -> int:
-	return HANDS+PACK if p.get("backpack",false) else HANDS
+	return HANDS+pack_size(p)
+
+static func next_pack_recipe(p: Dictionary) -> Dictionary:
+	var target: int=pack_tier(p)+1
+	return PACK_RECIPES[target].duplicate() if target<PACK_RECIPES.size() else {}
+
+static func can_upgrade_pack(p: Dictionary) -> bool:
+	if p.is_empty() or not p.get("alive",true): return false
+	var recipe := next_pack_recipe(p)
+	if recipe.is_empty(): return false
+	for kind in recipe:
+		if int(p.get(kind,0))<int(recipe[kind]): return false
+	return true
+
+# Upgrade the equipped pack in place; no shrinking or extra loose pack item.
+# Check the entire recipe before consuming anything, then grow the slot array.
+static func upgrade_pack(p: Dictionary) -> bool:
+	if not can_upgrade_pack(p): return false
+	var target: int=pack_tier(p)+1
+	for kind in PACK_RECIPES[target]:
+		p[kind]=int(p.get(kind,0))-int(PACK_RECIPES[target][kind])
+	p.backpack=true
+	p.backpack_tier=target
+	sync(p)
+	return true
 
 static func quick_count(p: Dictionary) -> int:
 	return QUICK if p.get("backpack",false) else HANDS
@@ -48,6 +83,7 @@ static func sync(p: Dictionary, legacy: bool=false) -> void:
 	if p.is_empty(): return
 	var owned := catalog(p)
 	if not p.has("backpack"): p.backpack=legacy
+	p.backpack_tier=pack_tier(p)
 	if not p.get("carry_stacks") is Dictionary: p.carry_stacks={}
 	var source: Array=p.get("carry_slots",p.get("item_hotbar",[]))
 	var slots: Array[String]=[]
@@ -203,11 +239,8 @@ static func remove_stack(p: Dictionary,index: int) -> Dictionary:
 	return result
 
 static func craft_pack(p: Dictionary) -> bool:
-	if p.get("backpack",false) or int(p.get("wood",0))<PACK_WOOD: return false
-	p.wood-=PACK_WOOD
-	p.backpack=true
-	sync(p)
-	return true
+	if pack_tier(p)!=0: return false
+	return upgrade_pack(p)
 
 static func recover_overflow(p: Dictionary, key: String, target: int) -> bool:
 	sync(p)

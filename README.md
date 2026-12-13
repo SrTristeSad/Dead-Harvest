@@ -2,7 +2,7 @@
 
 **0.68:** novos mundos recebem pequenos veios de ferro, carvão e cobre, com preferência por biomas e posições espaçadas, excluindo água, encostas íngremes, caminhos e obstáculos. Mantida a meta de 48 depósitos de ferro, 18 de carvão e 18 de cobre, sem posições de emergência sobrepostas. Uma pequena parte dos minerais fica a 19–36 metros do nascimento. Se faltarem fontes naturais próximas, até três árvores e duas pedras completam a região inicial (10–28 metros). Nenhuma receita, capacidade individual de recurso, preço, inventário ou modelo foi alterado.
 
-A distribuição usa RNG separado por semente. O campo opcional `resource_layout` preserva o layout antigo em salvamentos existentes; as posições minerais continuam restauradas pelos registros originais. O formato de salvamento continua 21. Testes adicionados ao fluxo Godot 4.6.2; resultados serão registrados quando a execução terminar.
+A distribuição usa RNG separado por semente. O campo opcional `resource_layout` preserva o layout antigo em salvamentos existentes; as posições minerais continuam restauradas pelos registros originais. O formato de salvamento continua 21. Validação real no Godot 4.6.2: **167 scripts verificados, zero falhas; nove testes de regressão e 67 verificações de mundo aprovados**. As cinco sementes do teste de distribuição atingiram as quotas de 84 depósitos. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49175069209).
 
 [Notas da versão 0.68](docs/CHANGELOG_0.68.md)
 

@@ -12,3 +12,9 @@
 - Campo opcional resource_layout no formato 21: mundos existentes sem o campo permanecem em layout 1; novos mundos usam layout 2. Coordenadas naturais reproduzidas antes de restaurar construções e recursos. Depósitos e balanços continuam gravados pelo sistema anterior.
 - Não modifica terreno, locais exploráveis, estradas, inventário ou receitas.
 - Adicionado teste determinístico com cinco sementes e exclusões artificiais, integrado ao smoke test de criação/salvamento/carregamento. Resultados reais registrados após a execução automática.
+
+## Validação confirmada
+- Godot 4.6.2: 167 scripts verificados, zero falhas; nove testes de regressão aprovados, incluindo regeneração e distribuição de recursos.
+- Cinco sementes de teste atingiram 48 ferros, 18 carvões e 18 cobres com as exclusões testadas.
+- Smoke test real: 67 verificações aprovadas, zero falhas, incluindo preservação das coordenadas dos recursos no recarregamento.
+- Execução: https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49175069209 . Avaliação visual e desempenho no Windows pendentes; o carregamento de um salvamento legado real não foi executado nesta rodada.

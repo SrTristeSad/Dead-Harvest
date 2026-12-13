@@ -50,6 +50,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			rotate_y(-event.relative.x*sensitivity)
 			camera.rotation.x = clampf(camera.rotation.x-event.relative.y*sensitivity,-1.45,1.45)
 	if event is InputEventKey and event.pressed and not event.echo:
+		if world.rules.survival_mode and is_instance_valid(world.inventory) and event.keycode>=KEY_1 and event.keycode<=KEY_8 and not event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed:
+			world.inventory.activate_slot(int(event.keycode)-int(KEY_1))
+			get_viewport().set_input_as_handled()
+			return
 		match event.keycode:
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_1:

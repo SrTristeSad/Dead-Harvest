@@ -1698,7 +1698,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | F11 Gerador | F12 Luz | Shift+F12 Irrigador | M Sementes | F5 Salvar"
+	controls.text="1–8 Atalhos configuráveis | Tab Mochila | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | F5 Salvar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()

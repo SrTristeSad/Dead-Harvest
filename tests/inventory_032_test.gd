@@ -34,7 +34,7 @@ func run() -> void:
 	# Instantiate the new presentation without generating the full world.
 	var ui=INVENTORY.new()
 	root.add_child(ui)
-	check(ui.slots.size()==6 and ui.piece_buttons.size()==5 and not ui.opened,"quickbar and piece cards created")
+	check(ui.slots.size()==8 and ui.piece_buttons.size()==9 and not ui.opened,"quickbar and piece cards created")
 	ui.free()
 	print("Inventory 0.32 failures: ",failures)
 	quit(1 if failures else 0)

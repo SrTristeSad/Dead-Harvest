@@ -108,7 +108,7 @@ func blueprint_status(state: Dictionary) -> String:
 
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
-	var goal := "Colete madeira e pedra com 1, depois N"
+	var goal := "Equipe a ferramenta pela barra rápida, colete madeira e pedra, depois N"
 	if int(p.get("tool_tier",0))>=1: goal="Minere e funda ferro na fornalha (F9); bancada (F8)"
 	if world.rules.gun_owned("local"): goal=blueprint_status(p)
 	return "Combustivel: %d galoes | F1 veiculo\nMudas: %d | Shift+M plantar\n" % [int(p.get("fuel",0)),saplings] + "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]

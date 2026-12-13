@@ -1,4 +1,4 @@
-# Dead Harvest 0.20 — Renovacao de recursos
+# Dead Harvest 0.21 — Inventário e barra rápida
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -11,7 +11,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 ## Ciclo jogável
 
 1. Comece com ferramenta de madeira, sem arma de fogo, duas comidas e duas sementes.
-2. Use 1 e clique em árvores para madeira, rochas para pedra. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
+2. Use o atalho de ferramenta (1 por padrão) e clique em árvores para madeira, rochas para pedra. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
 3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m abre a interface. Escolha uma receita, aguarde o processamento e retire o produto na mesma fornalha.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
 5. F8 na bancada: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição também exige a bancada física; R recarrega. Trocar de arma devolve o carregador à reserva comum.
@@ -21,11 +21,11 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 
-Não há executável Godot disponível neste ambiente e a rede do container não permite obtê-lo. Não foi possível executar testes GDScript, importar modelos, compilar ou validar colisões. O teste `tests/survival_009_test.gd` cobre regras de progressão e fabricação, mas deve ser executado com `godot --headless --path . -s tests/survival_009_test.gd`. Há testes históricos para as versões anteriores (incluindo a cidade) que não representam mais o comportamento esperado. Os scripts sociais legados foram mantidos apenas como referência, sem carregar no mundo 0.09. Fontes de madeira/pedra/minério são esgotáveis e o estado persiste; não há regeneração automática nesta versão. Terreno não é voxel e não é escavável. Valores de economia de materiais, XP e habilidades são provisórios, precisam de playtest. Os arquivos e licenças dos assets foram preservados. O código completo está neste ZIP; não foi enviado ao repositório remoto.
+Não há executável Godot disponível neste ambiente e a rede do container não permite obtê-lo. Não foi possível executar testes GDScript, importar modelos, compilar ou validar colisões. O teste `tests/survival_009_test.gd` cobre regras de progressão e fabricação, mas deve ser executado com `godot --headless --path . -s tests/survival_009_test.gd`. Há testes históricos para as versões anteriores (incluindo a cidade) que não representam mais o comportamento esperado. Os scripts sociais legados foram mantidos apenas como referência, sem carregar no mundo 0.09. Fontes de madeira/pedra/minério são esgotáveis e o estado persiste; a renovação automática foi adicionada na versão 0.20. Terreno não é voxel e não é escavável. Valores de economia de materiais, XP e habilidades são provisórios, precisam de playtest. Os arquivos e licenças dos assets foram preservados. O código completo está neste ZIP; não foi enviado ao repositório remoto.
 
 ## Mudancas 0.10
 
@@ -117,3 +117,11 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - M fornece uma muda junto com a semente agricola, ate 32 mudas acumuladas. Shift+M no solo livre planta uma arvore; leva 360 s para amadurecer (e espera area livre). Limite de 64 posicoes plantadas por mundo, cada uma renovavel depois de cortada. A muda usa um marcador visual simples, sem colisao. O estoque de mudas e exibido no HUD e mantido ao morrer.
 - Salva prazos, locais de mudas, arvores plantadas e quantidades de recursos. Saves antigos recebem prazos a partir do momento de carregamento para fontes ja esgotadas; depositos ausentes sao recuperados pelas chaves de posicao. O formato de salvamento continua versao 9. Recomenda-se backup.
 - Teste escrito: `godot --headless --path . -s tests/regrowth_020_test.gd`. Testa prazos, recuperacao de coordenadas e copia de registros. Godot nao encontrado neste ambiente; compilacao, integracao, colisao e balanceamento ainda precisam de teste real. O retorno de recursos e abstrato; nao ha simulacao geologica nem crescimento gradual de arvores adultas.
+
+
+## Mudanças 0.21 — Inventário e barra rápida
+
+- Tab abre a mochila em grade com 21 tipos de recursos, separados em três categorias. Ícones SVG originais do projeto, quantidades atuais, estado de equipamentos, vida, fome e sede. Os itens permanecem contabilizados por quantidade, sem limite de peso, sem arrastar e soltar ou pilhas físicas individuais.
+- Oito atalhos configuráveis pelas teclas 1–8. Padrão: ferramenta, arma, construção, comer, plantar/colher, pescar, buscar sementes, lanterna. Escolha uma das 18 ações no menu de configuração da mochila; selecionar uma ação já usada troca as posições. Preferências locais independentes do mundo (`user://hotbar.cfg`), com restauração dos padrões. Teclas antigas continuam disponíveis, exceto 1–8 remapeadas na sobrevivência.
+- Ações verificam jogador vivo, ausência de veículo, cursor capturado e interfaces fechadas. As ações de fabricação básica e bancada usam a lógica existente, sem permitir fabricar munição fora da bancada. A mochila não pausa a partida.
+- Nenhuma mudança de formato de salvamento do mundo. Teste escrito: `godot --headless --path . -s tests/hotbar_021_test.gd`. Godot indisponível no ambiente; compilação, integração visual e jogabilidade ainda não verificadas.

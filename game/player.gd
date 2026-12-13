@@ -245,7 +245,7 @@ func begin_equip() -> void:
 func update_weapon_motion(dt: float) -> void:
 	var pos := global_position
 	var displacement := Vector2(pos.x-motion_last_pos.x,pos.z-motion_last_pos.z).length()
-	var epoch := int(world.network.local_epoch) if world.client_mode else pose_epoch
+	var epoch: int = int(world.network.local_epoch) if world.client_mode else pose_epoch
 	var valid_motion := motion_sampled and epoch==motion_epoch and displacement<1.0
 	motion_last_pos=pos
 	motion_sampled=true

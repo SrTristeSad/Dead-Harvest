@@ -33,6 +33,13 @@ func _initialize() -> void:
 	assert(EVENTS.find_slot(center,here,67,[10.0],9.0,20.0,blocked,[])==Vector3.INF)
 	var other := EVENTS.find_slot(center,here,67,[10.0],9.0,20.0,clear,[slot])
 	assert(other!=Vector3.INF and EVENTS.distance_xz(other,slot)>=EVENTS.SEPARATION)
+	# A reload near the old guard home must try another safe position instead of
+	# indefinitely postponing the guard. A blocked area still defers the spawn.
+	var preferred := center+Vector3(18,0,0)
+	assert(EVENTS.restore_slot(preferred,center,here,67,clear)==preferred)
+	var fallback := EVENTS.restore_slot(here,center,here,67,clear)
+	assert(fallback!=Vector3.INF and EVENTS.distance_xz(fallback,here)>=14.0)
+	assert(EVENTS.restore_slot(here,center,here,67,blocked)==Vector3.INF)
 	var guard_id: int=int(plan[1].id)
 	controller.restore_state({"activated":[guard_id,guard_id,999],"next_at":9999.0,"guards":[{"id":guard_id,"at":plan[1].at,"kind":"common","hp":30},{"id":999,"at":Vector3.ZERO,"kind":"common","hp":30}]},100.0)
 	assert(controller.activated==[guard_id])

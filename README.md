@@ -1,3 +1,18 @@
+# Dead Harvest 0.67.1 — Revisão de estabilidade
+
+**0.67.1:** correções de tipagem explícita em scripts de mundo, jogador, inimigos, rede legada e eventos. A animação de alimentação usa `smooth_weight()` para evitar conflito com a função nativa `ease()`. Guardas de esconderijos restaurados procuram outra posição segura se a origem estiver próxima demais do jogador ou bloqueada. Nenhuma alteração no formato 21 de salvamento, na geração dos mapas ou na jogabilidade básica.
+
+Validação: auditoria estática dos scripts de jogo e referências literais de recursos. Para validar a compilação de todos os scripts com Godot 4.6, importe o projeto e execute:
+
+```sh
+godot --headless --path . --editor --import
+godot --headless --path . -s tests/compile_all_test.gd
+godot --headless --path . -s tests/exploration_events_067_test.gd
+godot --headless --path . -s tests/consumption_043_test.gd
+```
+
+Execução real do motor pendente no ambiente de edição. [Histórico de correções](docs/CHANGELOG_0.67.md).
+
 # Dead Harvest 0.67 — Eventos de exploração
 
 **0.67:** até três esconderijos de suprimentos por mundo, escolhidos por semente e revelados quando o jogador explora a pé as proximidades dos locais abandonados. Um deles é protegido por dois zumbis. Os eventos usam os sistemas existentes de inventário, loot, IA e minimapa; círculo verde identifica caixas descobertas. Os locais de exploração e suas recompensas originais não mudam.

@@ -8,3 +8,13 @@
 - Correção anterior de inferência GDScript em `world.gd` (commit 0bce8b8).
 - Teste adicionado: `godot --headless --path . -s tests/exploration_events_067_test.gd`. Revisão estática e verificação de arquivos efetuadas; compilação e execução no Godot não realizadas neste ambiente.
 - Nenhum asset novo ou script de publicação adicionado. Tag depende de criação autenticada no GitHub.
+
+## 0.67.1 — Revisão de estabilidade
+
+- Tipagem explícita em expressões que recebem valores de scripts ou objetos dinâmicos, mantendo os tipos e cálculos pretendidos.
+- Preservadas as correções anteriores de `engine_running` e do conflito de nome `ease()`.
+- Restauração de guardas tenta uma posição alternativa segura quando a posição original está ocupada ou próxima ao jogador; entradas inválidas são descartadas.
+- Teste de regressão de restauração e comparação aproximada de coordenadas dos móveis.
+- Novo teste de carregamento/compilação de todos os scripts, após importar os recursos do projeto.
+- Auditoria estática dos 66 scripts de jogo e dos caminhos literais de preload/load, sem referências ausentes identificadas. Godot indisponível no ambiente de edição; execução e compilação reais pendentes.
+- Sem mudanças nos layouts, assets, estrutura de inventário ou formato 21 de salvamento.

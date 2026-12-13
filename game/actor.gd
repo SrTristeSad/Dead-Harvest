@@ -112,7 +112,7 @@ func flat_delta(p: Vector3) -> Vector3:
 
 func valid_prey(n: Node3D) -> bool:
 	if not is_instance_valid(n) or n.is_queued_for_deletion(): return false
-	var id := "local" if n==world.player else str(n.get("player_id"))
+	var id: String = "local" if n==world.player else str(n.get("player_id"))
 	if world.rules.living(id).is_empty(): return false
 	return world.safe<=0 if n==world.player else float(n.get("invulnerable"))<=0
 

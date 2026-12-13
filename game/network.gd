@@ -469,8 +469,8 @@ func advance_poses(dt: float) -> void:
 		n.global_position=n.global_position.lerp(state.pos,weight) if local_car else state.pos
 		n.rotation.y=lerp_angle(n.rotation.y,state.yaw,weight) if local_car else state.yaw
 		if n.has_meta("car_index"):
-			var spin := lerp_angle(float(n.get_meta("wheel_spin",0.0)),state.spin,weight) if local_car else float(state.spin)
-			var steer := lerpf(float(n.get_meta("steering",0.0)),state.steer,weight) if local_car else float(state.steer)
+			var spin: float = lerp_angle(float(n.get_meta("wheel_spin",0.0)),float(state.spin),weight) if local_car else float(state.spin)
+			var steer: float = lerpf(float(n.get_meta("steering",0.0)),float(state.steer),weight) if local_car else float(state.steer)
 			world.set_vehicle_wheels(n,spin,steer)
 			world.update_vehicle_suspension(n,dt)
 		elif n.has_method("update_art") and not is_instance_valid(n.car):

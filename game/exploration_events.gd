@@ -118,6 +118,12 @@ func has_cache(world, id: int) -> bool:
 		if is_instance_valid(crate) and not crate.is_queued_for_deletion() and int(crate.get_meta(META,-1))==id: return true
 	return false
 
+static func restore_slot(preferred: Vector3, center: Vector3, player_at: Vector3, salt: int, clear: Callable) -> Vector3:
+	# Reuse the original guard home when it is safe; otherwise search a new nearby slot.
+	if preferred.is_finite() and distance_xz(preferred,player_at)>=14.0 and bool(clear.call(preferred)):
+		return preferred
+	return find_slot(center,player_at,salt,[10.0,13.0,16.0],14.0,INF,clear,[])
+
 func restore_pending(world, player_at: Vector3) -> void:
 	# Deferred until the player is at a safe distance; killed guards never respawn.
 	for i in range(pending_guards.size()-1,-1,-1):
@@ -126,12 +132,13 @@ func restore_pending(world, player_at: Vector3) -> void:
 			pending_guards.remove_at(i)
 			continue
 		if world.mobs.size()+world.pending.size()>=MOB_LIMIT: return
-		var at: Vector3=item.at
-		if distance_xz(at,player_at)<14.0: continue
-		if not clear_position(world,at,true):
-			var center: Vector3=entry_for(int(item.id)).at
-			var clear := func(p: Vector3) -> bool: return clear_position(world,p,true)
-			at=find_slot(center,player_at,seed_value ^ int(item.id) ^ (i+127),[10.0,13.0,16.0],14.0,INF,clear,[])
+		var entry := entry_for(int(item.id))
+		if entry.is_empty():
+			pending_guards.remove_at(i)
+			continue
+		var center: Vector3=entry.at
+		var clear: Callable=func(p: Vector3) -> bool: return clear_position(world,p,true)
+		var at: Vector3=restore_slot(item.at,center,player_at,seed_value ^ int(item.id) ^ (i+127),clear)
 		if at==Vector3.INF: continue
 		spawn_guard(world,at,str(item.kind),int(item.id),int(item.hp))
 		pending_guards.remove_at(i)
@@ -150,13 +157,13 @@ func tick(world, dt: float) -> void:
 	var id: int=int(entry.id)
 	var center: Vector3=entry.at
 	var salt: int=seed_value ^ (id*1091+677)
-	var clear_cache := func(p: Vector3) -> bool: return clear_position(world,p,false)
+	var clear_cache: Callable=func(p: Vector3) -> bool: return clear_position(world,p,false)
 	var at := find_slot(center,here,salt,[9.0,12.0,15.0],9.0,30.0,clear_cache,[])
 	if at==Vector3.INF: return
 	var guards: Array[Vector3]=[]
 	if str(entry.kind)=="guarded":
 		if world.mobs.size()+world.pending.size()+GUARD_COUNT>MOB_LIMIT: return
-		var clear_guard := func(p: Vector3) -> bool: return clear_position(world,p,true)
+		var clear_guard: Callable=func(p: Vector3) -> bool: return clear_position(world,p,true)
 		var reserved: Array[Vector3]=[at]
 		for i in range(GUARD_COUNT):
 			var point := find_slot(at,here,salt+i+1,[5.0,7.0,9.0],14.0,32.0,clear_guard,reserved)

@@ -13,7 +13,7 @@ func _initialize() -> void:
 		for item in furniture:
 			var rect := INTERIORS.footprint(item)
 			assert(room.encloses(rect) and not aisle.intersects(rect))
-			assert(item.at.y==0.08 and item.size.y<2.8)
+			assert(is_equal_approx(float(item.at.y),0.08) and item.size.y<2.8)
 			assert(ResourceLoader.exists(INTERIORS.ASSET_ROOT+str(item.asset)))
 			if not str(item.prop).is_empty(): assert(ResourceLoader.exists(INTERIORS.PROP_ROOT+str(item.prop)))
 			for other in prior: assert(not rect.intersects(other))

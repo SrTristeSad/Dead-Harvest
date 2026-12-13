@@ -823,7 +823,7 @@ func make_headlights(car: Node3D, size: Vector3) -> void:
 
 func update_night_lights() -> void:
 	if not is_instance_valid(player): return
-	var driving := is_instance_valid(player.car)
+	var driving: bool = is_instance_valid(player.car)
 	if is_instance_valid(player.flashlight):
 		player.flashlight.visible=NIGHT_LIGHT.flashlight_on(player.flashlight_enabled,driving)
 	var remote_candidates: Array=[]
@@ -831,7 +831,7 @@ func update_night_lights() -> void:
 		if not is_instance_valid(a) or not is_instance_valid(a.flashlight): continue
 		if NIGHT_LIGHT.flashlight_on(a.flashlight_enabled,is_instance_valid(a.car)):
 			remote_candidates.append(a)
-	var selected := NIGHT_LIGHT.nearby(remote_candidates,player.global_position,NIGHT_LIGHT.REMOTE_LIMIT)
+	var selected: Array = NIGHT_LIGHT.nearby(remote_candidates,player.global_position,NIGHT_LIGHT.REMOTE_LIMIT)
 	for a in remote_players.values():
 		if not is_instance_valid(a) or not is_instance_valid(a.flashlight): continue
 		a.flashlight.visible=a in selected
@@ -841,7 +841,7 @@ func update_night_lights() -> void:
 		if not is_instance_valid(car): continue
 		if NIGHT_LIGHT.headlights_on(daylight_elapsed,not str(car.get_meta("driver","")).is_empty()):
 			car_candidates.append(car)
-	var selected_cars := NIGHT_LIGHT.nearby(car_candidates,player.global_position,NIGHT_LIGHT.CAR_LIMIT)
+	var selected_cars: Array = NIGHT_LIGHT.nearby(car_candidates,player.global_position,NIGHT_LIGHT.CAR_LIMIT)
 	for car in cars:
 		if not is_instance_valid(car): continue
 		for light in car.get_meta("headlights",[]):
@@ -1491,7 +1491,7 @@ func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float)
 			target.hit(50,driver_id)
 		else: target.hit(target.hp,driver_id)
 	elif target==player or remote_players.values().has(target):
-		var victim := "local" if target==player else str(target.get("player_id"))
+		var victim: String = "local" if target==player else str(target.get("player_id"))
 		if victim==driver_id or is_instance_valid(target.get("car")): return
 		var state: Dictionary=rules.living(victim)
 		if not state.is_empty(): hurt_competitor(victim,int(state.hp),driver_id)
@@ -1751,7 +1751,7 @@ func refresh_interaction_hint() -> void:
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
-			var cost := BUILD.repair_cost(piece.kind,piece.hp)
+			var cost: int = BUILD.repair_cost(piece.kind,piece.hp)
 			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind)]
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
@@ -2438,7 +2438,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		if not is_instance_valid(node) or node.is_queued_for_deletion(): continue
 		if node==player and network.dedicated: continue
 		var fixed: bool=node in deposits or node in cars
-		var radius := 2.5 if node in cars else 0.75
+		var radius: float = 2.5 if node in cars else 0.75
 		var bottom: float=node.global_position.y-(0.0 if fixed else 0.9)
 		var top: float=node.global_position.y+(2.0 if fixed or node==boss_actor else 0.9)
 		if kind==2 and not fixed and bottom>=low-0.10: continue
@@ -2608,9 +2608,9 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	if piece.builder_id!=id: return "Esta estrutura não é sua"
 	if maintenance_distance(actor,piece)>BUILD.MAINTENANCE_REACH: return "Muito longe"
 	if command=="repair_piece":
-		var cost := BUILD.repair_cost(piece.kind,piece.hp)
+		var cost: int = BUILD.repair_cost(piece.kind,piece.hp)
 		if cost==0: return "Estrutura intacta"
-		var material := BUILD.repair_material(piece.kind)
+		var material: String = BUILD.repair_material(piece.kind)
 		var state: Dictionary=rules.living(id)
 		if int(state.get(material,0))<cost: return "%s insuficiente" % BUILD.repair_label(piece.kind).capitalize()
 		state[material]=int(state.get(material,0))-cost
@@ -2639,8 +2639,8 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
 	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
 	if not rules.pay_wood(id,BUILD.EDIT_COST): return "Madeira insuficiente"
-	var next_kind := 1 if piece.kind==0 else 0
-	var next_hp := BUILD.edited_health(piece.kind,next_kind,piece.hp)
+	var next_kind: int = 1 if piece.kind==0 else 0
+	var next_hp: int = BUILD.edited_health(piece.kind,next_kind,piece.hp)
 	# Both kinds share exactly the same edge and support rules. Replace the
 	# node without invoking collapse between removal and insertion.
 	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level)
@@ -2813,7 +2813,7 @@ func nearest_loot(actor: CharacterBody3D) -> Node3D:
 	for crate in loot_crates:
 		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
 		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
-		var endpoint := crate.global_position+Vector3(0,0.32,0)
+		var endpoint: Vector3 = crate.global_position+Vector3(0,0.32,0)
 		var distance := actor.global_position.distance_to(endpoint)
 		if distance>best: continue
 		var origin := actor.global_position+Vector3(0,0.25,0)

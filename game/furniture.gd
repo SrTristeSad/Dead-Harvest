@@ -2,14 +2,17 @@ extends RefCounted
 ## Local furniture and durable storage. No world simulation while offline.
 const CAPACITY := 240
 const LIMIT := 12
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
 var selected_chest := -1
 var rows: Dictionary={}
 var summary: Label
+var furnace_panel_status: Label
+var furnace_selected: int=-1
+var furnace_buttons: Array[Button]=[]
 
 static func total(stock: Dictionary) -> int:
 	var n := 0
@@ -104,7 +107,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 	node.add_child(label)
 	var clean := {}
 	for key in KEYS: clean[key]=clampi(int(stock.get(key,0)),0,CAPACITY)
-	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"label":label,"body":body,"bounds":Rect2(Vector2(at.x-size.x/2,at.z-size.z/2),Vector2(size.x,size.z))})
+	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","label":label,"body":body,"bounds":Rect2(Vector2(at.x-size.x/2,at.z-size.z/2),Vector2(size.x,size.z))})
 	w.navigation_dirty=true
 
 func use(kind: String) -> void:
@@ -123,7 +126,7 @@ func use(kind: String) -> void:
 				return
 			survival.open_market(true,true)
 		elif kind=="furnace":
-			use_furnace(pieces[index])
+			open_furnace(index)
 		else:
 			active_bed=index
 			update_beds()
@@ -143,7 +146,7 @@ func use(kind: String) -> void:
 			return
 		pack.stone-=20
 		add_piece(kind,at)
-		w.message("Fornalha construida. Mire e use F9 para fundir.")
+		w.message("Fornalha construida. Mire e use F9 para abrir.")
 		return
 	var cost := 12 if kind=="chest" else (12 if kind=="bench" else 16)
 	if not w.rules.pay_wood("local",cost):
@@ -155,26 +158,85 @@ func use(kind: String) -> void:
 		update_beds()
 	w.message("Bau construido. Mire e use F2." if kind=="chest" else ("Bancada construida. Aproxime-se, mire nela e use F8." if kind=="bench" else "Cama instalada. Renascimento definido."))
 
-func use_furnace(item: Dictionary) -> void:
+func open_furnace(index: int) -> void:
 	var w=survival.world
-	if w.player.global_position.distance_to(item.at)>=3.5:
-		w.message("Aproxime-se da fornalha")
-		return
-	if float(item.smelt_left)>0:
-		w.message("Fundindo: %d s restantes" % ceili(float(item.smelt_left)))
-	elif w.rules.collect_smelting("local",item):
-		w.message("+5 ferro refinado")
-	elif w.rules.start_smelting("local",item):
-		w.message("Fundindo 5 minerios. Volte em 10 segundos.")
-	else:
-		w.message("Fornalha: 5 minerio bruto + 2 madeira")
+	if survival.market_open or w.player.global_position.distance_to(pieces[index].at)>=3.5: return
+	furnace_selected=index
+	survival.market_open=true
+	survival.active_shop="furnace"
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	var layer := CanvasLayer.new()
+	layer.layer=30
+	survival.add_child(layer)
+	survival.market_layer=layer
+	var bg := ColorRect.new()
+	bg.color=Color(0.03,0.06,0.07,0.95)
+	layer.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	bg.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size=Vector2(540,0)
+	col.add_theme_constant_override("separation",12)
+	center.add_child(col)
+	var title := Label.new()
+	title.text="FORNALHA"
+	title.add_theme_font_size_override("font_size",26)
+	col.add_child(title)
+	furnace_panel_status=Label.new()
+	col.add_child(furnace_panel_status)
+	furnace_buttons.clear()
+	for row in [["Ferro: 5 minerios + 2 madeira","iron","wood"],["Ferro: 5 minerios + 1 carvao","iron","coal"],["Aco: 5 ferro + 2 carvao (Nv 4, ferramenta de ferro)","steel","coal"],["Recolher produto","collect",""]]:
+		var button := Button.new()
+		button.text=str(row[0])
+		button.pressed.connect(furnace_action.bind(str(row[1]),str(row[2])))
+		col.add_child(button)
+		furnace_buttons.append(button)
+	var close := Button.new()
+	close.text="Fechar [Esc]"
+	close.pressed.connect(survival.close_market)
+	col.add_child(close)
+	refresh_furnace_panel()
+
+func furnace_access() -> bool:
+	return survival.market_open and survival.active_shop=="furnace" and furnace_selected>=0 and furnace_selected<pieces.size() and pieces[furnace_selected].kind=="furnace" and survival.world.player.global_position.distance_to(pieces[furnace_selected].at)<3.5 and not survival.world.rules.living("local").is_empty() and not is_instance_valid(survival.world.player.car)
+
+func furnace_action(recipe: String, fuel: String) -> void:
+	if not furnace_access(): return
+	var item: Dictionary=pieces[furnace_selected]
+	var w=survival.world
+	var ok: bool=false
+	if recipe=="collect": ok=w.rules.collect_smelting("local",item)
+	else: ok=w.rules.start_smelting("local",item,recipe,fuel)
+	if not ok: w.message("Materiais insuficientes, requisito ausente ou fornalha ocupada.")
 	update_furnace(item)
+	refresh_furnace_panel()
 	w.refresh()
+
+func refresh_furnace_panel() -> void:
+	if not survival.market_open or survival.active_shop!="furnace": return
+	if not furnace_access():
+		survival.close_market()
+		return
+	if not is_instance_valid(furnace_panel_status): return
+	var item: Dictionary=pieces[furnace_selected]
+	var pack: Dictionary=survival.world.rules.living("local")
+	var left: float=float(item.smelt_left)
+	var output: int=int(item.smelt_output)
+	var product: String="aco" if item.get("smelt_kind","iron")=="steel" else "ferro"
+	var status: String="Disponivel" if output==0 else ("Processando: %ds" % ceili(left) if left>0 else "%d %s pronto(s)" % [output,product])
+	furnace_panel_status.text="%s\nMinerio %d | Madeira %d | Carvao %d | Ferro %d | Aco %d" % [status,int(pack.get("raw_iron",0)),int(pack.wood),int(pack.get("coal",0)),int(pack.iron),int(pack.get("steel",0))]
+	var busy: bool=left>0 or output>0
+	furnace_buttons[0].disabled=busy or int(pack.get("raw_iron",0))<5 or int(pack.wood)<2
+	furnace_buttons[1].disabled=busy or int(pack.get("raw_iron",0))<5 or int(pack.get("coal",0))<1
+	furnace_buttons[2].disabled=busy or int(pack.iron)<5 or int(pack.get("coal",0))<2 or int(pack.level)<4 or int(pack.get("tool_tier",0))<2
+	furnace_buttons[3].disabled=left>0 or output<=0
 
 func update_furnace(item: Dictionary) -> void:
 	var left := float(item.smelt_left)
 	var output := int(item.smelt_output)
-	item.label.text="FORNALHA | %ds" % ceili(left) if left>0 else ("FERRO PRONTO | F9" if output>0 else "FORNALHA | F9")
+	item.label.text="FORNALHA | %ds" % ceili(left) if left>0 else (("ACO PRONTO | F9" if item.get("smelt_kind","iron")=="steel" else "FERRO PRONTO | F9") if output>0 else "FORNALHA | F9")
 	var glow: Node3D=item.node.get_node_or_null("FurnaceGlow")
 	if is_instance_valid(glow): glow.visible=left>0
 
@@ -183,6 +245,7 @@ func tick_furnaces(dt: float) -> void:
 		if item.kind!="furnace" or float(item.smelt_left)<=0: continue
 		item.smelt_left=maxf(0.0,float(item.smelt_left)-dt)
 		update_furnace(item)
+	refresh_furnace_panel()
 
 func bounds() -> Array:
 	var result: Array=[]
@@ -197,7 +260,7 @@ func dismantle() -> void:
 		return
 	var item: Dictionary=pieces[index]
 	if total(item.stock)>0 or int(item.get("smelt_output",0))>0:
-		w.message("Retire os itens ou o ferro da fornalha antes de desmontar")
+		w.message("Retire os itens ou o produto da fornalha antes de desmontar")
 		return
 	var pack: Dictionary=w.rules.living("local")
 	if pack.is_empty(): return
@@ -302,7 +365,7 @@ func move_items(key: String, amount: int, deposit: bool) -> void:
 
 func record() -> Dictionary:
 	var saved: Array=[]
-	for item in pieces: saved.append([item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output])
+	for item in pieces: saved.append([item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output,item.get("smelt_kind","iron")])
 	return {"pieces":saved,"bed":active_bed}
 
 func restore(data: Dictionary) -> void:
@@ -310,8 +373,9 @@ func restore(data: Dictionary) -> void:
 		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace"] and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2])
 			if item[0]=="furnace" and item.size()>=5:
-				pieces.back().smelt_left=clampf(float(item[3]),0.0,10.0)
+				pieces.back().smelt_left=clampf(float(item[3]),0.0,18.0)
 				pieces.back().smelt_output=clampi(int(item[4]),0,5)
+				pieces.back().smelt_kind=str(item[5]) if item.size()>=6 and item[5] in ["iron","steel"] else "iron"
 				update_furnace(pieces.back())
 	active_bed=int(data.get("bed",-1))
 	if active_bed<0 or active_bed>=pieces.size() or pieces[active_bed].kind!="bed": active_bed=-1

@@ -334,10 +334,12 @@ func update_market() -> void:
 	if active_shop in ["craft","bench"]:
 		if is_instance_valid(ammo_button): ammo_button.disabled=not bench_access() or int(p.iron)<RULES.SURVIVAL_AMMO_COST
 		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
+		market_status.text+="\nCarvao %d | Aco %d" % [int(p.get("coal",0)),int(p.get("steel",0))]
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
-			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2)
+			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2) or (key=="steel_tool" and world.rules.tool_tier("local")>=3)
 			gear_buttons[key].text=(str(r.name)+" | "+("Equipar" if key in p.owned_weapons else "Fabricada")) if owned else "%s | %d madeira / %d pedra / %d ferro | Nv %d%s" % [r.name,r.wood,r.stone,r.iron,r.level," + bancada" if r.bench else ""]
+			if not owned and int(r.get("steel",0))>0: gear_buttons[key].text+=" | %d aco" % int(r.steel)
 			gear_buttons[key].disabled=bool(r.bench) and not owned and not bench_access()
 	else:
 		market_status.text="Nivel %d | XP %d | Pontos disponiveis: %d\nGanhe XP coletando, fabricando, plantando e combatendo." % [int(p.level),int(p.xp),int(p.skill_points)]
@@ -355,7 +357,7 @@ func trade(kind: String) -> void:
 		var key := kind.trim_prefix("gear_")
 		trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
 		if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
-		elif key in ["stone_tool","iron_tool"]: world.player.tool_mode=true
+		elif key in ["stone_tool","iron_tool","steel_tool"]: world.player.tool_mode=true
 	elif active_shop in ["craft","bench"]:
 		trade_feedback.text=homestead.craft(kind)
 	else: return
@@ -475,7 +477,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0)])
 	var ores: Array=[]
 	for ore in world.deposits:
-		if is_instance_valid(ore): ores.append(ore.position)
+		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
 	var loot: Array=[]
 	for crate in world.loot_crates:
 		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1)])
@@ -485,7 +487,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":9,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":9,"minerals_011":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -507,7 +509,7 @@ func save_world(notify: bool=true) -> bool:
 func restore(record: Dictionary) -> void:
 	world.rules.time=float(record.time)
 	world.rules.players["local"]=record.player
-	world.rules.players["local"]["raw_iron"]=int(record.player.get("raw_iron",0))
+	for key in ["raw_iron","coal","steel"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)
 	seeds=int(record.seeds)
@@ -533,7 +535,9 @@ func restore(record: Dictionary) -> void:
 	homestead.restore(record.get("homestead",{}))
 	furniture.restore(record.get("furniture",{}))
 	forage_cells=record.get("forage_cells",{})
-	for at in record.ores: world.spawn_iron(at)
+	for at in record.ores:
+		if at is Vector3: world.spawn_iron(at)
+		elif at is Array and at.size()==2: world.spawn_iron(at[0],str(at[1]))
 	world.restore_resources(record.get("resource_remaining",{}))
 	for item in record.cars:
 		var car: Node3D=world.spawn_car(item[0],int(item[2]))
@@ -541,6 +545,7 @@ func restore(record: Dictionary) -> void:
 	for item in record.loot:
 		var crate: Node3D=world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))
 		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))
+	if not record.get("minerals_011",false): world.spawn_coal_deposits()
 
 
 func add_trap(at: Vector3, armed: bool=true) -> void:

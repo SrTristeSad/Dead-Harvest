@@ -38,10 +38,15 @@ const SKILLS = {
 	"farming":{"name":"Agricultura","desc":"+1 produto por colheita por grau"},
 	"survival":{"name":"Sobrevivencia","desc":"-10% consumo de fome/sede por grau"},
 }
-const TOOL_NAMES = ["Ferramenta de madeira","Ferramenta de pedra","Ferramenta de ferro"]
+const TOOL_NAMES = ["Ferramenta de madeira","Ferramenta de pedra","Ferramenta de ferro","Ferramenta de aco"]
+const SMELT_RECIPES = {
+	"iron":{"name":"Ferro refinado","input":"raw_iron","amount":5,"output":"iron","yield":5,"seconds":10.0},
+	"steel":{"name":"Aco","input":"iron","amount":5,"output":"steel","yield":3,"seconds":18.0},
+}
 const GEAR = {
 	"stone_tool":{"name":"Ferramenta de pedra","wood":4,"stone":8,"iron":0,"tier":0,"level":1,"bench":false},
 	"iron_tool":{"name":"Ferramenta de ferro","wood":6,"stone":0,"iron":12,"tier":1,"level":2,"bench":true},
+	"steel_tool":{"name":"Ferramenta de aco","wood":6,"stone":0,"iron":0,"steel":9,"tier":2,"level":5,"bench":true},
 	"pistol":{"name":"Pistola","wood":4,"stone":0,"iron":14,"tier":1,"level":2,"bench":true},
 	"rifle":{"name":"Rifle","wood":10,"stone":0,"iron":30,"tier":2,"level":4,"bench":true},
 	"heavy":{"name":"Arma pesada","wood":12,"stone":0,"iron":42,"tier":2,"level":6,"bench":true},
@@ -60,7 +65,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"tool_tier":0,"owned_weapons":[],"skills":{},"skill_points":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -92,10 +97,10 @@ func spend_skill(id: String, key: String) -> bool:
 	return true
 
 func tool_tier(id: String) -> int:
-	return clampi(int(players.get(id,{}).get("tool_tier",0)),0,2)
+	return clampi(int(players.get(id,{}).get("tool_tier",0)),0,3)
 
 func tool_damage(id: String) -> int:
-	return roundi(float([10,18,28][tool_tier(id)])*(1.0+0.15*skill_rank(id,"combat"))) if survival_mode else 12
+	return roundi(float([10,18,28,40][tool_tier(id)])*(1.0+0.15*skill_rank(id,"combat"))) if survival_mode else 12
 
 func stone_amount(id: String) -> int:
 	return 3+tool_tier(id)+skill_rank(id,"gather")
@@ -132,15 +137,16 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	if key in p.get("owned_weapons",[]):
 		equip_gun(id,key)
 		return "Arma equipada. R recarrega."
-	if key=="stone_tool" and tool_tier(id)>=1 or key=="iron_tool" and tool_tier(id)>=2: return "Ferramenta ja fabricada"
+	if key=="stone_tool" and tool_tier(id)>=1 or key=="iron_tool" and tool_tier(id)>=2 or key=="steel_tool" and tool_tier(id)>=3: return "Ferramenta ja fabricada"
 	var r: Dictionary=GEAR[key]
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
-	for material in ["wood","stone","iron"]:
-		if int(p.get(material,0))<int(r[material]): return "Materiais insuficientes"
-	for material in ["wood","stone","iron"]: p[material]=int(p.get(material,0))-int(r[material])
+	for material in ["wood","stone","iron","steel"]:
+		if int(p.get(material,0))<int(r.get(material,0)): return "Materiais insuficientes"
+	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))
 	if key=="stone_tool": p.tool_tier=1
 	elif key=="iron_tool": p.tool_tier=2
+	elif key=="steel_tool": p.tool_tier=3
 	else:
 		p.owned_weapons.append(key)
 		equip_gun(id,key)
@@ -181,14 +187,27 @@ func mine_raw(id: String, amount: int) -> bool:
 	gain(p,amount*2,0)
 	return true
 
-func start_smelting(id: String, station: Dictionary) -> bool:
+func mine_coal(id: String, amount: int) -> bool:
+	var p := living(id)
+	if not survival_mode or p.is_empty() or tool_tier(id)<1 or amount<=0: return false
+	p.coal=int(p.get("coal",0))+amount
+	gain(p,amount*2,0)
+	return true
+
+func start_smelting(id: String, station: Dictionary, recipe: String="iron", fuel: String="wood") -> bool:
 	var p := living(id)
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or int(station.get("smelt_output",0))>0: return false
-	if int(p.get("raw_iron",0))<5 or int(p.wood)<2: return false
-	p.raw_iron-=5
-	p.wood-=2
-	station.smelt_left=10.0
-	station.smelt_output=5
+	if not SMELT_RECIPES.has(recipe) or fuel not in ["wood","coal"]: return false
+	if recipe=="steel" and (tool_tier(id)<2 or int(p.level)<4 or fuel!="coal"): return false
+	var r: Dictionary=SMELT_RECIPES[recipe]
+	var material_key: String=r.input
+	var fuel_cost: int=2 if fuel=="wood" or recipe=="steel" else 1
+	if int(p.get(material_key,0))<int(r.amount) or int(p.get(fuel,0))<fuel_cost: return false
+	p[material_key]=int(p[material_key])-int(r.amount)
+	p[fuel]=int(p[fuel])-fuel_cost
+	station.smelt_left=float(r.seconds)
+	station.smelt_output=int(r["yield"])
+	station.smelt_kind=str(r.output)
 	return true
 
 func collect_smelting(id: String, station: Dictionary) -> bool:
@@ -196,8 +215,10 @@ func collect_smelting(id: String, station: Dictionary) -> bool:
 	var amount := int(station.get("smelt_output",0))
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or amount<=0: return false
 	station.smelt_output=0
-	p.iron+=amount
-	gain(p,5,0)
+	var key: String=str(station.get("smelt_kind","iron"))
+	if key not in ["iron","steel"]: key="iron"
+	p[key]=int(p.get(key,0))+amount
+	gain(p,8 if key=="steel" else 5,0)
 	return true
 
 func gather_wood(id: String, limit: int=2147483647) -> bool:
@@ -346,7 +367,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"tool_tier":tool_tier(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"tool_tier":tool_tier(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

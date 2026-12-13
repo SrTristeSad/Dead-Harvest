@@ -1,4 +1,4 @@
-# Dead Harvest 0.10 — Coleta e fornalha
+# Dead Harvest 0.11 — Carvao e aco
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -12,7 +12,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 1. Comece com ferramenta de madeira, sem arma de fogo, duas comidas e duas sementes.
 2. Use 1 e clique em árvores para madeira, rochas para pedra. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
-3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m inicia um lote de 5 minério bruto + 2 madeira; aguarde 10 segundos de jogo e pressione F9 novamente para recolher 5 ferro.
+3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m abre a interface. Escolha uma receita, aguarde o processamento e retire o produto na mesma fornalha.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.
 5. F8 na bancada: fabrique ferramenta de ferro (6 madeira + 12 ferro, nível 2), pistola (4 madeira + 14 ferro, nível 2), rifle (10 madeira + 30 ferro, nível 4, ferramenta de ferro), arma pesada (12 madeira + 42 ferro, nível 6, ferramenta de ferro). Todas exigem bancada e pré-requisito de ferramenta. Armas já fabricadas podem ser equipadas pelo menu sem pagar de novo. Munição também exige a bancada física; R recarrega. Trocar de arma devolve o carregador à reserva comum.
 6. Ganhe XP por coleta, combate, exploração, fabricação, pesca, construção e colheita. F7: invista um ponto por nível ganho em sete habilidades, três graus cada: coleta (+2 madeira/+1 pedra), mineração (+2 ferro), combate (+15% dano), vitalidade (+15 HP), agilidade (+8% velocidade), agricultura (+1 produto por colheita), sobrevivência (-10% consumo de fome/sede). Nível máximo 22. Não há seleção antiga de armas por XP.
@@ -34,3 +34,11 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Minerio bruto integrado a mochila, baus e recursos perdidos ao morrer.
 - Teste novo: `godot --headless --path . -s tests/resources_010_test.gd`.
 - Munição e armas continuam exigindo a bancada, sem fabricação portátil.
+
+## Mudancas 0.11
+
+- Depositos de carvao (24 unidades cada, ate 18 depositos novos conforme espaco livre), com visual escuro e marcador no minimapa. Requer ferramenta de pedra.
+- Fornalha com painel de receitas: ferro (5 minerio + 2 madeira ou 1 carvao, 10 s, rende 5 ferro); aco (5 ferro + 2 carvao, 18 s, rende 3 aco, nivel 4 e ferramenta de ferro). Sao receitas ficticias do jogo. O painel exige proximidade e o produto deve ser recolhido antes de iniciar outro lote.
+- Ferramenta de aco: bancada, nivel 5, ferramenta de ferro, 6 madeira + 9 aco. Aumenta dano base e rendimento em relacao ao ferro.
+- Materiais integrados a mochila, baus, perda por morte, coleta e salvamento. O tipo de cada deposito e o produto da fornalha sao salvos. Um mundo anterior recebe depositos de carvao ao carregar e preserva ferro e construcoes; faca backup antes, pois a versao 0.10 nao le o novo formato de depositos.
+- Teste de regras: `godot --headless --path . -s tests/metals_011_test.gd`. Ainda nao executado neste ambiente. Cobre e armaduras continuam pendentes.

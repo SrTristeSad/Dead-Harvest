@@ -1,0 +1,103 @@
+extends Node3D
+## Cosmetic glove and sleeve rig. All coordinates are local to the viewmodel.
+## No colliders, inventory mutations or camera/ray changes.
+const GLOVE := Color("403c34")
+const CUFF := Color("55594c")
+const SLEEVE := Color("626653")
+
+var right_hand: Node3D
+var left_hand: Node3D
+var right_arm: MeshInstance3D
+var left_arm: MeshInstance3D
+var right_cuff: MeshInstance3D
+var left_cuff: MeshInstance3D
+var equipment_key: String = ""
+var tool_grip: Vector3 = Vector3.ZERO
+
+static func support_position(key: String, progress: float, reloading: bool) -> Vector3:
+	var rest: Vector3 = Vector3(-0.045,-0.045,-0.23)
+	match key:
+		"pistol": rest=Vector3(-0.040,-0.075,0.025)
+		"heavy": rest=Vector3(-0.055,-0.050,-0.22)
+		"legendary": rest=Vector3(-0.050,-0.050,-0.34)
+		_: pass
+	if not reloading: return rest
+	# Release, reach down, return to the magazine area, then regrip.
+	var p: float = clampf(progress,0.0,1.0)
+	var down: Vector3 = Vector3(-0.19,-0.25,0.10)
+	var magazine: Vector3 = Vector3(-0.055,-0.14,-0.025)
+	if p < 0.30: return rest.lerp(down,ease_phase(p/0.30))
+	if p < 0.67: return down.lerp(magazine,ease_phase((p-0.30)/0.37))
+	return magazine.lerp(rest,ease_phase((p-0.67)/0.33))
+
+static func ease_phase(value: float) -> float:
+	var t: float = clampf(value,0.0,1.0)
+	return t*t*(3.0-2.0*t)
+
+func ellipsoid(parent: Node3D, pos: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
+	var result := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius=0.5
+	shape.height=1.0
+	shape.radial_segments=12
+	shape.rings=6
+	result.mesh=shape
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color=tint
+	mat.roughness=0.92
+	result.material_override=mat
+	result.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(result)
+	result.position=pos
+	result.scale=dimensions
+	return result
+
+func make_glove(side: float) -> Node3D:
+	var grip := Node3D.new()
+	add_child(grip)
+	ellipsoid(grip,Vector3(side*0.035,-0.014,0.0),Vector3(0.072,0.086,0.105),GLOVE)
+	for i in range(4):
+		var finger := ellipsoid(grip,Vector3(side*0.005,-0.044+float(i)*0.022,-0.025),Vector3(0.050,0.023,0.059),GLOVE.lightened(0.04))
+		finger.rotation.y=side*0.28
+	var thumb := ellipsoid(grip,Vector3(side*0.015,0.032,0.023),Vector3(0.044,0.055,0.048),GLOVE)
+	thumb.rotation.z=side*0.55
+	return grip
+
+func configure(key: String, pick_grip: Vector3 = Vector3.ZERO) -> void:
+	equipment_key=key
+	tool_grip=pick_grip
+	right_arm=ellipsoid(self,Vector3.ZERO,Vector3.ONE,SLEEVE)
+	left_arm=ellipsoid(self,Vector3.ZERO,Vector3.ONE,SLEEVE)
+	right_cuff=ellipsoid(self,Vector3.ZERO,Vector3.ONE,CUFF)
+	left_cuff=ellipsoid(self,Vector3.ZERO,Vector3.ONE,CUFF)
+	right_hand=make_glove(1.0)
+	left_hand=make_glove(-1.0)
+	apply_pose(0.0,false,0.0)
+
+func link_arm(part: MeshInstance3D, cuff: MeshInstance3D, wrist: Vector3, rear: Vector3) -> void:
+	var axis: Vector3 = rear-wrist
+	if axis.length_squared()<0.0001: axis=Vector3(0,-0.1,0.1)
+	var unit: Vector3 = axis.normalized()
+	var alignment := Quaternion(Vector3.UP,unit)
+	part.position=(wrist+rear)*0.5
+	part.quaternion=alignment
+	part.scale=Vector3(0.106,axis.length()+0.08,0.108)
+	cuff.position=wrist+unit*0.035
+	cuff.quaternion=alignment
+	cuff.scale=Vector3(0.112,0.085,0.115)
+
+func apply_pose(progress: float, reloading: bool, aim: float) -> void:
+	if not is_instance_valid(right_hand): return
+	var pick: bool = equipment_key.begins_with("pick_")
+	var right: Vector3 = tool_grip if pick else Vector3(0.015,-0.065,0.035)
+	var left: Vector3 = support_position(equipment_key,progress,reloading)
+	right_hand.position=right
+	right_hand.rotation=Vector3(0.15,0.0,-0.30 if pick else 0.0)
+	left_hand.position=left
+	left_hand.rotation=Vector3(-0.15,0.0,0.12)
+	var tuck: float = clampf(aim,0.0,1.0)*0.05
+	link_arm(right_arm,right_cuff,right+Vector3(0.045,-0.025,0.025),Vector3(0.22-tuck,-0.29,0.39))
+	link_arm(left_arm,left_cuff,left+Vector3(-0.035,-0.025,0.025),Vector3(-0.35+tuck,-0.32,0.40))
+	left_arm.visible=not pick
+	left_cuff.visible=not pick
+	left_hand.visible=not pick

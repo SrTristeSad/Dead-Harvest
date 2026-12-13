@@ -1546,21 +1546,29 @@ func update_feedback(dt: float) -> void:
 		notice_time-=dt
 		if notice_time<=0: notice.text=""
 
+const FIRST_PERSON_HANDS = preload("res://game/first_person_hands.gd")
+
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
 	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
 	var key: String="pick_%d" % rules.effective_tool_tier("local") if player.tool_mode else str(data.get("weapon","pistol"))
-	if key==player.current_model: return
+	if key==player.current_model:
+		if is_instance_valid(player.hand_rig):
+			player.hand_rig.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
+		return
 	player.current_model=key
+	player.hand_rig=null
 	player.begin_equip()
 	for child in player.viewmodel.get_children():
 		player.viewmodel.remove_child(child)
 		child.queue_free()
+	var tool_grip: Vector3=Vector3.ZERO
 	if key.begins_with("pick_"):
 		var tool:=Node3D.new()
 		player.viewmodel.add_child(tool)
 		tool.rotation_degrees=Vector3(8,0,-28)
+		tool_grip=tool.transform*Vector3(0,-0.055,0)
 		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
 		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][rules.effective_tool_tier("local")]
 		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
@@ -1579,6 +1587,12 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		if is_instance_valid(weapon_model):
 			var dimensions: Vector3 = weapon_model.get_meta("model_size",Vector3(0,0.25,0))
 			player.aim_offset=AIM_MOTION.aligned_offset(PLAYER.VIEWMODEL_REST,weapon_model.position.y+dimensions.y)
+	var hands := FIRST_PERSON_HANDS.new()
+	player.viewmodel.add_child(hands)
+	hands.configure(key,tool_grip)
+	hands.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
+	player.hand_rig=hands
+
 func message(s: String) -> void:
 	notice.text=s
 	notice_time=2.8

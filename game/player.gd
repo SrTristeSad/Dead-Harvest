@@ -4,6 +4,7 @@ const VIEWMODEL_REST := Vector3(0.27,-0.30,-0.62)
 var world
 var camera: Camera3D
 var viewmodel: Node3D
+var hand_rig: Node3D
 var aim_rig: Node3D
 var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
@@ -210,12 +211,12 @@ func swing_tool() -> void:
 	reset_weapon_pose()
 	# Draw back, arc forward, brief follow-through, recover. 0.42 seconds total.
 	weapon_tween=create_tween().set_trans(Tween.TRANS_QUAD)
-	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(0.12,0.10,0.16),0.09).set_ease(Tween.EASE_OUT)
-	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(0.58,-0.20,-0.26),0.09)
-	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(-0.10,-0.09,-0.24),0.11).set_ease(Tween.EASE_IN)
-	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(-0.80,0.14,0.28),0.11)
+	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(0.08,0.09,0.12),0.09).set_ease(Tween.EASE_OUT)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(0.45,-0.12,-0.20),0.09)
+	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(-0.07,-0.06,-0.21),0.11).set_ease(Tween.EASE_IN)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(-0.72,0.10,0.24),0.11)
 	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST+Vector3(-0.09,-0.13,-0.16),0.035)
-	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(-1.05,0.12,0.31),0.035)
+	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3(-0.91,0.10,0.28),0.035)
 	weapon_tween.tween_property(viewmodel,"position",VIEWMODEL_REST,0.185).set_ease(Tween.EASE_OUT)
 	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3.ZERO,0.185)
 

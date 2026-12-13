@@ -1,4 +1,4 @@
-# Dead Harvest 0.24 — Mira e resposta dos disparos
+# Dead Harvest 0.25 — Mãos e animações em primeira pessoa
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -149,3 +149,11 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Recuo de câmera moderado, limitado e com recuperação, somente no disparo confirmado da sobrevivência local. Menor ao mirar. O raio de ataque permanece orientado pela câmera, sem dispersão adicional ou mudanças de dano, cadência e munição.
 - Bloqueia ataque enquanto equipa na sobrevivência offline e o clique usado apenas para recapturar o cursor. Marcador de acerto desaparece suavemente. Modelos, sons e animações originais preservados.
 - Nenhuma mudança no formato de salvamento. Teste escrito: `godot --headless --path . -s tests/aim_024_test.gd`. Não executado neste ambiente; alinhamento e sensação do recuo precisam de teste real no Godot.
+
+
+## Mudanças 0.25
+
+- Mãos enluvadas e antebraços arredondados, gerados em código, sem assets externos. Pegada direita na ferramenta; apoio esquerdo nas armas.
+- Mão de apoio acompanha a recarga real, sem mudar suas regras ou duração. O carregador integrado ao modelo não é destacável.
+- Ajustes de amplitude no golpe da ferramenta, mantendo o tempo original. Sem mudanças de colisão, dano, inventário ou salvamento.
+- Teste de poses: `godot --headless --path . -s tests/hands_025_test.gd`. Não executado neste ambiente; alinhamento e aparência ainda exigem validação visual no Godot.

@@ -1,4 +1,17 @@
-# Dead Harvest 0.28 — Mãos e mochila (primeira etapa)
+# Dead Harvest 0.29 — Pilhas e capacidade de coleta
+
+## Atualização 0.29
+
+- Madeira, pedra, minérios, metais, combustível, comida e munição de reserva ocupam espaços de inventário. Materiais: 32 por pilha; comida: 16; combustível: 10; munição: 64. Valores provisórios.
+- Sem mochila, partida nova começa com um machado e uma mão livre. Dois alimentos ficam numa caixa próxima. A primeira mochila custa 12 madeiras (sem pedra), para permitir o início com duas mãos. Depois, fabrique a picareta no menu N.
+- Tab: arraste para mover ou juntar pilhas compatíveis. Clique em uma pilha e use Dividir pilha ou Largar pilha. Recursos descartados aparecem numa caixa persistente e podem ser recolhidos com T. Descarte de armas, ferramentas e munição ainda não está implementado.
+- Árvores, rochas e minérios concedem somente o que cabe; o restante permanece na fonte. Caixas permitem retirada parcial. Fabricação de munição e equipamentos e retirada da fornalha verificam espaço.
+- Contadores antigos permanecem como fonte de verdade enquanto baús, veículos, alimentos agrícolas e outros sistemas são migrados. Sementes, colheitas, pesca e criação ainda usam reservas anteriores. Ganhos de sistemas não migrados ou excesso de salvamentos são mostrados como reserva de compatibilidade e entram nos espaços livres automaticamente; ainda podem ser usados em receitas. Portanto, não há limite universal de capacidade nesta entrega.
+- Salvamento 13 aceita versões 9–13. Partidas antigas sem mochila recebem uma para preservar os equipamentos e materiais. Pilhas e posições são registradas no salvamento. A seleção de materiais não possui modelo 3D na mão.
+- Testes novos em `tests/stacks_029_test.gd`; teste anterior de capacidade adaptado. Godot indisponível neste ambiente: compilação e jogabilidade não verificadas.
+
+## Histórico 0.28
+
 
 ## Atualização 0.28
 
@@ -43,7 +56,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Ciclo jogável
 
-1. Comece com machado e picareta de madeira, sem arma de fogo, duas comidas e duas sementes.
+1. Na 0.29, comece com um machado de madeira e uma mão livre. Colete 12 madeiras e fabrique a mochila no Tab. Fabrique a picareta com N; recolha a caixa de alimentos próxima ao ponto inicial.
 2. Use o machado (1 por padrão) para árvores e a picareta (2 por padrão) para rochas. Arvores fornecem 36 madeira e caem quando esgotadas; rochas fornecem 24 pedra. Depositos de ferro exigem ferramenta de pedra e fornecem 30 minerios brutos.
 3. N: fabrique a ferramenta de pedra com 4 madeira + 8 pedra. Agora depósitos fornecem minério bruto, não ferro refinado. F9 no solo plano constrói uma fornalha (20 pedra). F9 mirando nela e a menos de 3,5 m abre a interface. Escolha uma receita, aguarde o processamento e retire o produto na mesma fornalha.
 4. F8: construa bancada (12 madeira) mirando no terreno livre; aproxime-se, mire nela e pressione F8 novamente. Armas não são concedidas ao subir de nível.

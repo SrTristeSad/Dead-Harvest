@@ -4,6 +4,7 @@ const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const HOTBAR = preload("res://game/hotbar.gd")
 const CARRY = preload("res://game/carry_slots.gd")
+const LOOT = preload("res://game/loot.gd")
 const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
 var carry_buttons: Array[Button]=[]
 var carry_grid: GridContainer
@@ -184,10 +185,14 @@ func _ready() -> void:
 		if i<CARRY.HANDS: hands.add_child(button)
 		else: carry_grid.add_child(button)
 		carry_buttons.append(button)
-	add_button(body,"backpack","Fabricar mochila: 12 madeira + 4 pedra",craft_backpack)
+	add_button(body,"backpack","Fabricar mochila: 12 madeira",craft_backpack)
+	var stack_actions := HBoxContainer.new()
+	body.add_child(stack_actions)
+	add_button(stack_actions,"split_stack","Dividir pilha",split_selected)
+	add_button(stack_actions,"drop_stack","Largar pilha",drop_selected)
 	tool_list=VBoxContainer.new()
 	body.add_child(tool_list)
-	label(body,"RECURSOS — reservas do sistema anterior",14)
+	label(body,"RECURSOS — totais e itens ainda em migração",14)
 	add_button(body,"journal","Diário de sobrevivência — mostrar / ocultar",toggle_journal)
 	journal_label=label(body,"",15)
 	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -266,6 +271,10 @@ func carry_state() -> Dictionary:
 	return world.rules.players.get("local",{})
 
 func action_name(action: String) -> String:
+	var stack: Dictionary=CARRY.stack(carry_state(),action)
+	if not stack.is_empty():
+		for item in RESOURCE_CARDS:
+			if item[0]==stack.kind: return str(item[1])
 	if action.begins_with("item:"):
 		var item: Dictionary=item_for(action)
 		return RULES.item_name(item) if not item.is_empty() else "Vazio"
@@ -282,7 +291,7 @@ func valid_slot(index: int) -> bool:
 func move_slot(a: int,b: int) -> void:
 	if not opened or not last_view.get("can_equip",false): return
 	var own := carry_state()
-	if CARRY.swap(own,a,b):
+	if CARRY.merge_or_swap(own,a,b):
 		move_from=-1
 		apply_selected()
 		update_view()
@@ -294,6 +303,32 @@ func click_slot(index: int) -> void:
 	elif move_from==index: move_from=-1
 	else: move_slot(move_from,index)
 	carry_signature=""
+	update_view()
+
+func split_selected() -> void:
+	if not opened or not last_view.get("can_equip",false): return
+	if CARRY.split(carry_state(),move_from):
+		move_from=-1
+		carry_signature=""
+		update_view()
+	else: world.message("Selecione uma pilha com 2 ou mais itens e tenha um espaço vazio.")
+
+func drop_selected() -> void:
+	if not opened or not last_view.get("can_equip",false) or not valid_slot(move_from): return
+	var own := carry_state()
+	var record: Dictionary=CARRY.stack(own,slot_key(move_from))
+	if record.is_empty() or not record.kind in LOOT.KEYS: return
+	if world.loot_crates.size()>=LOOT.MAX_CRATES:
+		world.message("Limite de caixas no mundo. Recolha alguma antes de largar itens.")
+		return
+	var items: Dictionary=CARRY.remove_stack(own,move_from)
+	if items.is_empty(): return
+	var at: Vector3=world.terrain.grounded(world.player.position-world.player.global_transform.basis.z*1.2)
+	world.spawn_loot_crate(at,items,0.0)
+	move_from=-1
+	carry_signature=""
+	apply_selected()
+	world.refresh()
 	update_view()
 
 func craft_backpack() -> void:
@@ -315,6 +350,10 @@ func refresh_carry(own: Dictionary) -> void:
 		quick_titles[i].text=action_name(key) if not key.is_empty() else "Vazio"
 		var item: Dictionary=item_for(key)
 		var icon: String="axe" if item.get("kind", "")=="axe" else ("tool" if not item.is_empty() else "weapon")
+		var stack: Dictionary=CARRY.stack(own,key)
+		if not stack.is_empty():
+			for card in RESOURCE_CARDS:
+				if card[0]==stack.kind: icon=str(card[2])
 		quick_icons[i].visible=not key.is_empty()
 		if not key.is_empty(): quick_icons[i].texture=load("res://assets/ui/%s.svg" % icon) as Texture2D
 	carry_title.text="Mãos (1–2) + mochila (16 espaços)" if own.backpack else "Mãos (1–2) — sem mochila"
@@ -327,6 +366,8 @@ func refresh_carry(own: Dictionary) -> void:
 		var key: String=current[i]
 		var item: Dictionary=item_for(key)
 		var condition: String=""
+		var stack: Dictionary=CARRY.stack(own,key)
+		if not stack.is_empty(): condition=" ×%d" % int(stack.count)
 		if not item.is_empty() and int(item.tier)>0: condition=" %d/%d" % [maxi(0,int(RULES.TOOL_LIFE[int(item.tier)])-int(item.wear)),RULES.TOOL_LIFE[int(item.tier)]]
 		button.text=("Mão %d" % (i+1) if i<2 else ("Atalho %d" % (i+1) if i<count else "Mochila %d" % (i-1)))+"\n"+action_name(key)+condition
 		button.tooltip_text=action_name(key)+condition
@@ -334,6 +375,15 @@ func refresh_carry(own: Dictionary) -> void:
 	for child in tool_list.get_children():
 		tool_list.remove_child(child)
 		child.queue_free()
+	var chosen: Dictionary=CARRY.stack(own,slot_key(move_from))
+	buttons.split_stack.disabled=int(chosen.get("count",0))<2 or not ("" in current)
+	buttons.drop_stack.disabled=chosen.is_empty() or not chosen.get("kind","") in LOOT.KEYS
+	if not own.resource_overflow.is_empty():
+		var parts := PackedStringArray()
+		for kind in own.resource_overflow:
+			for card in RESOURCE_CARDS:
+				if card[0]==kind: parts.append("%s: %d" % [card[1],own.resource_overflow[kind]])
+		label(tool_list,"Reserva de compatibilidade (entra nos espaços livres): "+" | ".join(parts),13)
 	if not own.carry_overflow.is_empty():
 		label(tool_list,"Equipamentos antigos excedentes: selecione um espaço ocupado e escolha qual recuperar.",13)
 		for key in own.carry_overflow:
@@ -397,7 +447,7 @@ func update_view() -> void:
 	var own: Dictionary=world.rules.players.get("local",{})
 	if own.is_empty(): return
 	CARRY.sync(own)
-	var signature: String=str(own.carry_slots)+str(own.backpack)+str(owned_tools())+str(own.carry_overflow)+str(move_from)
+	var signature: String=str(own.carry_slots)+str(own.backpack)+str(owned_tools())+str(own.carry_overflow)+str(own.carry_stacks)+str(own.resource_overflow)+str(move_from)
 	if signature!=carry_signature:
 		carry_signature=signature
 		refresh_carry(own)
@@ -435,6 +485,8 @@ func update_view() -> void:
 		if not item.is_empty():
 			var tier: int=int(item.tier)
 			quick_values[i].text="Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]]
+		elif not CARRY.stack(own,action).is_empty():
+			quick_values[i].text=str(CARRY.stack(own,action).count)
 		elif action.begins_with("gun:"):
 			quick_values[i].text="%d/%d" % [v.clip,v.capacity] if action=="gun:"+str(own.get("weapon","")) else "Arma"
 		else: quick_values[i].text=""

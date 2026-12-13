@@ -1,10 +1,12 @@
 extends RefCounted
-## Equipment slot references; owned tool and gun records remain authoritative.
+## Equipment references and individual stacks. Resource totals stay authoritative
+## while older crafting, storage and farming systems are migrated.
 const HANDS := 2
 const PACK := 16
 const QUICK := 8
 const PACK_WOOD := 12
-const PACK_STONE := 4
+const PACK_STONE := 0
+const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64}
 
 static func catalog(p: Dictionary) -> Array[String]:
 	var result: Array[String]=[]
@@ -22,27 +24,71 @@ static func capacity(p: Dictionary) -> int:
 static func quick_count(p: Dictionary) -> int:
 	return QUICK if p.get("backpack",false) else HANDS
 
+static func stack(p: Dictionary, key: String) -> Dictionary:
+	return p.get("carry_stacks",{}).get(key,{})
+
+static func new_stack(p: Dictionary, kind: String, amount: int) -> String:
+	var uid: int=maxi(1,int(p.get("next_stack_id",1)))
+	while p.carry_stacks.has("stack:%d" % uid): uid+=1
+	p.next_stack_id=uid+1
+	var key := "stack:%d" % uid
+	p.carry_stacks[key]={"kind":kind,"count":amount}
+	return key
+
 static func sync(p: Dictionary, legacy: bool=false) -> void:
 	if p.is_empty(): return
 	var owned := catalog(p)
 	if not p.has("backpack"): p.backpack=legacy
+	if not p.get("carry_stacks") is Dictionary: p.carry_stacks={}
 	var source: Array=p.get("carry_slots",p.get("item_hotbar",[]))
 	var slots: Array[String]=[]
 	var used: Array[String]=[]
+	var remaining: Dictionary={}
+	for kind in LIMITS: remaining[kind]=maxi(0,int(p.get(kind,0)))
+	var kept: Dictionary={}
 	for i in range(capacity(p)):
 		var key: String=str(source[i]) if i<source.size() else ""
 		if key=="weapon": key="gun:%s" % str(p.get("weapon","pistol"))
-		if key not in owned or key in used: key=""
+		if key in used: key=""
+		elif key.begins_with("stack:"):
+			var record := stack(p,key)
+			var kind: String=str(record.get("kind",""))
+			var amount: int=mini(mini(maxi(0,int(record.get("count",0))),int(LIMITS.get(kind,0))),int(remaining.get(kind,0)))
+			if amount<=0: key=""
+			else:
+				kept[key]={"kind":kind,"count":amount}
+				remaining[kind]-=amount
+		elif key not in owned: key=""
 		slots.append(key)
 		if not key.is_empty(): used.append(key)
+	p.carry_stacks=kept
 	var overflow: Array[String]=[]
 	for key in owned:
 		if key in used: continue
 		var free := slots.find("")
 		if free>=0: slots[free]=key
 		else: overflow.append(key)
+	# First fill existing partial stacks; only allocate new slots when needed.
+	for key in slots:
+		if not kept.has(key): continue
+		var record: Dictionary=kept[key]
+		var kind: String=record.kind
+		var add: int=mini(int(remaining[kind]),int(LIMITS[kind])-int(record.count))
+		record.count+=add
+		remaining[kind]-=add
+	var excess: Dictionary={}
+	for kind in LIMITS:
+		while int(remaining[kind])>0:
+			var free := slots.find("")
+			if free<0:
+				excess[kind]=remaining[kind]
+				break
+			var amount: int=mini(int(remaining[kind]),int(LIMITS[kind]))
+			slots[free]=new_stack(p,kind,amount)
+			remaining[kind]-=amount
 	p.carry_slots=slots
 	p.carry_overflow=overflow
+	p.resource_overflow=excess
 	p.carry_selected=clampi(int(p.get("carry_selected",0)),0,quick_count(p)-1)
 
 static func swap(p: Dictionary, a: int, b: int) -> bool:
@@ -58,10 +104,64 @@ static func room(p: Dictionary) -> bool:
 	sync(p)
 	return "" in p.carry_slots
 
+static func space_for(p: Dictionary, kind: String) -> int:
+	if not p.has("carry_slots") or not LIMITS.has(kind): return 2147483647
+	sync(p)
+	if int(p.resource_overflow.get(kind,0))>0: return 0
+	var free: int=0
+	for key in p.carry_slots:
+		if key=="": free+=int(LIMITS[kind])
+		else:
+			var record := stack(p,key)
+			if record.get("kind","")==kind: free+=int(LIMITS[kind])-int(record.count)
+	return free
+
+static func split(p: Dictionary, index: int) -> bool:
+	sync(p)
+	if index<0 or index>=p.carry_slots.size(): return false
+	var record := stack(p,p.carry_slots[index])
+	var free: int=p.carry_slots.find("")
+	if free<0 or int(record.get("count",0))<2: return false
+	var half: int=floori(float(record.count)/2.0)
+	record.count-=half
+	p.carry_slots[free]=new_stack(p,str(record.kind),half)
+	return true
+
+static func merge_or_swap(p: Dictionary, a: int, b: int) -> bool:
+	sync(p)
+	if a<0 or b<0 or a>=p.carry_slots.size() or b>=p.carry_slots.size() or a==b: return false
+	var x := stack(p,p.carry_slots[a])
+	var y := stack(p,p.carry_slots[b])
+	if not x.is_empty() and x.get("kind")==y.get("kind"):
+		var count: int=mini(int(x.count),int(LIMITS[x.kind])-int(y.count))
+		if count<=0: return false
+		x.count-=count
+		y.count+=count
+		if int(x.count)==0:
+			p.carry_stacks.erase(p.carry_slots[a])
+			p.carry_slots[a]=""
+		return true
+	return swap(p,a,b)
+
+static func remove_stack(p: Dictionary,index: int) -> Dictionary:
+	sync(p)
+	if index<0 or index>=p.carry_slots.size(): return {}
+	var key: String=p.carry_slots[index]
+	var record := stack(p,key)
+	if record.is_empty(): return {}
+	var kind: String=record.kind
+	var count: int=record.count
+	p[kind]=maxi(0,int(p.get(kind,0))-count)
+	p.carry_slots[index]=""
+	p.carry_stacks.erase(key)
+	sync(p)
+	var result: Dictionary={}
+	result[kind]=count
+	return result
+
 static func craft_pack(p: Dictionary) -> bool:
-	if p.get("backpack",false) or int(p.get("wood",0))<PACK_WOOD or int(p.get("stone",0))<PACK_STONE: return false
+	if p.get("backpack",false) or int(p.get("wood",0))<PACK_WOOD: return false
 	p.wood-=PACK_WOOD
-	p.stone-=PACK_STONE
 	p.backpack=true
 	sync(p)
 	return true
@@ -69,6 +169,7 @@ static func craft_pack(p: Dictionary) -> bool:
 static func recover_overflow(p: Dictionary, key: String, target: int) -> bool:
 	sync(p)
 	if target<0 or target>=p.carry_slots.size() or key not in p.carry_overflow: return false
+	if not stack(p,p.carry_slots[target]).is_empty(): return false
 	p.carry_slots[target]=key
 	sync(p)
 	return true

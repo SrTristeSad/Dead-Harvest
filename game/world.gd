@@ -211,18 +211,21 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	if left<=0: return {}
 	var kind := str(resource_nodes[key].kind)
 	if not rules.tool_matches(id,kind): return {"wrong_tool":kind}
+	var material: String={"ore":"raw_iron","copper":"raw_copper"}.get(kind,kind)
+	var room: int=RULES.CARRY.space_for(rules.living(id),material)
+	if room<=0: return {"inventory_full":true}
 	var amount: int=0
 	var ok: bool=false
 	match kind:
 		"wood":
-			amount=mini(left,rules.wood_amount(id))
+			amount=mini(room,mini(left,rules.wood_amount(id)))
 			ok=rules.gather_wood(id,amount)
 		"stone":
-			amount=mini(left,rules.stone_amount(id))
+			amount=mini(room,mini(left,rules.stone_amount(id)))
 			ok=rules.gather_stone(id,amount)
 		"ore","coal","copper":
 			if rules.effective_tool_tier(id)<1: return {"requires_stone":true}
-			amount=mini(left,rules.mining_amount(id))
+			amount=mini(room,mini(left,rules.mining_amount(id)))
 			ok=rules.mine_coal(id,amount) if kind=="coal" else (rules.mine_copper(id,amount) if kind=="copper" else rules.mine_raw(id,amount))
 	if not ok: return {}
 	resource_remaining[key]=left-amount
@@ -308,7 +311,7 @@ func start_match(replica: bool) -> void:
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
-		rules.players["local"].food=2
+		rules.players["local"].food=0
 		rules.players["local"].wood=0
 	make_world()
 	rebuild_navigation()
@@ -331,7 +334,15 @@ func start_match(replica: bool) -> void:
 			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
 		rules.ensure_tools("local")
-		RULES.CARRY.sync(rules.players["local"],not saved.is_empty())
+		var local_state: Dictionary=rules.players["local"]
+		if saved.is_empty():
+			# Leave one hand free for the first stack of wood.
+			local_state.tools=[local_state.tools[0]]
+			spawn_loot_crate(terrain.grounded(player.position+Vector3(1.0,0,1.0)),{"food":2},0.0,true)
+		elif int(saved.get("version",0))<13 and not local_state.get("backpack",false):
+			# Old saves may have two tools and reserves; never discard those.
+			local_state.backpack=true
+		RULES.CARRY.sync(local_state,not saved.is_empty())
 		player.tool_mode=not rules.gun_owned("local")
 		if is_instance_valid(inventory): inventory.apply_selected()
 		for i in range(ZOMBIE_COUNT):
@@ -1062,7 +1073,8 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 		return event
 	if pick and rules.survival_mode and target.has_meta("resource_key"):
 		var gathered := take_resource(id,target)
-		if gathered.get("requires_stone",false): event.requires_stone=true
+		if gathered.get("inventory_full",false): event.inventory_full=true
+		elif gathered.get("requires_stone",false): event.requires_stone=true
 		elif not gathered.is_empty():
 			event.hit=true
 			event.resource_left=gathered.left
@@ -1144,6 +1156,7 @@ func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
 	if event.hit: show_hit(event.critical)
 	if event.has("wrong_tool"): message("Use um machado para madeira." if event.wrong_tool=="wood" else "Use uma picareta para minerar.")
+	elif event.get("inventory_full",false): message("Sem espaço para este recurso. Libere um espaço ou fabrique uma mochila.")
 	elif event.get("requires_stone",false): message("Minério: fabrique uma picareta de pedra (N)")
 	elif event.has("resource_left"):
 		var label := "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
@@ -1187,7 +1200,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected"]:
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id"]:
 			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
@@ -2406,11 +2419,24 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	var crate := nearest_loot(actor)
 	if not is_instance_valid(crate): return "Nenhum suprimento ao alcance"
 	var items: Dictionary=crate.get_meta("loot")
-	if not LOOT.grant(rules.living(id),items): return "Coleta indisponível"
-	if rules.survival_mode: rules.gain(rules.living(id),5,0)
+	var state: Dictionary=rules.living(id)
+	var taken: Dictionary={}
+	var remaining: Dictionary=items.duplicate(true)
+	for key in items:
+		var amount: int=mini(int(items[key]),RULES.CARRY.space_for(state,str(key))) if rules.survival_mode else int(items[key])
+		if amount<=0: continue
+		state[key]=int(state.get(key,0))+amount
+		taken[key]=amount
+		remaining[key]-=amount
+		if int(remaining[key])==0: remaining.erase(key)
+	if taken.is_empty(): return "Sem espaço para recolher"
+	if not remaining.is_empty():
+		crate.set_meta("loot",remaining)
+		return "+ " + LOOT.describe(taken)+" | restante na caixa"
+	if rules.survival_mode: rules.gain(state,5,0)
 	# Remove synchronously from the authority list before another request runs.
 	var site_feedback: String=""
 	if is_instance_valid(survival) and crate.has_meta("site_id"):
 		site_feedback=survival.on_site_recovered(int(crate.get_meta("site_id")))
 	discard_loot(crate)
-	return "+ " + LOOT.describe(items)+site_feedback
+	return "+ " + LOOT.describe(taken)+site_feedback

@@ -312,9 +312,12 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
 	if survival_mode and not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
-	if survival_mode and p.has("carry_slots") and not CARRY.room(p): return "Sem espaço para equipamento. Fabrique uma mochila."
 	for material in ["wood","stone","iron","steel"]:
 		if int(p.get(material,0))<int(r.get(material,0)): return "Materiais insuficientes"
+	if survival_mode and p.has("carry_slots"):
+		var trial: Dictionary=p.duplicate(true)
+		for material in ["wood","stone","iron","steel"]: trial[material]=int(trial.get(material,0))-int(r.get(material,0))
+		if not CARRY.room(trial): return "Sem espaço para equipamento. Libere um espaço."
 	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))
 	if r.has("kind"):
 		add_tool(id,str(r.kind),int(r.grade))
@@ -393,9 +396,10 @@ func collect_smelting(id: String, station: Dictionary) -> bool:
 	var p := living(id)
 	var amount := int(station.get("smelt_output",0))
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or amount<=0: return false
-	station.smelt_output=0
 	var key: String=str(station.get("smelt_kind","iron"))
 	if key not in ["iron","steel","copper"]: key="iron"
+	if CARRY.space_for(p,key)<amount: return false
+	station.smelt_output=0
 	p[key]=int(p.get(key,0))+amount
 	gain(p,8 if key=="steel" else 5,0)
 	return true
@@ -443,6 +447,10 @@ func craft(id: String, at_bench: bool=false) -> bool:
 	if p.is_empty(): return false
 	if survival_mode:
 		if not at_bench or int(p.iron)<SURVIVAL_AMMO_COST: return false
+		if p.has("carry_slots"):
+			var trial: Dictionary=p.duplicate(true)
+			trial.iron-=SURVIVAL_AMMO_COST
+			if CARRY.space_for(trial,"ammo")<SURVIVAL_AMMO_BATCH: return false
 		p.iron-=SURVIVAL_AMMO_COST
 		p.ammo+=SURVIVAL_AMMO_BATCH
 		gain(p,3,0)

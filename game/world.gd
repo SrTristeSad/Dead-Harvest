@@ -488,7 +488,7 @@ func update_rain() -> void:
 	var camera_position: Vector3=player.camera.global_position
 	rain_particles.global_position=camera_position+Vector3(0,10,0)
 	var intensity := float(weather_state.get("rain",0.0))
-	var enabled := GRAPHICS.RAIN_COUNT[graphics_quality]>0 and intensity>0.08
+	var enabled: bool = int(GRAPHICS.RAIN_COUNT[graphics_quality]) > 0 and intensity > 0.08
 	# Keep fog and cloud lighting identical even on low quality.
 	rain_particles.emitting=enabled
 	if enabled:

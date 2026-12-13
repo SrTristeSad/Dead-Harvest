@@ -44,14 +44,37 @@ static func boards(kind: int, center: Vector3, size: Vector3) -> Array:
 			result.append([Vector3(side*(size.x*0.5-0.07),0,0),Vector3(0.14,size.y,size.z),TRIM])
 	return result
 
+# Use physical dimensions instead of BoxMesh's atlas. Grain follows the longest
+# axis of each plank/rail, and repeating UVs maintain density on large pieces.
+static func textured_box(size: Vector3) -> ArrayMesh:
+	var box := BoxMesh.new()
+	box.size=size
+	var arrays := box.get_mesh_arrays()
+	var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+	var uv := PackedVector2Array()
+	uv.resize(vertices.size())
+	for i in range(vertices.size()):
+		var normal_axis := normals[i].abs().max_axis_index()
+		var v_axis := -1
+		for axis in range(3):
+			if axis==normal_axis: continue
+			if v_axis==-1 or size[axis]>size[v_axis]: v_axis=axis
+		var u_axis := 3-normal_axis-v_axis
+		var point := vertices[i]
+		uv[i]=Vector2((point[u_axis]+size[u_axis]*0.5)/0.48,(point[v_axis]+size[v_axis]*0.5)/1.8)
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return result
+
 static func mesh_for(entries: Array, material_index: int) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var added := false
 	for item in entries:
 		if int(item[2])!=material_index: continue
-		var shape := BoxMesh.new()
-		shape.size=item[1]
+		var shape := textured_box(item[1])
 		surface.append_from(shape,0,Transform3D(Basis.IDENTITY,item[0]))
 		added=true
 	return surface.commit() if added else null

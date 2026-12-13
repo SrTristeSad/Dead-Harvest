@@ -1,3 +1,7 @@
+# Dead Harvest 0.60 — Texturas das construções
+
+**0.60:** texturas procedurais originais de madeira e metal, UVs repetíveis por dimensão e veios alinhados às tábuas. Materiais compartilhados por recurso de textura; desgaste e prévia translúcida preservados. Geometria, colisões, receitas e salvamento 19 inalterados. Ver `CHANGELOG_0.60.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.59 — Modelos modulares
 
 **0.59:** paredes e cercas com tábuas verticais e travessas, pisos/tetos/rampas com juntas alternadas e vigas, postes inteiriços. Três tons de madeira, desgaste e geometria agrupada por material. Colisões, encaixe, receitas e salvamento 19 preservados. Ver `CHANGELOG_0.59.md`. Testes no Godot pendentes.

@@ -1,6 +1,8 @@
 extends StaticBody3D
 const LAYOUT = preload("res://game/build_layout.gd")
 const VISUAL = preload("res://game/build_visual.gd")
+const WOOD_TEXTURE = preload("res://assets/construction/wood_grain.png")
+const METAL_TEXTURE = preload("res://assets/construction/weathered_metal.png")
 const WOOD_COLORS := [Color("b88955"),Color("c49a68"),Color("a47a50")]
 var world
 var cell := Vector2i.ZERO
@@ -43,15 +45,18 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	timber_material=StandardMaterial3D.new()
 	timber_material.albedo_color=Color("b88955")
 	timber_material.roughness=0.95
+	timber_material.albedo_texture=WOOD_TEXTURE
 	wood_variants=[timber_material]
 	for i in range(1,WOOD_COLORS.size()):
 		var variant := StandardMaterial3D.new()
 		variant.albedo_color=WOOD_COLORS[i]
 		variant.roughness=0.95
+		variant.albedo_texture=WOOD_TEXTURE
 		wood_variants.append(variant)
 	trim_material=StandardMaterial3D.new()
 	trim_material.albedo_color=Color("515955") if kind in [7,8,LAYOUT.REINFORCED_DOOR] else Color("755033")
 	trim_material.roughness=0.9
+	trim_material.albedo_texture=METAL_TEXTURE if kind in [7,8,LAYOUT.REINFORCED_DOOR] else WOOD_TEXTURE
 	if kind in [7,8,LAYOUT.REINFORCED_DOOR]: trim_material.metallic=0.55
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
@@ -115,6 +120,7 @@ func make_door() -> void:
 		steel.albedo_color=Color("626b70")
 		steel.metallic=0.65
 		steel.roughness=0.78
+		steel.albedo_texture=METAL_TEXTURE
 		for z in [-0.095,0.095]:
 			for y in [-0.49,0.49]:
 				board(door_panel,Vector3(0,y,z),Vector3(size.x-0.05,0.94,0.025),steel)
@@ -214,9 +220,7 @@ func set_gate_open(value: bool) -> void:
 
 func board(parent: Node3D, at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size=size
-	mesh.mesh=shape
+	mesh.mesh=VISUAL.textured_box(size)
 	mesh.material_override=ghost_material if preview else mat
 	parent.add_child(mesh)
 	mesh.position=at

@@ -1,3 +1,12 @@
+# Dead Harvest 0.37 — Recursos nas mãos
+
+- Selecionar uma pilha na barra rápida mostra um modelo 3D em primeira pessoa (madeira, pedra, minérios, metais, combustível, munição, alimentos, sementes e mudas). Os 20 recursos têm representações procedurais sem colisão ou sombras, sem novos assets externos.
+- A mão acompanha a animação de equipar e o movimento do jogador. As pilhas não são armas, não disparam e não ativam a mira de arma. A quantidade continua visível na barra rápida. O modelo desaparece ou muda quando o espaço selecionado muda ou acaba, inclusive por consumo e transferências.
+- Mantidos os atalhos de uso existentes, capacidades, receitas e formato de salvamento 18. Não há animação de comer, arremessar ou uso independente das duas mãos nesta atualização.
+- Teste `tests/held_resources_037_test.gd` cobre seleção, limites, pilhas vazias, os 20 modelos e a pose da mão. Godot indisponível no ambiente; testes de execução e aparência pendentes.
+
+## Histórico 0.36
+
 # Dead Harvest 0.36 — Vara de pesca individual
 
 - N abre a fabricação: 6 madeira + 2 ferro por vara. Pode fabricar várias; os materiais só são consumidos se houver espaço para o resultado.

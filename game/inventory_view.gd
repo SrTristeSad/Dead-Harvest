@@ -11,6 +11,7 @@ var carry_grid: GridContainer
 var carry_title: Label
 var move_from: int=-1
 var carry_signature: String=""
+var equipped_slot_key: String=""
 const RESOURCE_CARDS := [
 	["wood","Madeira","wood"],["stone","Pedra","stone"],["raw_iron","Minério de ferro","stone"],
 	["iron","Ferro","metal"],["coal","Carvão","stone"],["steel","Aço","metal"],
@@ -407,7 +408,10 @@ func apply_selected() -> void:
 	CARRY.sync(own)
 	var key: String=slot_key(int(own.carry_selected))
 	var p=world.player
+	equipped_slot_key=key
+	p.held_resource=CARRY.selected_stack_kind(own)
 	p.empty_hand=true
+	p.tool_mode=false
 	if key.begins_with("item:") and world.rules.equip_tool("local",int(key.trim_prefix("item:"))):
 		p.tool_mode=true
 		p.empty_hand=false
@@ -451,6 +455,9 @@ func update_view() -> void:
 	var own: Dictionary=world.rules.players.get("local",{})
 	if own.is_empty(): return
 	CARRY.sync(own)
+	# Consumption, transfers and auto-placement may change the active slot.
+	if slot_key(int(own.carry_selected))!=equipped_slot_key or p.held_resource!=CARRY.selected_stack_kind(own):
+		apply_selected()
 	var signature: String=str(own.carry_slots)+str(own.backpack)+str(owned_tools())+str(own.carry_overflow)+str(own.carry_stacks)+str(own.resource_overflow)+str(move_from)
 	if signature!=carry_signature:
 		carry_signature=signature

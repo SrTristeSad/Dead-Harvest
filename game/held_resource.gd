@@ -1,0 +1,101 @@
+extends Node3D
+## Lightweight cosmetic held props. Never creates a collision body or changes inventory.
+const GRIP := Vector3(0,-0.095,0.025)
+const COLORS := {
+	"wood":Color("89603b"),"stone":Color("777d83"),"raw_iron":Color("9d8270"),
+	"iron":Color("bfc7cc"),"coal":Color("343439"),"steel":Color("7398b0"),
+	"raw_copper":Color("b7774b"),"copper":Color("c78046"),"fuel":Color("b64e35"),
+	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
+	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
+	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643")}
+
+func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh=shape
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color=tint
+	mat.roughness=0.82
+	mesh.material_override=mat
+	mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mesh)
+	mesh.position=at
+	mesh.scale=stretch
+	return mesh
+
+func block(at: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
+	var shape := BoxMesh.new()
+	shape.size=size
+	return part(shape,at,tint)
+
+func ball(at: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
+	var shape := SphereMesh.new()
+	shape.radius=0.5
+	shape.height=1.0
+	shape.radial_segments=8
+	shape.rings=4
+	return part(shape,at,tint,size)
+
+func cylinder(at: Vector3, radius: float, length: float, tint: Color, top_ratio: float=1.0) -> MeshInstance3D:
+	var shape := CylinderMesh.new()
+	shape.top_radius=radius*top_ratio
+	shape.bottom_radius=radius
+	shape.height=length
+	shape.radial_segments=8
+	return part(shape,at,tint)
+
+func configure(kind: String) -> void:
+	if not COLORS.has(kind): return
+	var tint: Color=COLORS[kind]
+	match kind:
+		"wood":
+			var log:=cylinder(Vector3(0,0.025,-0.04),0.065,0.31,tint)
+			log.rotation.z=PI/2.0
+			for side in [-1.0,1.0]:
+				var end:=cylinder(Vector3(side*0.158,0.025,-0.04),0.058,0.008,tint.lightened(0.3))
+				end.rotation.z=PI/2.0
+		"stone","raw_iron","coal","raw_copper":
+			ball(Vector3(0,0.01,-0.035),Vector3(0.21,0.17,0.19),tint.darkened(0.15))
+			for i in range(3):
+				var chip:=ball(Vector3(-0.065+0.065*i,0.06,-0.05),Vector3(0.08,0.07,0.08),tint.lightened(0.15))
+				chip.rotation.z=0.45*i
+		"iron","steel","copper":
+			block(Vector3(0,0.005,-0.045),Vector3(0.23,0.09,0.13),tint)
+			block(Vector3(0,0.058,-0.045),Vector3(0.20,0.035,0.11),tint.lightened(0.18))
+		"fuel":
+			block(Vector3(0,0.035,-0.04),Vector3(0.18,0.23,0.10),tint)
+			block(Vector3(0,0.17,-0.04),Vector3(0.12,0.025,0.045),Color("343b3c"))
+			cylinder(Vector3(0.065,0.165,-0.04),0.028,0.045,Color("343b3c"))
+		"food":
+			cylinder(Vector3(0,0.025,-0.04),0.073,0.13,tint)
+			cylinder(Vector3(0,0.094,-0.04),0.075,0.012,Color("bfc4c2"))
+			cylinder(Vector3(0,0.025,-0.04),0.075,0.055,Color("70884c"))
+		"ammo":
+			for i in range(3):
+				var x: float=-0.05+0.05*i
+				cylinder(Vector3(x,0,-0.035),0.021,0.105,tint)
+				cylinder(Vector3(x,0.072,-0.035),0.019,0.046,Color("b57750"),0.2)
+		"seed_greens","seed_carrot","seed_tomato":
+			block(Vector3(0,0.025,-0.035),Vector3(0.145,0.19,0.044),Color("bda781"))
+			block(Vector3(0,0.04,0),Vector3(0.11,0.09,0.009),tint)
+		"greens","saplings":
+			cylinder(Vector3(0,0.04,-0.03),0.018,0.23,Color("7d663c"))
+			for i in range(3):
+				var leaf:=ball(Vector3(0.05*(i-1),0.085+0.02*i,-0.04),Vector3(0.10,0.15,0.065),tint.lightened(0.07*i))
+				leaf.rotation.z=0.55*(i-1)
+		"carrot":
+			var root:=cylinder(Vector3(0,0.02,-0.04),0.058,0.21,tint,0.08)
+			root.rotation.z=PI
+			for i in range(3):
+				ball(Vector3(0.035*(i-1),0.15,-0.04),Vector3(0.045,0.09,0.04),Color("60944a"))
+		"tomato":
+			ball(Vector3(0,0.02,-0.04),Vector3(0.18,0.15,0.17),tint)
+			ball(Vector3(0,0.10,-0.04),Vector3(0.08,0.025,0.08),Color("4d7741"))
+		"fish":
+			ball(Vector3(0,0.02,-0.04),Vector3(0.27,0.10,0.12),tint)
+			var tail:=block(Vector3(-0.15,0.02,-0.04),Vector3(0.07,0.11,0.035),tint.darkened(0.15))
+			tail.rotation.z=0.25
+			ball(Vector3(0.09,0.045,0.009),Vector3(0.025,0.025,0.025),Color("202b31"))
+		"eggs":
+			ball(Vector3(-0.035,0.025,-0.04),Vector3(0.085,0.12,0.085),tint)
+			ball(Vector3(0.045,0.015,-0.03),Vector3(0.085,0.12,0.085),tint.darkened(0.06))

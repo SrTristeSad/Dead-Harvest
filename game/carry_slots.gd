@@ -27,6 +27,15 @@ static func quick_count(p: Dictionary) -> int:
 static func stack(p: Dictionary, key: String) -> Dictionary:
 	return p.get("carry_stacks",{}).get(key,{})
 
+# Read-only: only a stack in the selected quick slot can appear in the hands.
+static func selected_stack_kind(p: Dictionary) -> String:
+	var slots: Array=p.get("carry_slots",[])
+	var selected: int=int(p.get("carry_selected",0))
+	if selected<0 or selected>=mini(slots.size(),quick_count(p)): return ""
+	var record: Dictionary=stack(p,str(slots[selected]))
+	var kind: String=str(record.get("kind",""))
+	return kind if LIMITS.has(kind) and int(record.get("count",0))>0 and int(p.get(kind,0))>0 else ""
+
 static func new_stack(p: Dictionary, kind: String, amount: int) -> String:
 	var uid: int=maxi(1,int(p.get("next_stack_id",1)))
 	while p.carry_stacks.has("stack:%d" % uid): uid+=1

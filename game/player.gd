@@ -28,6 +28,7 @@ var aim_blend := 0.0
 const HIP_FOV := 80.0
 const AIM_FOV := 48.0
 var empty_hand := false
+var held_resource: String = ""
 var tool_mode := false
 var build_mode := false
 var build_kind := 0
@@ -196,7 +197,7 @@ func update_weapon_motion(dt: float) -> void:
 	if not valid_motion:
 		movement_blend=0.0
 		recoil=0.0
-	var hidden := empty_hand or build_mode or is_instance_valid(car)
+	var hidden := (empty_hand and held_resource.is_empty()) or build_mode or is_instance_valid(car)
 	var speed := displacement/maxf(dt,0.001) if valid_motion and not hidden else 0.0
 	movement_blend=lerpf(movement_blend,clampf(speed/6.0,0.0,1.0),1.0-exp(-dt*12.0))
 	motion_phase=fmod(motion_phase+dt*lerpf(3.0,10.0,movement_blend),TAU*100.0)
@@ -206,7 +207,7 @@ func update_weapon_motion(dt: float) -> void:
 		motion_rig.position=Vector3.ZERO
 		motion_rig.rotation=Vector3.ZERO
 		return
-	var reloading: bool=bool(world.data.get("reloading",false)) and not tool_mode
+	var reloading: bool=bool(world.data.get("reloading",false)) and not tool_mode and held_resource.is_empty() and not empty_hand
 	var progress := float(world.data.get("reload_progress",0.0))
 	var pose := MOTION.sample(motion_phase,movement_blend,aim_blend,recoil,switch_left,progress,reloading)
 	motion_rig.position=motion_rig.position.lerp(pose.position,1.0-exp(-dt*30.0))
@@ -292,7 +293,7 @@ func _physics_process(dt: float) -> void:
 			viewmodel.hide()
 			drive_camera(dt)
 			return
-		viewmodel.visible=not build_mode and not empty_hand
+		viewmodel.visible=not build_mode and (not empty_hand or not held_resource.is_empty())
 		if not world.gameplay_ui_open() and not build_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and pressed and attack_timer<=0:
 			if tool_mode:
 				swing_tool()
@@ -339,7 +340,7 @@ func _physics_process(dt: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = 0.0
 		move_and_slide()
-		viewmodel.visible=not build_mode and not empty_hand
+		viewmodel.visible=not build_mode and (not empty_hand or not held_resource.is_empty())
 	attack_timer=maxf(0,attack_timer-dt)
 	if not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)

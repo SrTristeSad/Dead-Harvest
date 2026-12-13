@@ -1032,7 +1032,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
-	if player.empty_hand or (rules.survival_mode and RULES.CARRY.selected_rod(rules.living("local"))>=0): return
+	if player.empty_hand or (rules.survival_mode and (RULES.CARRY.selected_rod(rules.living("local"))>=0 or not RULES.CARRY.selected_stack_kind(rules.living("local")).is_empty())): return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
@@ -1594,12 +1594,16 @@ func update_feedback(dt: float) -> void:
 		if notice_time<=0: notice.text=""
 
 const FIRST_PERSON_HANDS = preload("res://game/first_person_hands.gd")
+const HELD_RESOURCE = preload("res://game/held_resource.gd")
 
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
-	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
-	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
+	var resource: String=player.held_resource
+	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
+	reticle.update_state(player.aim_blend,player.tool_mode or player.empty_hand,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
 	var key: String="%s_%d" % [rules.tool_kind("local"),rules.effective_tool_tier("local")] if player.tool_mode else str(data.get("weapon","pistol"))
+	if not resource.is_empty(): key="resource:"+resource
+	elif player.empty_hand: key="empty"
 	if key==player.current_model:
 		if is_instance_valid(player.hand_rig):
 			player.hand_rig.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
@@ -1611,7 +1615,13 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		player.viewmodel.remove_child(child)
 		child.queue_free()
 	var tool_grip: Vector3=Vector3.ZERO
-	if key=="rod_0":
+	if key=="empty": return
+	if key.begins_with("resource:"):
+		var prop := HELD_RESOURCE.new()
+		player.viewmodel.add_child(prop)
+		prop.configure(resource)
+		tool_grip=HELD_RESOURCE.GRIP
+	elif key=="rod_0":
 		var rod:=Node3D.new()
 		player.viewmodel.add_child(rod)
 		rod.rotation_degrees=Vector3(-35,0,-12)

@@ -16,6 +16,8 @@ const AMBIENT_AUDIO = preload("res://game/ambient_audio.gd")
 var ambient_audio
 const ZOMBIE_AUDIO = preload("res://game/zombie_audio.gd")
 var zombie_audio
+const VEHICLE_AUDIO = preload("res://game/vehicle_audio.gd")
+var vehicle_audio
 var ambient_sun_energy := 0.0
 var live_fx: Array[Node3D] = []
 var network
@@ -327,6 +329,8 @@ func start_match(replica: bool) -> void:
 		add_child(ambient_audio)
 		zombie_audio=ZOMBIE_AUDIO.new()
 		add_child(zombie_audio)
+		vehicle_audio=VEHICLE_AUDIO.new()
+		add_child(vehicle_audio)
 	if network.dedicated:
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
@@ -724,6 +728,10 @@ func _process(dt: float) -> void:
 		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
 		if is_instance_valid(survival):
 			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)
+	if is_instance_valid(vehicle_audio):
+		var current_car: Node3D=player.car if is_instance_valid(player) else null
+		var engine_running := is_instance_valid(current_car) and (not rules.survival_mode or float(current_car.get_meta("fuel",0.0))>0.0)
+		vehicle_audio.update_ride(dt,current_car,engine_running)
 
 func make_headlights(car: Node3D, size: Vector3) -> void:
 	# Kenney car faces +Z, while a Godot spotlight faces -Z.
@@ -1386,6 +1394,8 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		runover(car,obj,id,impact_speed)
 	if actor.is_on_wall(): actor.drive_speed*=0.55
 	car.set_meta("speed",actor.drive_speed)
+	car.set_meta("audio_speed",Vector2(actor.global_position.x-old_pos.x,actor.global_position.z-old_pos.z).length()/maxf(dt,0.001))
+	car.set_meta("audio_throttle",throttle)
 
 func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float) -> void:
 	if client_mode or speed_value<RUNOVER_SPEED or rules.living(driver_id).is_empty(): return
@@ -1428,6 +1438,8 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 		if not exit_found: return false
 	car.set_meta("driver","")
 	car.set_meta("speed",0.0)
+	car.set_meta("audio_speed",0.0)
+	car.set_meta("audio_throttle",0.0)
 	set_vehicle_wheels(car,float(car.get_meta("wheel_spin",0.0)),0.0)
 	parked.set_deferred("collision_layer",1)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
@@ -1481,6 +1493,8 @@ func toggle_vehicle(actor, id: String) -> String:
 	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return "Carro bloqueado"
 	# Reserve before deferred collision changes, including simultaneous requests.
 	chosen.set_meta("driver",id)
+	chosen.set_meta("audio_speed",0.0)
+	chosen.set_meta("audio_throttle",0.0)
 	parked.set_deferred("collision_layer",0)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
 	body.set_deferred("shape",driving_shape)

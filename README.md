@@ -1,3 +1,9 @@
+# Dead Harvest 0.50 — Audio dos veículos
+
+**0.50:** partida, motor contínuo e rodagem em 3D para o veículo ocupado localmente. O tom varia com modelo, velocidade e acelerador; a rodagem acompanha o deslocamento real. O motor silencia quando falta combustível, e os sons são interrompidos ao sair. Três fontes reutilizáveis, volume geral existente. Sons sintéticos provisórios; física, combustível e salvamentos mantidos. Testes no Godot e avaliação auditiva pendentes. Ver `CHANGELOG_0.50.md`.
+
+## Histórico 0.49
+
 # Dead Harvest 0.49 — Áudio dos zumbis
 
 **0.49:** rosnados, alerta, ataque, dano e morte têm efeitos sintéticos originais em 3D. Oito fontes reutilizáveis limitam o custo de hordas; eventos críticos têm prioridade sobre rosnados. Cada tipo de zumbi tem uma variação de tom. O volume geral controla esses sons. Nenhuma alteração de IA, combate ou salvamentos. A avaliação auditiva e os testes no Godot permanecem pendentes. Ver `CHANGELOG_0.49.md`.

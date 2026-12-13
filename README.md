@@ -2,6 +2,8 @@
 
 **0.74:** reduz o trabalho repetido na interface. Minimap atualizado aproximadamente 12 vezes por segundo, separado da simulação física. Mira redesenhada apenas quando seu estado visual muda; mira e disparos mantêm a precisão original. Reconciliação do inventário usa comparação exata dos campos relevantes e cópia profunda após mudanças; a rotina original continua responsável por todos os dados. Estilos reutilizados e detalhes do inventário atualizados somente quando abertos. Não há redução da frequência de física, combate ou IA.
 
+**Validação Godot 4.6.2:** 182 scripts verificados, 0 falhas; 24 testes de regressão, 34 verificações de apresentação e 94 verificações de mundo aprovadas. No teste de 60 ticks físicos, o minimapa solicitou 12 redesenhos; a mira estática não solicitou redesenhos redundantes em 120 atualizações. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49179520615). FPS e consumo de recursos no Windows ainda não medidos.
+
 [Notas da versão 0.74](docs/CHANGELOG_0.74.md)
 
 # Dead Harvest 0.73 — Interface de sobrevivência

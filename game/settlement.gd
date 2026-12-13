@@ -2,12 +2,14 @@ extends RefCounted
 ## Abandoned exploration sites; no live town or commerce.
 const LEGACY_LAYOUT := 1
 const EXPANDED_LAYOUT := 2
-const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica"]
-const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6}]
-const SITE_XP := [25,25,25,30,35,40]
+const RURAL_LAYOUT := 3
+const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada"]
+const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6}]
+const SITE_XP := [25,25,25,30,35,40,30,35,30]
 
 static func site_limit(layout_version: int) -> int:
-	return SITE_NAMES.size() if layout_version>=EXPANDED_LAYOUT else 3
+	if layout_version>=RURAL_LAYOUT: return SITE_NAMES.size()
+	return 6 if layout_version>=EXPANDED_LAYOUT else 3
 
 static func reward_for(id: int) -> Dictionary:
 	if id<0 or id>=SITE_LOOT.size(): return {}
@@ -45,9 +47,12 @@ func cabin(parent: Node3D, tint: Color) -> void:
 
 # Separate deterministic planning from rendering so it can be tested headlessly.
 static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array[Dictionary]:
+	# Keep layout 1/2 sampling exactly as it was; layout 3 appends to layout 2.
 	var result: Array[Dictionary]=[]
+	if layout_version>=RURAL_LAYOUT:
+		result=choose_sites(terrain,seed_value,EXPANDED_LAYOUT)
 	var rng := RandomNumberGenerator.new()
-	rng.seed=seed_value ^ 712657
+	rng.seed=seed_value ^ (194731 if layout_version>=RURAL_LAYOUT else 712657)
 	var limit := site_limit(layout_version)
 	var attempts := 4000 if layout_version>=EXPANDED_LAYOUT else 1600
 	for attempt in range(attempts):
@@ -57,7 +62,7 @@ static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array
 		var area := Rect2(at.x-5,at.z-5,10,10)
 		if not terrain.flat_area(area): continue
 		var spaced := true
-		var spacing := 35.0 if result.size()<3 else 27.0
+		var spacing := 35.0 if result.size()<3 else (22.0 if layout_version>=RURAL_LAYOUT and result.size()>=6 else 27.0)
 		for site in result:
 			if at.distance_to(site.at)<spacing: spaced=false
 		if not spaced: continue
@@ -91,6 +96,33 @@ func render_site(node: Node3D, index: int) -> void:
 		world.box(node,Vector3(0,2.72,-0.8),Vector3(6.3,0.2,3.6),Color("3d4546"),true)
 		world.model(node,"res://assets/survival/Battery_Big.fbx",Vector3(-1.7,0,-1.4),0.85)
 		world.model(node,"res://assets/survival/PropaneTank.fbx",Vector3(1.7,0,-1.4),0.95)
+	elif index==6:
+		# Open-front farm shed; side equipment leaves a clear route to the cache.
+		part(node,Vector3(0,1.3,-2.5),Vector3(6,2.6,0.22),Color("826747"))
+		for x in [-2.8,2.8]:
+			part(node,Vector3(x,1.3,-0.8),Vector3(0.24,2.6,3.4),Color("826747"))
+			part(node,Vector3(x,1.3,2.4),Vector3(0.25,2.6,0.25),Color("5e4836"))
+		world.box(node,Vector3(0,2.76,0),Vector3(6.4,0.25,5.4),Color("555b53"),true)
+		world.model(node,"res://assets/survival/Shovel.fbx",Vector3(-1.9,0,-1.4),0.95)
+		world.model(node,"res://assets/survival/WoodLog.fbx",Vector3(1.9,0,-1.4),0.45)
+	elif index==7:
+		# Low barricades and a radio shelter, not an inaccessible elevated tower.
+		part(node,Vector3(0,1.25,-2.5),Vector3(5.8,2.5,0.24),Color("626960"))
+		for x in [-2.7,2.7]:
+			part(node,Vector3(x,0.6,0),Vector3(0.55,1.2,4.5),Color("79786d"))
+		world.box(node,Vector3(0,2.62,-1.6),Vector3(5.9,0.23,2.0),Color("444b45"),true)
+		part(node,Vector3(-1.7,0.45,-1.6),Vector3(1.2,0.9,0.65),Color("544c3d"))
+		world.model(node,"res://assets/survival/Radio.fbx",Vector3(-1.7,0.9,-1.6),0.38)
+		world.model(node,"res://assets/survival/GasCan.fbx",Vector3(1.7,0,-1.5),0.48)
+	elif index==8:
+		cabin(node,Color("9a8875"))
+		# Shelves sit against the rear/side walls, away from the entrance.
+		for x in [-2.15,2.15]:
+			part(node,Vector3(x,0.65,-1.5),Vector3(0.75,1.3,1.4),Color("62594c"))
+			world.box(node,Vector3(x,1.38,-1.5),Vector3(0.85,0.16,1.5),Color("b5a58f"))
+		world.model(node,"res://assets/survival/Can_Closed.fbx",Vector3(-2.15,1.46,-1.5),0.22)
+		world.model(node,"res://assets/survival/WaterBottle_1.fbx",Vector3(2.15,1.46,-1.5),0.28)
+		world.box(node,Vector3(0,2.62,2.63),Vector3(1.6,0.26,0.08),Color("b6a36d"))
 	label_at(node,Vector3(0,3.25,2.5),SITE_NAMES[index],Color("e5b18a"))
 
 func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:

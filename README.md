@@ -1,3 +1,7 @@
+# Dead Harvest 0.61 — Exploração rural
+
+**0.61:** até nove locais em mundos novos: galpão agrícola, posto de vigilância e mercearia saqueada. Layout 3 preserva o prefixo do layout 2; salvamentos antigos mantêm seus locais originais. Recompensas específicas, XP e marcadores existentes. Ver `CHANGELOG_0.61.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.60 — Texturas das construções
 
 **0.60:** texturas procedurais originais de madeira e metal, UVs repetíveis por dimensão e veios alinhados às tábuas. Materiais compartilhados por recurso de textura; desgaste e prévia translúcida preservados. Geometria, colisões, receitas e salvamento 19 inalterados. Ver `CHANGELOG_0.60.md`. Testes no Godot pendentes.

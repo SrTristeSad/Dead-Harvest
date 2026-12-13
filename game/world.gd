@@ -1617,8 +1617,8 @@ func update_interaction_hint(dt: float) -> void:
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
 			var cost := BUILD.repair_cost(piece.kind,piece.hp)
-			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
-			if piece.kind in [6,BUILD.DOOR]:
+			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind)]
+			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
 				else: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
@@ -2238,7 +2238,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
-	if kind>=5 and kind!=BUILD.DOOR and level!=0: return "Defesa apenas no solo"
+	if kind>=5 and not BUILD.is_door(kind) and level!=0: return "Defesa apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
@@ -2251,7 +2251,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var nearest_y := clampf(pos.y,low,high)
 	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
 	if int(rules.living(id).get("wood",0))<BUILD.COSTS[kind]: return "Madeira insuficiente"
-	if kind in [7,8] and int(rules.living(id).get("iron",0))<6: return "Precisa de 6 ferro"
+	if int(rules.living(id).get("iron",0))<BUILD.iron_cost(kind): return "Precisa de %d ferro" % BUILD.iron_cost(kind)
 	if kind==8 and int(rules.living(id).get("copper",0))<4: return "Precisa de 4 cobre"
 	var count := 0
 	for piece in build_pieces:
@@ -2297,13 +2297,13 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	var error := build_error(actor,id,cell,kind,turn,level)
 	if not error.is_empty(): return error
 	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
-	if kind in [7,8]: rules.players[id].iron-=6
+	if BUILD.iron_cost(kind)>0: rules.players[id].iron-=BUILD.iron_cost(kind)
 	if kind==8: rules.players[id].copper-=4
 	var placed := spawn_build_piece(cell,kind,turn,id,level)
 	if is_instance_valid(placed): structure_sound("place",placed.global_position+Vector3.UP*0.7)
 	if rules.survival_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
-	return "%s construída! -%d madeira" % [BUILD.NAMES[kind],BUILD.COSTS[kind]]
+	return "%s construída! -%s" % [BUILD.NAMES[kind],BUILD.cost_text(kind)]
 
 func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0) -> Node3D:
 	if not BUILD.valid(cell,kind,turn,level): return null
@@ -2373,7 +2373,7 @@ func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3) -> Node3
 	var best: Node3D
 	var distance := BUILD.MAINTENANCE_REACH
 	for piece in build_pieces:
-		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.kind not in [6,BUILD.DOOR] or not piece.gate_open: continue
+		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or (piece.kind!=6 and not BUILD.is_door(piece.kind)) or not piece.gate_open: continue
 		var delta: Vector3=piece.global_position+Vector3.UP*1.05-origin
 		if delta.length()>distance or delta.normalized().dot(direction)<0.65: continue
 		if not clear_shot(actor,piece): continue
@@ -2439,11 +2439,14 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	if command=="repair_piece":
 		var cost := BUILD.repair_cost(piece.kind,piece.hp)
 		if cost==0: return "Estrutura intacta"
-		if not rules.pay_wood(id,cost): return "Madeira insuficiente"
+		var material := BUILD.repair_material(piece.kind)
+		var state: Dictionary=rules.living(id)
+		if int(state.get(material,0))<cost: return "%s insuficiente" % BUILD.repair_label(piece.kind).capitalize()
+		state[material]=int(state.get(material,0))-cost
 		piece.set_health(BUILD.HEALTH[piece.kind])
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
-		return "Reparada! -%d madeira" % cost
-	if command=="edit_piece" and piece.kind==BUILD.DOOR:
+		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind)]
+	if command=="edit_piece" and BUILD.is_door(piece.kind):
 		if piece.door_moving: return "Porta bloqueada: libere o arco" if piece.door_blocked else "Porta em movimento"
 		if door_sweep_occupied(piece): return "Porta bloqueada"
 		var opening: bool=not piece.gate_open
@@ -2488,7 +2491,7 @@ func update_build_preview() -> void:
 	build_preview.show()
 	var error := build_error(player,"local",cell,kind,turn,level)
 	build_preview.set_valid(error.is_empty())
-	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind]+(" (+6 ferro +4 cobre)" if kind==8 else (" (+6 ferro)" if kind==7 else "")),level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
+	interaction_hint.text="%s • andar %d • %s | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind],level+1,BUILD.cost_text(kind),"CLIQUE para construir" if error.is_empty() else error]
 
 func submit_build() -> void:
 	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return

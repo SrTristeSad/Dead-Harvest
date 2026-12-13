@@ -40,7 +40,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	timber_material.albedo_color=Color("b88955")
 	timber_material.roughness=0.95
 	trim_material=StandardMaterial3D.new()
-	trim_material.albedo_color=Color("515955") if kind in [7,8] else Color("755033")
+	trim_material.albedo_color=Color("515955") if kind in [7,8,LAYOUT.REINFORCED_DOOR] else Color("755033")
 	trim_material.roughness=0.9
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
@@ -87,7 +87,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			for x in [-1.0,1.0]:
 				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
 
-	if kind==LAYOUT.DOOR:
+	if LAYOUT.is_door(kind):
 		make_door()
 
 	if kind==8:
@@ -110,6 +110,17 @@ func make_door() -> void:
 		board(door_panel,Vector3(0,y,0),Vector3(size.x,0.14,0.22),trim_material)
 	for z in [-0.15,0.15]:
 		board(door_panel,Vector3(0.63,-0.1,z),Vector3(0.13,0.08,0.12),trim_material)
+	if kind==LAYOUT.REINFORCED_DOOR:
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color=Color("626b70")
+		steel.metallic=0.65
+		steel.roughness=0.78
+		for z in [-0.095,0.095]:
+			for y in [-0.49,0.49]:
+				board(door_panel,Vector3(0,y,z),Vector3(size.x-0.05,0.94,0.025),steel)
+			for x in [-0.70,0.70]:
+				for y in [-0.86,-0.12,0.12,0.86]:
+					board(door_panel,Vector3(x,y,z*1.15),Vector3(0.07,0.07,0.025),trim_material)
 	if not preview:
 		door_collision=CollisionShape3D.new()
 		var shape := BoxShape3D.new()
@@ -125,7 +136,7 @@ func apply_door_angle(angle: float) -> void:
 
 # Immediate setter is reserved for restore and existing scripted callers.
 func set_door_open(value: bool) -> void:
-	if kind!=LAYOUT.DOOR or preview or not is_instance_valid(door_panel): return
+	if not LAYOUT.is_door(kind) or preview or not is_instance_valid(door_panel): return
 	gate_open=value
 	door_target=PI/2.0 if value else 0.0
 	door_moving=false
@@ -134,7 +145,7 @@ func set_door_open(value: bool) -> void:
 	if is_instance_valid(world): world.navigation_dirty=true
 
 func begin_door_motion(value: bool) -> void:
-	if kind!=LAYOUT.DOOR or preview or door_moving: return
+	if not LAYOUT.is_door(kind) or preview or door_moving: return
 	door_target=PI/2.0 if value else 0.0
 	door_moving=not is_equal_approx(door_angle,door_target)
 	door_blocked=false
@@ -152,7 +163,7 @@ func door_motion_record() -> Array:
 	return [door_angle,door_target] if door_moving else []
 
 func restore_door_motion(record: Array) -> void:
-	if kind!=LAYOUT.DOOR or record.size()!=2: return
+	if not LAYOUT.is_door(kind) or record.size()!=2: return
 	var angle := float(record[0])
 	var target := float(record[1])
 	if not is_finite(angle) or not is_finite(target): return
@@ -210,7 +221,7 @@ func nav_rects() -> Array:
 		var sz: Vector3=p[1]
 		var size := Vector2(sz.x,sz.z) if turn%2==0 else Vector2(sz.z,sz.x)
 		result.append(Rect2(Vector2(point.x,point.z)-size/2,size))
-	if kind==LAYOUT.DOOR and is_instance_valid(door_panel):
+	if LAYOUT.is_door(kind) and is_instance_valid(door_panel):
 		# Reserve the swing envelope while moving (including a blocked pause).
 		# Rebuild navigation only at start/end, not on every animation frame.
 		var angles: Array[float]=[door_angle]

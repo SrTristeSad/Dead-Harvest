@@ -380,7 +380,7 @@ func sync_entities(entities: Array) -> void:
 			n.set_health(e[6])
 			if e.size()>8 and n.gate_open!=bool(e[8]):
 				if n.kind==6: n.set_gate_open(bool(e[8]))
-				elif n.kind==BUILD.DOOR: n.set_door_open(bool(e[8]))
+				elif BUILD.is_door(n.kind): n.set_door_open(bool(e[8]))
 		if e[1]=="mob":
 			n.hp=e[5]
 			n.hp_bar.scale.x=maxf(0.001,float(n.hp)/n.max_hp)

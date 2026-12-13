@@ -642,7 +642,7 @@ func tick(dt: float) -> void:
 			var target: Node3D
 			var best := 35.0
 			for piece in world.build_pieces:
-				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4] or (piece.kind in [6,world.BUILD.DOOR] and piece.gate_open and not piece.door_moving): continue
+				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4] or ((piece.kind==6 or world.BUILD.is_door(piece.kind)) and piece.gate_open and not piece.door_moving): continue
 				var distance: float=piece.position.distance_to(world.player.position)
 				if distance<best:
 					best=distance
@@ -709,7 +709,7 @@ func save_world(notify: bool=true) -> bool:
 	for piece in world.build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			var entry: Array=[piece.cell,piece.kind,piece.turn,piece.level,piece.hp,piece.gate_open]
-			if piece.kind==world.BUILD.DOOR and piece.door_moving: entry.append(piece.door_motion_record())
+			if world.BUILD.is_door(piece.kind) and piece.door_moving: entry.append(piece.door_motion_record())
 			pieces.append(entry)
 	var crop_records: Array=[]
 	for plot in plots: crop_records.append([plot.pos,plot.planted,plot.kind])
@@ -782,7 +782,7 @@ func restore(record: Dictionary) -> void:
 			piece.set_health(int(item[4]))
 			if item.size()>5:
 				if piece.kind==6: piece.set_gate_open(bool(item[5]))
-				elif piece.kind==world.BUILD.DOOR:
+				elif world.BUILD.is_door(piece.kind):
 					piece.set_door_open(bool(item[5]))
 					if item.size()>6 and item[6] is Array: piece.restore_door_motion(item[6])
 	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")

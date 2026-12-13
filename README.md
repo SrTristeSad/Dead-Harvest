@@ -1,3 +1,7 @@
+# Dead Harvest 0.54 — Portas reforçadas
+
+**0.54:** nova peça de porta reforçada (18 madeiras + 10 ferros, 340 HP), com placas metálicas, reparo por ferro (40 HP por unidade), mesmas regras de movimento, obstáculos e salvamento da porta de madeira. IDs anteriores mantidos; seleção V e menu de construção. Testes no Godot pendentes. Ver `CHANGELOG_0.54.md`.
+
 # Dead Harvest 0.53 — Portas animadas
 
 **0.53:** portas giram progressivamente em 0,45 s, com colisão acompanhando a folha. O movimento pausa ao detectar obstáculos no trecho seguinte e retoma quando liberado. A verificação inclui móveis e recursos com colisão. A navegação reserva o arco durante o movimento, e o salvamento registra ângulo e destino quando a porta está em transição. G continua alternando portas paradas; novas interações durante a animação não reiniciam o movimento. Portões antigos mantêm a mecânica original. Testes no Godot pendentes. Ver `CHANGELOG_0.53.md`.

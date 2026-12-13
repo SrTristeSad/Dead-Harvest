@@ -233,6 +233,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	return {"kind":kind,"amount":amount,"left":left-amount}
 
 const LOOT = preload("res://game/loot.gd")
+const VEST_MODEL = preload("res://game/vest_model.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
 var evolution_panel: PanelContainer
@@ -2434,6 +2435,7 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	if not network.dedicated:
 		if model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
 			box(crate,Vector3(0,0.23,0),Vector3(0.65,0.46,0.50),Color("a17c46"))
+		refresh_loot_vest(crate)
 		var label := Label3D.new()
 		label.text="SUPRIMENTOS" if supply else ("ITENS" if items.has("equipment") else "RECURSOS")
 		label.position=Vector3(0,0.78,0)
@@ -2443,6 +2445,24 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 		label.modulate=Color("f7d68b")
 		crate.add_child(label)
 	return crate
+
+# The visual is derived from the sanitized loot payload, including after restore.
+func refresh_loot_vest(crate: Node3D) -> void:
+	if network.dedicated: return
+	var previous := crate.get_node_or_null("VestDisplay")
+	if is_instance_valid(previous):
+		crate.remove_child(previous)
+		previous.queue_free()
+	var equipment: Dictionary=crate.get_meta("loot",{}).get("equipment",{})
+	if equipment.get("kind","")!="armor": return
+	var vest := VEST_MODEL.new()
+	vest.name="VestDisplay"
+	crate.add_child(vest)
+	vest.configure(int(equipment.tier),int(equipment.wear))
+	# Lay the vest on the crate, front facing up, without a collision body.
+	vest.scale=Vector3.ONE*0.68
+	vest.rotation.x=-PI/2.0
+	vest.position=Vector3(0,0.56,0.19)
 
 func discard_loot(crate: Node3D) -> void:
 	loot_crates.erase(crate)
@@ -2537,6 +2557,7 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if rules.survival_mode and id=="local" and is_instance_valid(inventory): inventory.apply_selected()
 	if not remaining.is_empty():
 		crate.set_meta("loot",remaining)
+		refresh_loot_vest(crate)
 		return "+ " + LOOT.describe(taken)+" | restante na caixa"
 	if rules.survival_mode and (bool(crate.get_meta("supply")) or float(crate.get_meta("expiry"))>0): rules.gain(state,5,0)
 	# Remove synchronously from the authority list before another request runs.

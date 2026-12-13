@@ -7,6 +7,10 @@ const CARRY = preload("res://game/carry_slots.gd")
 const LOOT = preload("res://game/loot.gd")
 const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
 const PROTECTION_TEXTURES = [preload("res://assets/ui/armor.svg"),preload("res://assets/ui/vest_improvised.svg"),preload("res://assets/ui/vest_ballistic.svg")]
+const VEST_MODEL = preload("res://game/vest_model.gd")
+var vest_view: SubViewport
+var vest_preview: VEST_MODEL
+var vest_preview_key: Vector2i = Vector2i(-1,-1)
 var carry_buttons: Array[Button]=[]
 var carry_grid: GridContainer
 var reserve_title: Label
@@ -236,6 +240,7 @@ func _ready() -> void:
 	var torso := HBoxContainer.new()
 	body.add_child(torso)
 	details.armor_icon=icon_rect(torso,"armor",36)
+	make_vest_preview(torso)
 	details.armor_slot=label(torso,"Torso vazio",16)
 	details.armor_slot.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	add_button(torso,"armor_remove","Retirar",select_armor.bind(0))
@@ -549,6 +554,52 @@ func select_armor(tier: int) -> void:
 		update_view()
 	else: world.message("Sem espaço para guardar a proteção equipada.")
 
+# An isolated, on-demand preview: never renders the game world a second time.
+func make_vest_preview(parent: Control) -> void:
+	var container := SubViewportContainer.new()
+	container.custom_minimum_size=Vector2(136,104)
+	container.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	container.stretch=false
+	parent.add_child(container)
+	vest_view=SubViewport.new()
+	vest_view.size=Vector2i(136,104)
+	vest_view.own_world_3d=true
+	vest_view.transparent_bg=true
+	vest_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	container.add_child(vest_view)
+	var camera := Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.size=0.76
+	vest_view.add_child(camera)
+	camera.position=Vector3(0.72,0.55,1.5)
+	camera.look_at(Vector3(0,0.28,0),Vector3.UP)
+	camera.current=true
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees=Vector3(-35,-25,0)
+	light.light_energy=1.2
+	vest_view.add_child(light)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees=Vector3(-20,135,0)
+	fill.light_energy=0.6
+	vest_view.add_child(fill)
+	vest_preview=VEST_MODEL.new()
+	vest_view.add_child(vest_preview)
+	container.hide()
+
+func refresh_vest_preview(tier: int, wear: int) -> void:
+	if not is_instance_valid(vest_view): return
+	var container: Control=vest_view.get_parent() as Control
+	container.visible=opened and tier>0
+	if not container.visible:
+		vest_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		vest_preview_key=Vector2i(-1,-1)
+		return
+	var key := Vector2i(tier,wear)
+	if key==vest_preview_key: return
+	vest_preview_key=key
+	vest_preview.configure(tier,wear)
+	vest_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+
 func refresh_armor_slot(can_equip: bool) -> void:
 	var active: int=world.rules.armor_tier("local")
 	var remaining: int=world.rules.armor_remaining("local")
@@ -557,6 +608,11 @@ func refresh_armor_slot(can_equip: bool) -> void:
 	details.armor_icon.texture=PROTECTION_TEXTURES[active]
 	details.armor_slot.tooltip_text=RULES.PROTECTION.description(active)
 	var piece: Dictionary=CARRY.armor_item(carry_state(),slot_key(move_from))
+	var preview_tier: int=int(piece.get("tier",active))
+	var preview_wear: int=int(piece.get("wear",int(RULES.ARMOR_LIFE[active])-remaining))
+	refresh_vest_preview(preview_tier,preview_wear)
+	if not piece.is_empty():
+		details.armor_slot.text+="\nPrévia: "+RULES.ARMOR_NAMES[preview_tier]
 	buttons.armor_equip.disabled=not can_equip or piece.is_empty()
 	buttons.armor_equip.text="Vestir item selecionado" if piece.is_empty() else "Vestir "+RULES.ARMOR_NAMES[int(piece.tier)]
 
@@ -658,6 +714,7 @@ func open() -> void:
 func close() -> void:
 	if not opened: return
 	opened=false
+	refresh_vest_preview(0,0)
 	move_from=-1
 	panel.hide()
 	quick.show()

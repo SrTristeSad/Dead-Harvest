@@ -1,3 +1,9 @@
+# Dead Harvest 0.46 — Modelos de coletes
+
+**0.46:** coletes improvisado e balístico têm modelos 3D procedurais distintos, com painéis de tecido, alças, placas e bolsos. Tab mostra prévia da proteção equipada ou da peça selecionada na mochila, com aparência escurecida conforme o desgaste. A prévia usa um SubViewport isolado, atualizado sob demanda. Caixas com coletes descartados mostram a peça sobre a tampa; a representação é removida se a peça for recolhida, inclusive em retirada parcial. Não altera receitas, atributos, espaços, colisões, IDs ou salvamento 18. Não há avatar vestido completo; os modelos são provisórios. Testes de execução pendentes.
+
+## Histórico 0.45
+
 # Dead Harvest 0.45 — Ferramenta na segunda mão
 
 **0.45:** clique esquerdo usa o equipamento ativo; botão direito usa o machado ou picareta do outro espaço das mãos, se disponível. A mira de armas permanece no botão direito. A vara de pesca reserva ambas as mãos. Q continua alternando as mãos e girando a construção. Os dois golpes compartilham 0,45 s de intervalo; não há ataque simultâneo. A ferramenta secundária utiliza a coleta, dano, alcance e desgaste próprios sem trocar o espaço selecionado. A pose da segunda mão é independente. Salvamento 18 mantido. Testes de execução no Godot pendentes.

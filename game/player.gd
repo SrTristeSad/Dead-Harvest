@@ -219,7 +219,7 @@ func drive_camera(dt: float) -> void:
 	if camera.global_position.distance_to(focus)>0.05: camera.look_at(focus)
 
 func update_aim(dt: float) -> void:
-	var active := not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not is_instance_valid(car) and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not is_instance_valid(car) and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	aim_blend=move_toward(aim_blend,1.0 if active else 0.0,dt*7.0)
 	camera.fov=lerpf(HIP_FOV,AIM_FOV,aim_blend)
 	# Separate pivot: recoil/swing tweens never override aim alignment.
@@ -252,7 +252,7 @@ func _physics_process(dt: float) -> void:
 	if vehicle_transition:
 		vehicle_transition=false
 		return
-	var captured:=not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var captured: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	var x := ((1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)) if captured else 0.0
 	var z := ((1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0)) if captured else 0.0
 	var driving := is_instance_valid(car)

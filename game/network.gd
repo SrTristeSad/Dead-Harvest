@@ -252,7 +252,7 @@ func send_input(dt: float) -> void:
 	if input_timer<0.04: return
 	input_timer=fmod(input_timer,0.04)
 	var p=world.player
-	var captured:=not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var captured: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	var move:=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))) if captured else Vector2.ZERO
 	input_state.rpc_id(1,move,p.rotation.y,p.camera.rotation.x,captured and Input.is_physical_key_pressed(KEY_SPACE),captured and not p.build_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),p.tool_mode,p.tap_serial,p.flashlight_enabled)
 

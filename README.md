@@ -1,4 +1,4 @@
-# Dead Harvest 0.11 — Carvao e aco
+# Dead Harvest 0.12 — Equipamentos e reparos
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -42,3 +42,10 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Ferramenta de aco: bancada, nivel 5, ferramenta de ferro, 6 madeira + 9 aco. Aumenta dano base e rendimento em relacao ao ferro.
 - Materiais integrados a mochila, baus, perda por morte, coleta e salvamento. O tipo de cada deposito e o produto da fornalha sao salvos. Um mundo anterior recebe depositos de carvao ao carregar e preserva ferro e construcoes; faca backup antes, pois a versao 0.10 nao le o novo formato de depositos.
 - Teste de regras: `godot --headless --path . -s tests/metals_011_test.gd`. Ainda nao executado neste ambiente. Cobre e armaduras continuam pendentes.
+
+## Mudancas 0.12
+
+- Armaduras de ferro (nivel 3, ferramenta de ferro, 18 ferro + 4 madeira) e aco (nivel 6, ferramenta de aco, 12 aco + 6 madeira). Fabricacao e reparo exclusivamente na bancada F8. A armadura superior substitui a anterior e equipa automaticamente. Reducao de dano de 25% ou 40% (arredondada, minimo 1 dano), limitada pela durabilidade restante (100 ou 220 pontos absorvidos). Nao protege de fome/sede. Nao ha modelo visual de armadura nesta versao.
+- Ferramentas de pedra, ferro e aco: 90/180/300 acertos uteis respectivamente. Ao esgotar, usa reserva de madeira (pedra desgastada) ou pedra (ferro/aco desgastados); a reserva nao se desgasta e permite obter material de reparo. A bancada restaura a ferramenta avancada, com custo proporcional ao desgaste: ate 4 pedra, 6 ferro ou 4 aco. Armaduras custam ate 8 ferro ou 6 aco para reparo. Reparos nao rendem XP.
+- Mochila Tab e bancada exibem durabilidade; HUD mostra usos restantes ou reserva basica. Equipamentos e desgaste sobrevivem a morte e salvamento. Dados anteriores sem desgaste recebem valores iniciais (sem armadura, ferramentas existentes intactas).
+- Teste novo: `godot --headless --path . -s tests/equipment_012_test.gd`. Nao executado neste ambiente. Valores de balanceamento provisorios.

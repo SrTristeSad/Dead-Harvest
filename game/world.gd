@@ -112,7 +112,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 			amount=mini(left,rules.stone_amount(id))
 			ok=rules.gather_stone(id,amount)
 		"ore","coal":
-			if rules.tool_tier(id)<1: return {"requires_stone":true}
+			if rules.effective_tool_tier(id)<1: return {"requires_stone":true}
 			amount=mini(left,rules.mining_amount(id))
 			ok=rules.mine_coal(id,amount) if kind=="coal" else rules.mine_raw(id,amount)
 	if not ok: return {}
@@ -875,9 +875,13 @@ func attack(pick: bool) -> void:
 		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma no menu N")
 		elif not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
 		return
-	if pick: animate_pick()
+	var worn_out: bool=false
+	if pick:
+		animate_pick()
+		worn_out=bool(event.get("hit",false)) and rules.wear_tool("local")
 	else: player.kick_weapon()
 	publish_attack(event)
+	if worn_out: message("Ferramenta desgastada! Reserva basica ativa. Repare na bancada (F8).")
 	refresh()
 
 func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direction: Vector3, pick: bool) -> Dictionary:
@@ -911,7 +915,7 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 		event.hit=rules.gather_stone(id)
 		if event.hit: event.stone_gain=rules.stone_amount(id)
 	elif pick and target.has_meta("iron_node"):
-		if rules.survival_mode and rules.tool_tier(id)==0:
+		if rules.survival_mode and rules.effective_tool_tier(id)==0:
 			event.hit=rules.gather_stone(id)
 			if event.hit: event.stone_gain=rules.stone_amount(id)
 		else:
@@ -990,10 +994,12 @@ func mob_dead(a, killer: String) -> void:
 		if not a.get_meta("raid",false): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
 		if killer == "local": message("Zumbi eliminado | +12 XP")
 	refresh()
-func hurt_player(amount: int, killer: String = "") -> void:
+func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void:
 	if safe>0: return
 	damage_flash=0.22
-	var died=rules.hurt("local", amount, killer)
+	var armor_before: int=rules.armor_remaining("local")
+	var died=rules.hurt("local", amount, killer,use_armor)
+	if armor_before>0 and rules.armor_remaining("local")==0: message("Armadura danificada! Repare na bancada (F8).")
 	if died==true:
 		drop_death_loot("local",player.global_position)
 		loot_requested=false
@@ -1002,7 +1008,7 @@ func hurt_player(amount: int, killer: String = "") -> void:
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","skills","skill_points"]: rules.players["local"][key]=old[key]
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","skills","skill_points","tool_wear","armor_tier","armor_wear"]: rules.players["local"][key]=old.get(key,0)
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
 		rules.players["local"].ammo=0
@@ -1341,8 +1347,8 @@ func update_interaction_hint(dt: float) -> void:
 		var kind := str(resource_nodes[key].kind)
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else "Minerio bruto"))
 		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
-		if kind in ["ore","coal"] and rules.tool_tier("local")==0:
-			interaction_hint.text=label+" | requer ferramenta de pedra (N)"
+		if kind in ["ore","coal"] and rules.effective_tool_tier("local")==0:
+			interaction_hint.text=label+(" | repare a ferramenta na bancada (F8)" if rules.tool_tier("local")>0 else " | requer ferramenta de pedra (N)")
 		elif player.tool_mode:
 			interaction_hint.text="%s: %d restantes | CLIQUE +%d" % [label,left,mini(left,amount)]
 		else: interaction_hint.text="1: equipar ferramenta | %s" % label
@@ -1354,7 +1360,7 @@ func update_interaction_hint(dt: float) -> void:
 		interaction_hint.text="CLIQUE • +%d pedra" % rules.stone_amount("local") if player.tool_mode else "1 • equipar ferramenta"
 		return
 	if not hit.is_empty() and hit.collider.has_meta("iron_node"):
-		interaction_hint.text=("CLIQUE • +%d pedra | ferramenta de pedra libera ferro" % rules.stone_amount("local") if rules.tool_tier("local")==0 else "CLIQUE • +%d ferro" % rules.mining_amount("local")) if player.tool_mode else "1 • equipar ferramenta para minerar"
+		interaction_hint.text=("CLIQUE • +%d pedra | ferramenta de pedra libera ferro" % rules.stone_amount("local") if rules.effective_tool_tier("local")==0 else "CLIQUE • +%d ferro" % rules.mining_amount("local")) if player.tool_mode else "1 • equipar ferramenta para minerar"
 		return
 
 func update_feedback(dt: float) -> void:
@@ -1372,7 +1378,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode
 	reticle.update_state(player.aim_blend,player.tool_mode,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
-	var key: String="pick_%d" % rules.tool_tier("local") if player.tool_mode else str(data.get("weapon","pistol"))
+	var key: String="pick_%d" % rules.effective_tool_tier("local") if player.tool_mode else str(data.get("weapon","pistol"))
 	if key==player.current_model: return
 	player.current_model=key
 	player.begin_equip()
@@ -1384,7 +1390,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		player.viewmodel.add_child(tool)
 		tool.rotation_degrees=Vector3(8,0,-28)
 		box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
-		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][rules.tool_tier("local")]
+		var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][rules.effective_tool_tier("local")]
 		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
 		for side in [-1.0,1.0]:
 			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
@@ -1599,9 +1605,9 @@ func refresh() -> void:
 	evolution_history.visible=false
 	evolution_history.text=""
 	var upgrade_text := ""
-	var weapon_text: String=str(RULES.TOOL_NAMES[rules.tool_tier("local")]) if player!=null and player.tool_mode else str(data.weapon).to_upper()
+	var weapon_text: String=str(RULES.TOOL_NAMES[rules.effective_tool_tier("local")]) if player!=null and player.tool_mode else str(data.weapon).to_upper()
 	var ammo_text: String="RECARREGANDO %d%%" % roundi(float(data.reload_progress)*100.0) if data.reloading else "%d / %s"%[data.clip,"INF" if data.legend else str(data.ammo)]
-	if player!=null and player.tool_mode: ammo_text="Coleta"
+	if player!=null and player.tool_mode: ammo_text="Coleta | %d usos" % rules.tool_remaining("local") if rules.tool_tier("local")>0 and rules.tool_remaining("local")>0 else "Coleta | reserva basica"
 	if player!=null and player.build_mode:
 		weapon_text="CONSTRUÇÃO"
 		ammo_text="Andar %d | B sair | V peça | Q girar | Z/X altura" % (player.build_level+1)

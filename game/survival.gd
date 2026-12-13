@@ -50,6 +50,7 @@ var forage_cells: Dictionary={}
 var skill_buttons: Dictionary={}
 var gear_buttons: Dictionary={}
 var ammo_button: Button
+var equipment_buttons: Dictionary={}
 var recovered_sites: Array[int]=[]
 var active_shop := ""
 var world
@@ -295,6 +296,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	skill_buttons.clear()
 	gear_buttons.clear()
 	ammo_button=null
+	equipment_buttons.clear()
 	if crafting:
 		for key in RULES.GEAR:
 			var button := Button.new()
@@ -306,6 +308,12 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 			ammo_button.text="Municao: +%d balas / %d ferro" % [RULES.SURVIVAL_AMMO_BATCH,RULES.SURVIVAL_AMMO_COST]
 			ammo_button.pressed.connect(trade.bind("ammo"))
 			column.add_child(ammo_button)
+			for row in [["iron_armor","Armadura de ferro | 18 ferro + 4 madeira | Nv 3"],["steel_armor","Armadura de aco | 12 aco + 6 madeira | Nv 6"],["repair_tool","Reparar ferramenta (custo conforme desgaste)"],["repair_armor","Reparar armadura (custo conforme desgaste)"]]:
+				var equip_button := Button.new()
+				equip_button.text=str(row[1])
+				equip_button.pressed.connect(trade.bind(str(row[0])))
+				column.add_child(equip_button)
+				equipment_buttons[str(row[0])]=equip_button
 		for row in [["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 2 hortalicas (fogueira)","cook_greens"],["Cozinhar 2 cenouras (fogueira)","cook_carrot"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"]]:
 			var button := Button.new()
 			button.text=row[0]
@@ -335,6 +343,15 @@ func update_market() -> void:
 		if is_instance_valid(ammo_button): ammo_button.disabled=not bench_access() or int(p.iron)<RULES.SURVIVAL_AMMO_COST
 		market_status.text="Madeira %d | Pedra %d | Ferro %d | Minerio %d | Nivel %d\n%s | Bancada: %s | Comida %d | Balas %d\nHortalicas %d | Cenouras %d | Tomates %d | Peixes %d | Ovos %d" % [int(p.wood),int(p.stone),int(p.iron),int(p.get("raw_iron",0)),int(p.level),RULES.TOOL_NAMES[world.rules.tool_tier("local")],"em uso" if bench_access() else ("proxima: mire e use F8" if near_bench() else "distante (F8)"),int(p.food),int(p.ammo),crops,crop_count("carrot"),crop_count("tomato"),homestead.fish,homestead.eggs]
 		market_status.text+="\nCarvao %d | Aco %d" % [int(p.get("coal",0)),int(p.get("steel",0))]
+		market_status.text+="\n"+world.rules.equipment_status("local")
+		for key in equipment_buttons:
+			var disabled: bool=not bench_access()
+			if key in RULES.ARMOR_RECIPES:
+				var recipe: Dictionary=RULES.ARMOR_RECIPES[key]
+				disabled=disabled or world.rules.armor_tier("local")>=int(recipe.tier) or int(p.level)<int(recipe.level) or world.rules.tool_tier("local")<int(recipe.tool) or int(p.wood)<int(recipe.wood) or int(p.iron)<int(recipe.iron) or int(p.steel)<int(recipe.steel)
+			elif key=="repair_tool": disabled=disabled or int(p.get("tool_wear",0))<=0
+			elif key=="repair_armor": disabled=disabled or int(p.get("armor_wear",0))<=0
+			equipment_buttons[key].disabled=disabled
 		for key in gear_buttons:
 			var r: Dictionary=RULES.GEAR[key]
 			var owned: bool=key in p.owned_weapons or (key=="stone_tool" and world.rules.tool_tier("local")>=1) or (key=="iron_tool" and world.rules.tool_tier("local")>=2) or (key=="steel_tool" and world.rules.tool_tier("local")>=3)
@@ -358,6 +375,12 @@ func trade(kind: String) -> void:
 		trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
 		if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
 		elif key in ["stone_tool","iron_tool","steel_tool"]: world.player.tool_mode=true
+	elif active_shop=="bench" and kind in RULES.ARMOR_RECIPES:
+		trade_feedback.text=world.rules.craft_armor("local",kind,bench_access())
+	elif active_shop=="bench" and kind=="repair_tool":
+		trade_feedback.text=world.rules.repair_tool("local",bench_access())
+	elif active_shop=="bench" and kind=="repair_armor":
+		trade_feedback.text=world.rules.repair_armor("local",bench_access())
 	elif active_shop in ["craft","bench"]:
 		trade_feedback.text=homestead.craft(kind)
 	else: return
@@ -414,7 +437,7 @@ func tick(dt: float) -> void:
 	if damage_clock>=3.0:
 		damage_clock=0.0
 		for plot in plots: update_plot(plot)
-		if hunger<=0.0 or thirst<=0.0: world.hurt_player(3)
+		if hunger<=0.0 or thirst<=0.0: world.hurt_player(3,"",false)
 		else:
 			for node in camps:
 				if is_instance_valid(node) and node.position.distance_to(world.player.position)<3.0:
@@ -509,7 +532,7 @@ func save_world(notify: bool=true) -> bool:
 func restore(record: Dictionary) -> void:
 	world.rules.time=float(record.time)
 	world.rules.players["local"]=record.player
-	for key in ["raw_iron","coal","steel"]: world.rules.players["local"][key]=int(record.player.get(key,0))
+	for key in ["raw_iron","coal","steel","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)
 	seeds=int(record.seeds)

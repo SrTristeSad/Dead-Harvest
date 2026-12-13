@@ -37,7 +37,7 @@ static func view(state: Dictionary, perks: Array, normal_weapon: String, tool: b
 	var alive := bool(state.get("alive",false))
 	var owned := bool(state.get("gun_owned",true))
 	var loading := bool(state.get("reloading",false))
-	return {"weapon":WEAPON_NAMES.get(weapon,weapon) if owned else "Sem arma", "owned":owned,"stone":int(state.get("stone",0)),"raw_iron":int(state.get("raw_iron",0)),"coal":int(state.get("coal",0)),"steel":int(state.get("steel",0)),"tool_tier":int(state.get("tool_tier",0)),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(active.capacity),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and not survival and owned and iron>=cost,"survival":survival,"can_reload":alive and owned and not loading and clip<int(active.capacity) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
+	return {"weapon":WEAPON_NAMES.get(weapon,weapon) if owned else "Sem arma", "owned":owned,"stone":int(state.get("stone",0)),"raw_iron":int(state.get("raw_iron",0)),"coal":int(state.get("coal",0)),"steel":int(state.get("steel",0)),"tool_tier":int(state.get("tool_tier",0)),"equipment_status":str(state.get("equipment_status","")),"normal":WEAPON_NAMES.get(normal_weapon,normal_weapon),"legend":legend,"legend_left":int(state.get("legend_left",0)),"ammo":ammo,"clip":clip,"capacity":int(active.capacity),"iron":iron,"wood":wood,"food":food,"hp":hp,"max_hp":max_hp,"cost":cost,"batch":batch,"heal":heal,"loading":loading,"reload_pct":roundi(float(state.get("reload_progress",0.0))*100.0),"selected":-1 if driving else (2 if building else (0 if tool else 1)),"kind":clampi(kind,0,BUILD.NAMES.size()-1),"can_equip":alive and not driving,"can_craft":alive and not survival and owned and iron>=cost,"survival":survival,"can_reload":alive and owned and not loading and clip<int(active.capacity) and (legend or ammo>0),"can_eat":alive and food>0 and hp<max_hp}
 
 func style(selected: bool=false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -122,6 +122,7 @@ func _ready() -> void:
 		label(column,item[1],13).modulate=Color("b5c9d9")
 		details[item[0]]=label(column,"—",23)
 	details.metals=label(body,"Carvao 0 | Aco 0",16)
+	details.equipment=label(body,"",15)
 	details.weapon=label(body,"Arma",18)
 	details.ammo=label(body,"Munição",16)
 	var equip := HBoxContainer.new()
@@ -173,6 +174,7 @@ func update_view() -> void:
 	quick_values[5].text="Ferro %d | Pedra %d" % [v.iron,v.stone]
 	for key in ["iron","raw_iron","stone","wood","food"]: details[key].text=str(v[key])
 	details.metals.text="Carvao %d | Aco %d" % [v.coal,v.steel]
+	details.equipment.text=v.equipment_status if v.survival else ""
 	details.hp.text="%d/%d" % [v.hp,v.max_hp]
 	details.weapon.text="%s%s" % [v.weapon,"  •  %ds restantes | arma normal: %s" % [v.legend_left,v.normal] if v.legend else ""]
 	details.ammo.text="Carregador %d/%d  |  Reserva %s%s" % [v.clip,v.capacity,"infinita (normal: %d)" % v.ammo if v.legend else str(v.ammo),"  |  Recarga %d%%" % v.reload_pct if v.loading else ""]

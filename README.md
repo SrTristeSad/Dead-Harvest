@@ -4,6 +4,8 @@
 
 Os layouts 1–7 mantêm as mesmas posições e o mesmo número máximo de locais; nenhum local anterior foi removido. Formato de salvamento 21 mantido. Receitas, inventário e sistema de chuva da versão 0.69 preservados.
 
+**Validação Godot 4.6.2:** 173 scripts verificados, 0 falhas; 15 testes de regressão e 84 verificações de mundo aprovados. Oito sementes geraram os 13 locais. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49176449939). Avaliação visual e desempenho gráfico no Windows pendentes.
+
 [Notas da versão 0.70](docs/CHANGELOG_0.70.md)
 
 # Dead Harvest 0.69 — Abrigo e fabricação visual

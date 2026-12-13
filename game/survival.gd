@@ -253,7 +253,7 @@ func nearest_plot() -> Dictionary:
 func ground_target() -> Vector3:
 	var origin: Vector3=world.player.camera.global_position
 	var forward: Vector3=-world.player.camera.global_transform.basis.z
-	var q := PhysicsRayQueryParameters3D.create(origin,origin+forward*6.0,1,[world.player.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+forward*6.0,15,[world.player.get_rid()])
 	var hit: Dictionary=world.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty() or hit.collider.name!="NaturalTerrain": return Vector3.INF
 	var at: Vector3=hit.position

@@ -160,14 +160,22 @@ static func card_amount(count: int, mode: int) -> int:
 
 func at_aim() -> Dictionary:
 	var w=survival.world
-	var origin: Vector3=w.player.camera.global_position
-	var direction: Vector3=-w.player.camera.global_transform.basis.z
-	var ray := PhysicsRayQueryParameters3D.create(origin,origin+direction*5.0,1,[w.player.get_rid()])
-	return w.get_world_3d().direct_space_state.intersect_ray(ray)
+	var target: Dictionary=w.local_interaction_target(5.0)
+	return target.get("hit",{})
 
 func aimed_index(hit: Dictionary) -> int:
 	if hit.is_empty(): return -1
 	return int(hit.collider.get_meta("furniture_index",-1))
+
+func interaction_hint(hit: Dictionary) -> String:
+	var index := aimed_index(hit)
+	if index<0 or index>=pieces.size(): return ""
+	var item: Dictionary=pieces[index]
+	var distance: float=survival.world.player.global_position.distance_to(item.at)
+	if item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5:
+		return "Aproxime-se do equipamento"
+	var labels := {"chest":"F2 abrir bau","bed":"F3 definir renascimento","bench":"F8 usar bancada","furnace":"F9 usar fornalha","generator":"F11 abastecer gerador","lamp":"F12 ligar/desligar luminaria","sprinkler":"Shift+F12 ligar/desligar irrigador"}
+	return str(labels.get(item.kind,"Movel"))+" | F4 desmontar"
 
 func placement(hit: Dictionary, kind: String) -> Vector3:
 	if hit.is_empty() or hit.normal.y<0.9: return Vector3.INF
@@ -518,17 +526,9 @@ func respawn(fallback: Vector3) -> Vector3:
 	return fallback
 
 func nearby_car() -> Node3D:
-	var w=survival.world
-	if not is_instance_valid(w.player) or is_instance_valid(w.player.car): return null
-	var best: float=4.5
-	var chosen: Node3D
-	for car in w.cars:
-		if not is_instance_valid(car) or not str(car.get_meta("driver","")).is_empty(): continue
-		var dist: float=w.player.global_position.distance_to(car.global_position)
-		if dist<best:
-			best=dist
-			chosen=car
-	return chosen
+	var car: Node3D=survival.world.aimed_vehicle(4.5)
+	if not is_instance_valid(car) or not str(car.get_meta("driver","")).is_empty(): return null
+	return car
 
 func vehicle_access() -> bool:
 	var w=survival.world
@@ -538,7 +538,7 @@ func open_vehicle() -> void:
 	if survival.market_open: return
 	selected_car=nearby_car()
 	if not vehicle_access():
-		survival.world.message("Aproxime-se de um veiculo estacionado.")
+		survival.world.message("Mire em um veiculo estacionado ao alcance.")
 		return
 	selected_chest=-1
 	selected_chest_node=null

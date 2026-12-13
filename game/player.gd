@@ -159,6 +159,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: world.choose_evolution(0)
 			KEY_4: world.choose_evolution(1)
 			KEY_E:
+				if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 				build_mode=false
 				if world.client_mode:
 					if world.network.client_ready: world.network.request_action.rpc_id(1,"vehicle")

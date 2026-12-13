@@ -51,6 +51,7 @@ var xp_bar: ProgressBar
 var status_panel: PanelContainer
 var car_requested := false
 const BUILD = preload("res://game/build_layout.gd")
+const INTERACTION = preload("res://game/interaction_target.gd")
 const PIECE = preload("res://game/build_piece.gd")
 var build_pieces: Array[Node3D] = []
 var build_preview: Node3D
@@ -1475,14 +1476,17 @@ func toggle_vehicle(actor, id: String) -> String:
 	if is_instance_valid(actor.car):
 		return "Você saiu do carro" if release_vehicle(actor,true) else "Sem espaço para sair do carro"
 	var chosen: Node3D
-	var best:=4.0
-	for c in cars:
-		if not is_instance_valid(c): continue
-		var distance: float=actor.global_position.distance_to(c.global_position)
-		if distance<best:
-			best=distance
-			chosen=c
-	if not is_instance_valid(chosen): return "Aproxime-se de um carro"
+	if actor==player and rules.survival_mode:
+		chosen=aimed_vehicle(4.0)
+	else:
+		var best:=4.0
+		for c in cars:
+			if not is_instance_valid(c): continue
+			var distance: float=actor.global_position.distance_to(c.global_position)
+			if distance<best:
+				best=distance
+				chosen=c
+	if not is_instance_valid(chosen): return "Mire em um carro ao alcance" if actor==player and rules.survival_mode else "Aproxime-se de um carro"
 	if not str(chosen.get_meta("driver","")).is_empty(): return "Carro ocupado"
 	var parked: StaticBody3D=chosen.get_meta("parked_body")
 	var size: Vector3=chosen.get_meta("size")
@@ -1580,24 +1584,56 @@ func _physics_process(dt: float) -> void:
 		update_interaction_hint(dt)
 		update_build_preview()
 
+# One camera ray decides which local survival object owns the interaction.
+# Crates have no physical collision: compare their virtual bounds with the first solid hit.
+func local_interaction_target(reach: float=6.0) -> Dictionary:
+	if not is_instance_valid(player) or is_instance_valid(player.car): return {}
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*reach,15,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var best: float=reach if hit.is_empty() else origin.distance_to(hit.position)
+	var loot: Node3D
+	for crate in loot_crates:
+		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
+		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
+		if player.global_position.distance_to(crate.global_position+Vector3(0,0.32,0))>LOOT.REACH: continue
+		var bounds := AABB(crate.global_position+INTERACTION.CRATE_BOUNDS.position,INTERACTION.CRATE_BOUNDS.size)
+		var distance := INTERACTION.segment_distance(bounds,origin,direction,reach)
+		if distance<best:
+			best=distance
+			loot=crate
+	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
+	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
+	var body: Node3D=hit.collider
+	if body in build_pieces: return {"kind":"piece","node":body,"distance":best,"hit":hit}
+	if body.has_meta("furniture_index"): return {"kind":"furniture","node":body,"distance":best,"hit":hit}
+	var parent := body.get_parent()
+	if parent in cars and parent.get_meta("parked_body",null)==body:
+		return {"kind":"vehicle","node":parent,"distance":best,"hit":hit}
+	return {"kind":"world","node":body,"distance":best,"hit":hit}
+
+func aimed_vehicle(reach: float) -> Node3D:
+	var target := local_interaction_target(reach)
+	if target.get("kind")!="vehicle": return null
+	var car: Node3D=target.node
+	return car if player.global_position.distance_to(car.global_position)<reach else null
+
 func update_interaction_hint(dt: float) -> void:
 	hint_acc+=dt
 	if hint_acc<0.10: return
 	hint_acc=0.0
 	interaction_hint.text=""
-	if player.build_mode: return
+	if player.build_mode or gameplay_ui_open() or rules.living("local").is_empty(): return
 	if is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
-	if is_instance_valid(survival):
-		var tip: String=survival.hint()
-		if not tip.is_empty():
-			interaction_hint.text=tip
-			return
-	var nearby := nearest_loot(player)
-	if is_instance_valid(survival) and not is_instance_valid(nearby):
-		var nearby_car: Node3D=survival.furniture.nearby_car()
-		if is_instance_valid(nearby_car):
-			interaction_hint.text="E entrar | F1 carga/abastecer | Tanque %d%%" % ceili(float(nearby_car.get_meta("fuel",0.0)))
-			return
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	var target := local_interaction_target() if rules.survival_mode else {}
+	var hit: Dictionary=target.get("hit",{})
+	var nearby: Node3D=target.get("node") if target.get("kind")=="loot" else (nearest_loot(player) if not rules.survival_mode else null)
+	if is_instance_valid(survival) and (survival.homestead.bite>0.0 or survival.homestead.fishing>0.0):
+		interaction_hint.text=survival.hint()
+		return
 	if is_instance_valid(nearby):
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
@@ -1605,12 +1641,20 @@ func update_interaction_hint(dt: float) -> void:
 			var keys: Array[String]=survival.site_blueprints(site_id)
 			if not keys.is_empty(): interaction_hint.text+=" | Projeto de fabricacao"
 		return
-	var origin: Vector3=player.camera.global_position
-	var direction: Vector3=-player.camera.global_transform.basis.z
-	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
-	if not is_instance_valid(aimed) or aimed not in build_pieces: aimed=near_open_gate(player,origin,direction)
+	if target.get("kind")=="vehicle":
+		var car: Node3D=target.node
+		var distance: float=player.global_position.distance_to(car.global_position)
+		if distance<4.5 and float(target.distance)<4.5:
+			interaction_hint.text=("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"F1 carga/abastecer | Tanque %d%%" % ceili(float(car.get_meta("fuel",0.0)))
+		return
+	if target.get("kind")=="furniture" and is_instance_valid(survival):
+		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
+		return
+	if not rules.survival_mode:
+		var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
+		hit=get_world_3d().direct_space_state.intersect_ray(q)
+	var aimed: Node3D=hit.get("collider") if not hit.is_empty() and origin.distance_to(hit.position)<=BUILD.MAINTENANCE_REACH else null
+	if not is_instance_valid(aimed) or aimed not in build_pieces: aimed=near_open_gate(player,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
 	if is_instance_valid(aimed) and aimed in build_pieces:
 		var piece = aimed
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
@@ -1626,6 +1670,11 @@ func update_interaction_hint(dt: float) -> void:
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
+	if is_instance_valid(survival):
+		var tip: String=survival.hint()
+		if not tip.is_empty():
+			interaction_hint.text=tip
+			return
 	if not hit.is_empty() and origin.distance_to(hit.position)>3.5: return
 	if not hit.is_empty() and hit.collider.has_meta("resource_key") and rules.survival_mode:
 		var key := str(hit.collider.get_meta("resource_key"))
@@ -2363,6 +2412,13 @@ func maintain_aimed_piece(actor: CharacterBody3D, id: String, command: String) -
 		direction=-player.camera.global_transform.basis.z
 	else:
 		direction=Basis(Vector3.UP,actor.yaw)*Vector3(0,sin(actor.pitch),-cos(actor.pitch))
+	if actor==player and rules.survival_mode:
+		var target := local_interaction_target(BUILD.MAINTENANCE_REACH)
+		if target.get("kind")=="piece": return maintain_piece(actor,id,target.node,command)
+		if target.get("kind") in ["none","world"]:
+			var gate := near_open_gate(actor,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
+			if is_instance_valid(gate): return maintain_piece(actor,id,gate,command)
+		return "Mire em uma peça sua"
 	var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[actor.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
@@ -2371,11 +2427,20 @@ func maintain_aimed_piece(actor: CharacterBody3D, id: String, command: String) -
 	if not is_instance_valid(aimed) or aimed not in build_pieces: return "Mire em uma peça sua"
 	return maintain_piece(actor,id,aimed,command)
 
-func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3) -> Node3D:
+func near_open_gate(actor: Node3D, origin: Vector3, direction: Vector3, obstruction: float=BUILD.MAINTENANCE_REACH) -> Node3D:
 	var best: Node3D
 	var distance := BUILD.MAINTENANCE_REACH
 	for piece in build_pieces:
 		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or (piece.kind!=6 and not BUILD.is_door(piece.kind)) or not piece.gate_open: continue
+		if actor==player and rules.survival_mode:
+			var aperture := AABB(Vector3(-1.65,0,-0.13),Vector3(3.3,2.1,0.26)) if piece.kind==6 else AABB(Vector3(-0.85,0,-0.13),Vector3(1.70,2.32,0.26))
+			var local_origin: Vector3=piece.to_local(origin)
+			var local_direction: Vector3=piece.global_transform.basis.inverse()*direction
+			var crossing := INTERACTION.segment_distance(aperture,local_origin,local_direction,minf(distance,obstruction))
+			if crossing>=minf(distance,obstruction): continue
+			best=piece
+			distance=crossing
+			continue
 		var delta: Vector3=piece.global_position+Vector3.UP*1.05-origin
 		if delta.length()>distance or delta.normalized().dot(direction)<0.65: continue
 		if not clear_shot(actor,piece): continue
@@ -2635,8 +2700,12 @@ func submit_loot() -> void:
 
 func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if client_mode or rules.living(id).is_empty(): return "Coleta indisponível"
-	var crate := nearest_loot(actor)
-	if not is_instance_valid(crate): return "Nenhum suprimento ao alcance"
+	var crate: Node3D
+	if actor==player and rules.survival_mode:
+		var target := local_interaction_target()
+		if target.get("kind")=="loot": crate=target.node
+	else: crate=nearest_loot(actor)
+	if not is_instance_valid(crate): return "Nenhum suprimento na mira e ao alcance"
 	var items: Dictionary=crate.get_meta("loot")
 	var state: Dictionary=rules.living(id)
 	var taken: Dictionary={}

@@ -1,3 +1,7 @@
+# Dead Harvest 0.56 — Interações pela mira
+
+**0.56:** T, E, F1 e interações de móveis selecionam o objeto na mira e dentro do alcance no modo sobrevivência local. Caixas virtuais não bloqueiam movimento; obstáculos físicos impedem a seleção. Dicas contextuais para móveis e seleção do vão de portas abertas. Controles e salvamento 19 preservados. Ver `CHANGELOG_0.56.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.55 — Travas de portas e portões
 
 **0.55:** Shift+G tranca/destranca portas e portões fechados do jogador; G não abre peças trancadas. Sem custo, chaves ou senhas; a trava não altera HP, reparos ou dano. Salvamento 19 aceita versões 9–18, com travas antigas desligadas. Ver `CHANGELOG_0.55.md`. Testes no Godot pendentes.

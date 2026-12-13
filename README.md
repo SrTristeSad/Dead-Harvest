@@ -1,3 +1,9 @@
+# Dead Harvest 0.39 — Armadura equipável
+
+**0.39:** Tab mostra um espaço dedicado ao torso. Equipe ou retire armaduras de ferro/aço; peças guardadas na reserva de vestuário conservam desgaste. Fabricar a outra armadura não destrói a anterior; uma de cada tipo. Proteção e reparo só se aplicam à equipada. Receitas, redução de dano e durabilidade mantidas. A reserva não ocupa a mochila, não pode ser descartada ou transferida nesta etapa; roupas comuns ainda não foram implementadas. Salvamentos antigos mantêm a armadura equipada, e a reserva é preservada após morte. Formato 18 mantido; backup recomendado antes de voltar a versões antigas.
+
+## Histórico 0.38
+
 # Dead Harvest 0.38 — Mochilas expansíveis
 
 **0.38:** a mochila básica mantém 16 espaços adicionais (12 madeiras); melhore para 24 (24 madeiras + 4 ferros) e 32 (32 madeiras + 6 aços) pelo inventário (Tab). Dois espaços das mãos e oito atalhos com mochila permanecem. Melhorias em sequência, sem remoção ou troca por mochila menor nesta versão. Os materiais são consumidos apenas se a receita completa estiver disponível. Salvamentos antigos com mochila recebem nível básico e o nível é preservado após morte.

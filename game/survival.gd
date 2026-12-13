@@ -491,7 +491,7 @@ func update_market() -> void:
 			var disabled: bool=not bench_access()
 			if key in RULES.ARMOR_RECIPES:
 				var recipe: Dictionary=RULES.ARMOR_RECIPES[key]
-				disabled=disabled or world.rules.armor_tier("local")>=int(recipe.tier) or int(p.level)<int(recipe.level) or world.rules.tool_tier("local")<int(recipe.tool) or int(p.wood)<int(recipe.wood) or int(p.iron)<int(recipe.iron) or int(p.steel)<int(recipe.steel)
+				disabled=disabled or world.rules.owns_armor("local",int(recipe.tier)) or int(p.level)<int(recipe.level) or world.rules.tool_tier("local")<int(recipe.tool) or int(p.wood)<int(recipe.wood) or int(p.iron)<int(recipe.iron) or int(p.steel)<int(recipe.steel)
 			elif key=="repair_tool": disabled=disabled or int(p.get("tool_wear",0))<=0
 			elif key=="repair_armor": disabled=disabled or int(p.get("armor_wear",0))<=0
 			if key=="steel_armor":

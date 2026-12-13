@@ -186,6 +186,17 @@ func _ready() -> void:
 		if i<CARRY.HANDS: hands.add_child(button)
 		else: carry_grid.add_child(button)
 		carry_buttons.append(button)
+	label(body,"VESTUÁRIO  /  TORSO",16).modulate=Color("b5c9d9")
+	var torso := HBoxContainer.new()
+	body.add_child(torso)
+	icon_rect(torso,"armor",36)
+	details.armor_slot=label(torso,"Torso vazio",16)
+	details.armor_slot.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	add_button(torso,"armor_remove","Retirar",select_armor.bind(0))
+	var armor_choices := HBoxContainer.new()
+	body.add_child(armor_choices)
+	add_button(armor_choices,"armor_iron","Ferro",select_armor.bind(1))
+	add_button(armor_choices,"armor_steel","Aço",select_armor.bind(2))
 	add_button(body,"backpack","Fabricar mochila: 12 madeira",craft_backpack)
 	var stack_actions := HBoxContainer.new()
 	body.add_child(stack_actions)
@@ -458,6 +469,23 @@ func add_button(parent: Control, key: String, text: String, callback: Callable) 
 	b.pressed.connect(callback)
 	buttons[key]=b
 
+func select_armor(tier: int) -> void:
+	if not opened or not last_view.get("can_equip",false): return
+	if world.rules.equip_armor("local",tier):
+		world.refresh()
+		update_view()
+
+func refresh_armor_slot(can_equip: bool) -> void:
+	var active: int=world.rules.armor_tier("local")
+	var remaining: int=world.rules.armor_remaining("local")
+	details.armor_slot.text="Torso vazio" if active==0 else "%s | %d/%d%s" % [RULES.ARMOR_NAMES[active],remaining,RULES.ARMOR_LIFE[active]," | Danificada" if remaining==0 else ""]
+	buttons.armor_remove.disabled=not can_equip or active==0
+	for tier in [1,2]:
+		var button: Button=buttons.armor_iron if tier==1 else buttons.armor_steel
+		var wear: int=world.rules.armor_piece_wear("local",tier)
+		button.disabled=not can_equip or wear<0 or active==tier
+		button.text="%s | %s" % [RULES.ARMOR_NAMES[tier],"Não fabricada" if wear<0 else ("Equipada" if active==tier else "%d/%d" % [int(RULES.ARMOR_LIFE[tier])-wear,RULES.ARMOR_LIFE[tier]])]
+
 func update_view() -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.player) or world.data.is_empty(): return
 	var p=world.player
@@ -497,6 +525,7 @@ func update_view() -> void:
 	v.backpack=bool(own.backpack)
 	v.backpack_tier=CARRY.pack_tier(own)
 	buttons.backpack.disabled=not v.can_equip or not CARRY.can_upgrade_pack(own)
+	refresh_armor_slot(bool(v.can_equip))
 	if v==last_view: return
 	last_view=v
 	for i in range(layout.size()):

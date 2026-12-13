@@ -28,7 +28,7 @@ func death() -> void:
 	alive_seconds = 0.0
 
 func values(state: Dictionary, facilities: Array, harvested: int, recovered: int, powered: bool) -> Dictionary:
-	var result: Dictionary = {"wood":int(state.get("wood",0)), "stone":int(state.get("stone",0)), "stone_tool":int(state.get("tool_tier",0)), "iron_tool":int(state.get("tool_tier",0)), "steel_tool":int(state.get("tool_tier",0)), "armor":int(state.get("armor_tier",0)), "harvest":harvested,"kills":kills,"survive":floori(alive_seconds),"sites":recovered,"power":int(powered),"skills":0}
+	var result: Dictionary = {"wood":int(state.get("wood",0)), "stone":int(state.get("stone",0)), "stone_tool":int(state.get("tool_tier",0)), "iron_tool":int(state.get("tool_tier",0)), "steel_tool":int(state.get("tool_tier",0)), "armor":maxi(int(state.get("armor_tier",0)),2 if state.get("armor_reserve",{}).has("2") else (1 if state.get("armor_reserve",{}).has("1") else 0)), "harvest":harvested,"kills":kills,"survive":floori(alive_seconds),"sites":recovered,"power":int(powered),"skills":0}
 	for kind in ["bench", "furnace", "bed"]:
 		result[kind] = int(kind in facilities)
 	var ranks: Dictionary = state.get("skills",{})

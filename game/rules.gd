@@ -88,7 +88,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"fuel":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"fuel":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"armor_reserve":{},"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -234,19 +234,48 @@ func armor_tier(id: String) -> int:
 func armor_remaining(id: String) -> int:
 	return maxi(0,int(ARMOR_LIFE[armor_tier(id)])-int(players.get(id,{}).get("armor_wear",0)))
 
+# Equipped torso uses the legacy tier/wear fields. Unworn pieces retain their own wear.
+func armor_reserve(id: String) -> Dictionary:
+	var p: Dictionary=players.get(id,{})
+	if p.is_empty(): return {}
+	if not p.get("armor_reserve") is Dictionary: p.armor_reserve={}
+	return p.armor_reserve
+
+func owns_armor(id: String, tier: int) -> bool:
+	return tier in [1,2] and (armor_tier(id)==tier or armor_reserve(id).has(str(tier)))
+
+func armor_piece_wear(id: String, tier: int) -> int:
+	if not owns_armor(id,tier): return -1
+	var wear: int=int(players[id].get("armor_wear",0)) if armor_tier(id)==tier else int(armor_reserve(id).get(str(tier),0))
+	return clampi(wear,0,int(ARMOR_LIFE[tier]))
+
+func equip_armor(id: String, tier: int) -> bool:
+	var p: Dictionary=living(id)
+	if not survival_mode or p.is_empty() or not tier in [0,1,2]: return false
+	var old: int=armor_tier(id)
+	if old==tier: return true
+	if tier!=0 and not owns_armor(id,tier): return false
+	var reserve: Dictionary=armor_reserve(id)
+	var wear: int=armor_piece_wear(id,tier) if tier!=0 else 0
+	if old!=0: reserve[str(old)]=armor_piece_wear(id,old)
+	if tier!=0: reserve.erase(str(tier))
+	p.armor_tier=tier
+	p.armor_wear=wear
+	return true
+
 func craft_armor(id: String, key: String, bench: bool) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty() or not ARMOR_RECIPES.has(key): return "Receita indisponivel"
 	if not bench: return "Use a bancada (F8)"
 	var r: Dictionary=ARMOR_RECIPES[key]
-	if armor_tier(id)>=int(r.tier): return "Armadura ja fabricada; use reparo"
+	if owns_armor(id,int(r.tier)): return "Armadura ja fabricada; use reparo"
 	if not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tool): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tool)+1]
 	for material in ["wood","iron","steel"]:
 		if int(p.get(material,0))<int(r[material]): return "Materiais insuficientes"
 	for material in ["wood","iron","steel"]: p[material]=int(p.get(material,0))-int(r[material])
-	p.armor_tier=int(r.tier)
-	p.armor_wear=0
+	armor_reserve(id)[str(r.tier)]=0
+	equip_armor(id,int(r.tier))
 	gain(p,25,0)
 	return "Armadura fabricada e equipada!"
 

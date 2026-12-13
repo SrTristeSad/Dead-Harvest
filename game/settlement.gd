@@ -5,6 +5,8 @@ const EXPANDED_LAYOUT := 2
 const RURAL_LAYOUT := 3
 const TRACK_LAYOUT := 4
 const BRIDGE_LAYOUT := 5
+const INTERIOR_LAYOUT := 6
+const INTERIORS = preload("res://game/site_interiors.gd")
 const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada"]
 const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6}]
 const SITE_XP := [25,25,25,30,35,40,30,35,30]
@@ -72,8 +74,17 @@ static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array
 		result.append({"id":index,"at":at,"name":SITE_NAMES[index],"area":area})
 	return result
 
-func render_site(node: Node3D, index: int) -> void:
-	if index<3:
+func render_site(node: Node3D, index: int, layout_version: int=LEGACY_LAYOUT) -> void:
+	if layout_version>=INTERIOR_LAYOUT and index in INTERIORS.CABINS:
+		var tint := Color("6e6c61") if index<3 else (Color("a1a99f") if index==3 else Color("9a8875"))
+		cabin(node,tint)
+		INTERIORS.render(world,node,index)
+		if index==3:
+			world.box(node,Vector3(0,2.63,2.62),Vector3(1.1,0.22,0.08),Color("b04645"))
+			world.box(node,Vector3(0,2.63,2.62),Vector3(0.22,0.68,0.09),Color("b04645"))
+		elif index==8:
+			world.box(node,Vector3(0,2.62,2.63),Vector3(1.6,0.26,0.08),Color("b6a36d"))
+	elif index<3:
 		# Preserve legacy shapes, placements and asset choices exactly.
 		cabin(node,Color("6e6c61"))
 		world.model(node,"res://assets/survival/"+["GasCan.fbx","Radio.fbx","Tent.fbx"][index],Vector3(-1.8,0,-1),0.65 if index<2 else 1.8)
@@ -134,7 +145,7 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 		var node := Node3D.new()
 		world.add_child(node)
 		node.position=site.at
-		render_site(node,int(site.id))
+		render_site(node,int(site.id),layout_version)
 
 func spawn_site_loot() -> void:
 	for site in sites:

@@ -1,3 +1,7 @@
+# Dead Harvest 0.64 — Interiores abandonados
+
+**0.64:** cinco locais recebem mobiliário temático com colisão e navegação, mantendo o acesso aos suprimentos. Layout 6 para novos mundos, layouts 1–5 preservados; nenhuma alteração no loot. Ver `CHANGELOG_0.64.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.63 — Pontes rurais
 
 **0.63:** uma ponte opcional sobre o rio em mundos novos (layout 5), com rampas, colisão, guarda-corpos, altura considerada pelos veículos e indicação no minimapa. Os layouts 1–4 preservam a geração anterior. Ver `CHANGELOG_0.63.md`. Testes no Godot pendentes.

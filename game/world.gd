@@ -326,7 +326,7 @@ func start_match(replica: bool) -> void:
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
 		# Do not add new structures to a legacy world with player-built bases.
-		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,5)
+		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,6)
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():

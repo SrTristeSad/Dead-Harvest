@@ -29,6 +29,7 @@ const NAVIGATION = preload("res://game/navigation.gd")
 const MAP_LAYOUT = preload("res://game/map_layout.gd")
 var layout := MAP_LAYOUT.new()
 const RURAL_PATHS = preload("res://game/rural_paths.gd")
+const ROADSIDE_VEHICLES = preload("res://game/roadside_vehicles.gd")
 var rural_paths := RURAL_PATHS.new()
 const RURAL_BRIDGE = preload("res://game/rural_bridge.gd")
 var road_mask: Image
@@ -357,7 +358,7 @@ func start_match(replica: bool) -> void:
 			for i in range(IRON_COUNT): spawn_iron(open_position())
 			spawn_coal_deposits()
 			spawn_copper_deposits()
-			for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
+			spawn_initial_vehicles()
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
 		else: survival.restore(saved)
@@ -382,6 +383,26 @@ func start_match(replica: bool) -> void:
 	survival.refresh_objectives()
 	refresh()
 	message("Dead Harvest | 1–2: mãos | Tab: inventário | N: fabricar")
+
+func roadside_vehicle_clear(point: Vector2) -> bool:
+	var p := Vector3(point.x,0,point.y)
+	return is_open(p,ROADSIDE_VEHICLES.CLEARANCE) and spawn_surface_ok(p,true) and spawn_is_clear(p,ROADSIDE_VEHICLES.CLEARANCE)
+
+func spawn_initial_vehicles() -> void:
+	# Called only for a new game. Restored cars keep their saved locations,
+	# fuel and cargo; the existing terrain layout is unchanged.
+	var parked: Array[Dictionary]=ROADSIDE_VEHICLES.plan(rural_paths,map_seed,roadside_vehicle_clear)
+	var count := 0
+	for slot in parked:
+		var point: Vector2=slot.point
+		if not roadside_vehicle_clear(point): continue
+		var car := spawn_car(terrain.grounded(Vector3(point.x,0,point.y)),count%3)
+		car.rotation.y=float(slot.yaw)
+		car.set_meta("fuel",float(slot.fuel))
+		car.set_meta("cargo",slot.cargo.duplicate(true))
+		update_vehicle_suspension(car,0.0,true)
+		count+=1
+	for i in range(count,CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
 
 func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	var car := Node3D.new()

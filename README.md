@@ -1,3 +1,7 @@
+# Dead Harvest 0.65 — Veículos abandonados nas estradas
+
+**0.65:** até três dos nove carros iniciais podem aparecer nas margens de caminhos rurais, com pouco combustível e pequenos suprimentos. Trechos retos, planos e livres; vagas espaçadas e posição determinística. Salvamentos restauram os carros existentes sem gerar outros. Ver `CHANGELOG_0.65.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.64 — Interiores abandonados
 
 **0.64:** cinco locais recebem mobiliário temático com colisão e navegação, mantendo o acesso aos suprimentos. Layout 6 para novos mundos, layouts 1–5 preservados; nenhuma alteração no loot. Ver `CHANGELOG_0.64.md`. Testes no Godot pendentes.

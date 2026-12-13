@@ -29,12 +29,18 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	check(world.local_interaction_target().get("node")==b,"aimed crate wins over closer crate")
+	world.highlight_candidate=null
+	world.refresh_interaction_hint()
+	check(world.highlight_candidate==b,"visual target follows actual selection")
 	look_at_point(world,a.global_position+Vector3.UP*0.3)
 	check(world.local_interaction_target().get("node")==a,"switch aim")
 	var blocker: StaticBody3D=world.collider(world,Vector3(-0.4,0.9,-0.8),Vector3(0.8,2,0.2))
 	await physics_frame
 	await physics_frame
 	check(world.local_interaction_target().get("node")==blocker,"solid occlusion")
+	world.highlight_candidate=null
+	world.refresh_interaction_hint()
+	check(world.highlight_candidate==null,"wall suppresses crate highlight")
 	check(world.collect_loot(world.player,"local").contains("Nenhum"),"cannot collect through wall")
 	blocker.queue_free()
 	await physics_frame

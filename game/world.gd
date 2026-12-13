@@ -52,6 +52,9 @@ var status_panel: PanelContainer
 var car_requested := false
 const BUILD = preload("res://game/build_layout.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
+const INTERACTION_HIGHLIGHT = preload("res://game/interaction_highlight.gd")
+var interaction_highlight := INTERACTION_HIGHLIGHT.new()
+var highlight_candidate: Node3D
 const PIECE = preload("res://game/build_piece.gd")
 var build_pieces: Array[Node3D] = []
 var build_preview: Node3D
@@ -94,6 +97,7 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 	if not resource_nodes.has(key): return
 	var entry: Dictionary=resource_nodes[key]
 	var root: Node3D=entry.node
+	if interaction_highlight.focused==root: interaction_highlight.clear()
 	if not dormant_resources.has(key):
 		dormant_resources[key]=REGROWTH.record(str(entry.kind),root.position,root.get_meta("resource_shape",{}),rules.time)
 	resource_nodes.erase(key)
@@ -1620,12 +1624,21 @@ func aimed_vehicle(reach: float) -> Node3D:
 	return car if player.global_position.distance_to(car.global_position)<reach else null
 
 func update_interaction_hint(dt: float) -> void:
+	# Clear immediately on mode changes, even between hint ray updates.
+	if player.build_mode or gameplay_ui_open() or rules.living("local").is_empty() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		interaction_highlight.clear()
+		interaction_hint.text=""
+		hint_acc=0.10
+		return
 	hint_acc+=dt
 	if hint_acc<0.10: return
 	hint_acc=0.0
+	highlight_candidate=null
+	refresh_interaction_hint()
+	interaction_highlight.focus(highlight_candidate if rules.survival_mode else null)
+
+func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
-	if player.build_mode or gameplay_ui_open() or rules.living("local").is_empty(): return
-	if is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var target := local_interaction_target() if rules.survival_mode else {}
@@ -1635,6 +1648,7 @@ func update_interaction_hint(dt: float) -> void:
 		interaction_hint.text=survival.hint()
 		return
 	if is_instance_valid(nearby):
+		highlight_candidate=nearby
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
@@ -1645,10 +1659,17 @@ func update_interaction_hint(dt: float) -> void:
 		var car: Node3D=target.node
 		var distance: float=player.global_position.distance_to(car.global_position)
 		if distance<4.5 and float(target.distance)<4.5:
+			highlight_candidate=car
 			interaction_hint.text=("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"F1 carga/abastecer | Tanque %d%%" % ceili(float(car.get_meta("fuel",0.0)))
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):
 		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
+		if not interaction_hint.text.is_empty() and not interaction_hint.text.begins_with("Aproxime-se"):
+			var index: int=survival.furniture.aimed_index(hit)
+			if index>=0 and index<survival.furniture.pieces.size():
+				var furniture: Dictionary=survival.furniture.pieces[index]
+				if furniture.kind!="chest" or player.global_position.distance_to(furniture.at)<=5.5:
+					highlight_candidate=furniture.node
 		return
 	if not rules.survival_mode:
 		var q := PhysicsRayQueryParameters3D.create(origin,origin+direction*BUILD.MAINTENANCE_REACH,15,[player.get_rid()])
@@ -1657,6 +1678,7 @@ func update_interaction_hint(dt: float) -> void:
 	if not is_instance_valid(aimed) or aimed not in build_pieces: aimed=near_open_gate(player,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
 	if is_instance_valid(aimed) and aimed in build_pieces:
 		var piece = aimed
+		if maintenance_distance(player,piece)<=BUILD.MAINTENANCE_REACH: highlight_candidate=piece
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
@@ -1680,6 +1702,7 @@ func update_interaction_hint(dt: float) -> void:
 		var key := str(hit.collider.get_meta("resource_key"))
 		if not resource_nodes.has(key): return
 		var left := resource_left(key)
+		if left>0: highlight_candidate=resource_nodes[key].node
 		var kind := str(resource_nodes[key].kind)
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
 		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
@@ -2366,6 +2389,7 @@ func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, leve
 	return piece
 
 func discard_piece(piece: Node3D) -> void:
+	if interaction_highlight.focused==piece: interaction_highlight.clear()
 	build_pieces.erase(piece)
 	piece.collision_layer=0
 	piece.hide()
@@ -2615,6 +2639,7 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 # The visual is derived from the sanitized loot payload, including after restore.
 func refresh_loot_vest(crate: Node3D) -> void:
 	if network.dedicated: return
+	if interaction_highlight.focused==crate: interaction_highlight.clear()
 	var previous := crate.get_node_or_null("VestDisplay")
 	if is_instance_valid(previous):
 		crate.remove_child(previous)
@@ -2631,6 +2656,7 @@ func refresh_loot_vest(crate: Node3D) -> void:
 	vest.position=Vector3(0,0.56,0.19)
 
 func discard_loot(crate: Node3D) -> void:
+	if interaction_highlight.focused==crate: interaction_highlight.clear()
 	loot_crates.erase(crate)
 	if is_instance_valid(crate):
 		crate.hide()

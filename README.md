@@ -1,3 +1,7 @@
+# Dead Harvest 0.57 — Destaque dos objetos
+
+**0.57:** caixas, carros, móveis, estruturas e recursos selecionados pela mira recebem um destaque dourado translúcido. O efeito segue a dica existente, respeita a profundidade e preserva materiais e overlays anteriores. Desativado em menus, construção, condução e pesca ativa. Sem alterações de controles, receitas ou salvamento 19. Ver `CHANGELOG_0.57.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.56 — Interações pela mira
 
 **0.56:** T, E, F1 e interações de móveis selecionam o objeto na mira e dentro do alcance no modo sobrevivência local. Caixas virtuais não bloqueiam movimento; obstáculos físicos impedem a seleção. Dicas contextuais para móveis e seleção do vão de portas abertas. Controles e salvamento 19 preservados. Ver `CHANGELOG_0.56.md`. Testes no Godot pendentes.

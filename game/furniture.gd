@@ -492,6 +492,7 @@ func dismantle() -> void:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
 	w.structure_sound("break",item.at)
+	if w.interaction_highlight.focused==item.node: w.interaction_highlight.clear()
 	item.body.collision_layer=0
 	item.node.queue_free()
 	pieces.remove_at(index)

@@ -2,6 +2,37 @@ extends CharacterBody3D
 ## Idle -> wander -> pursuit -> wind-up -> recovery; damage only on valid contact.
 var world
 const COMBAT = preload("res://game/combat_zones.gd")
+const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
+var zombie_kind: String = "common"
+var attack_damage: int = 9
+var barrier_damage: int = 9
+var sight_range: float = 18.0
+var memory_seconds: float = 4.0
+var chase_seconds: float = 14.0
+var attack_windup: float = 0.32
+var attack_recovery: float = 0.9
+var hit_stagger: float = 0.18
+var reward_xp: int = 12
+var type_label: String = "Comum"
+var type_color: Color = Color("69bf63")
+
+func configure_type(kind: String) -> void:
+	zombie_kind=kind if ZOMBIE_TYPES.TYPES.has(kind) else "common"
+	var spec: Dictionary=ZOMBIE_TYPES.profile(zombie_kind)
+	hp=int(spec.hp)
+	max_hp=hp
+	speed=float(spec.speed)
+	attack_damage=int(spec.damage)
+	barrier_damage=int(spec.barrier)
+	sight_range=float(spec.sight)
+	memory_seconds=float(spec.memory)
+	chase_seconds=float(spec.chase)
+	attack_windup=float(spec.windup)
+	attack_recovery=float(spec.recovery)
+	hit_stagger=float(spec.stagger)
+	reward_xp=int(spec.xp)
+	type_label=str(spec.label)
+	type_color=Color(str(spec.color))
 var body_height := 1.8
 var hp := 100
 var max_hp := 100
@@ -21,10 +52,10 @@ func leash_radius() -> float:
 	return 60.0 if boss else 34.0
 
 func chase_limit() -> float:
-	return 24.0 if boss else 14.0
+	return 24.0 if boss else chase_seconds
 
 func memory_limit() -> float:
-	return 6.0 if boss else 4.0
+	return 6.0 if boss else memory_seconds
 
 func home_distance(point: Vector3) -> float:
 	return Vector2(point.x-home.x,point.z-home.z).length()
@@ -70,6 +101,7 @@ var stuck_time := 0.0
 var route_only := 0.0
 var hp_bar: MeshInstance3D
 var hp_back: MeshInstance3D
+var type_tag: Label3D
 
 func flat_delta(p: Vector3) -> Vector3:
 	var d := p - global_position
@@ -90,7 +122,7 @@ func find_prey() -> void:
 	if not valid_prey(prey) and (is_instance_valid(prey) or chase_elapsed>0.0):
 		abandon_pursuit()
 		return
-	var best := 42.0 if boss else 18.0
+	var best: float = sight_range
 	var selected: Node3D
 	for id in world.rules.players:
 		var n: Node3D = world.competitor_node(id)
@@ -98,7 +130,7 @@ func find_prey() -> void:
 		var distance := flat_delta(n.global_position).length()
 		# Prefer the current target a little, to prevent indecisive switching in a crowd.
 		var weighted := distance*0.85 if n==prey else distance
-		if distance< (42.0 if boss else 18.0) and weighted<best and can_see_target(n):
+		if distance< sight_range and weighted<best and can_see_target(n):
 			best=weighted
 			selected=n
 	if selected!=null and selected!=prey:
@@ -136,7 +168,7 @@ func _physics_process(dt: float) -> void:
 	var delta := flat_delta(target)
 	var distance := delta.length()
 	var reach := 2.6 if boss else 1.65
-	var visible := can_acquire() and distance < (42.0 if boss else 18.0) and can_see_target(prey)
+	var visible := can_acquire() and distance < sight_range and can_see_target(prey)
 	memory = maxf(0, memory - dt)
 	if visible:
 		last_seen = target
@@ -169,11 +201,11 @@ func _physics_process(dt: float) -> void:
 			# No hits through walls, or if the player dodges during the animation.
 			if is_instance_valid(barrier_target):
 				if not barrier_target.is_queued_for_deletion() and not (barrier_target.kind==6 and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
-					barrier_target.hit(24 if boss else 9)
+					barrier_target.hit(barrier_damage)
 				barrier_target=null
 			elif distance <= reach + 0.25 and absf(target.y - global_position.y) < 2.0 and can_see_target(prey):
-				world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),24 if boss else 9)
-			recovery = 0.75 if boss else 0.9
+				world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),attack_damage)
+			recovery = attack_recovery
 	elif stagger > 0 or recovery > 0:
 		face(delta, dt)
 	elif is_instance_valid(raid_target) and not raid_target.is_queued_for_deletion() and not (raid_target.kind==6 and raid_target.gate_open) and not visible:
@@ -185,21 +217,21 @@ func _physics_process(dt: float) -> void:
 			barrier_target=raid_target
 		if is_instance_valid(barrier_target):
 			face(flat_delta(barrier_target.global_position),dt)
-			windup=0.32
+			windup=attack_windup
 			play_anim("Idle_Attack",true)
 		else:
 			direction=path_direction(raid_target.global_position,dt)
 			if direction.length_squared()<0.01: direction=raid_delta.normalized()
 	elif visible and distance <= reach:
 		face(delta, dt)
-		windup = 0.48 if boss else 0.32
+		windup = attack_windup
 		play_anim("Idle_Attack", true)
 	elif memory > 0:
 		var obstruction: Node3D = world.pursuit_barrier(self,target,reach) if not visible and valid_prey(prey) else null
 		if is_instance_valid(obstruction) and (stuck_time>0.15 or route_only>0 or flat_delta(last_seen).length()<1.1):
 			barrier_target=obstruction
 			face(flat_delta(obstruction.global_position),dt)
-			windup=0.48 if boss else 0.32
+			windup=attack_windup
 			play_anim("Idle_Attack",true)
 		elif visible and route_only<=0 and not is_on_wall():
 			direction = delta.normalized()
@@ -218,7 +250,7 @@ func _physics_process(dt: float) -> void:
 		direction = path_direction(wander_goal, dt) * 0.45
 	if direction.length_squared() > 0.01:
 		face(direction, dt)
-		play_anim("Walk" if direction.length() < 0.8 or boss else "Run")
+		play_anim("Walk" if direction.length() < 0.8 or boss or zombie_kind=="brute" else "Run")
 	elif windup <= 0 and recovery <= 0 and stagger <= 0:
 		play_anim("Idle")
 	var surface_speed: float=speed*world.terrain.movement_factor(global_position,body_height/2.0)
@@ -273,6 +305,7 @@ func hit(amount: int, attacker: String = "local") -> void:
 		set_deferred("collision_mask", 0)
 		if hp_back != null: hp_back.hide()
 		if hp_bar != null: hp_bar.hide()
+		if is_instance_valid(type_tag): type_tag.hide()
 		play_anim("Death", true)
 		world.mob_dead(self, attacker)
 		await get_tree().create_timer(1.4).timeout
@@ -286,5 +319,5 @@ func hit(amount: int, attacker: String = "local") -> void:
 			memory=memory_limit()
 			repath=0.0
 		if windup <= 0 and not boss:
-			stagger = 0.18
+			stagger = hit_stagger
 			play_anim("HitReact", true)

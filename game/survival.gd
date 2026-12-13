@@ -475,7 +475,7 @@ func tick(dt: float) -> void:
 					var angle := float(i)*TAU/16.0
 					var at: Vector3=anchor+Vector3(cos(angle)*13,0,sin(angle)*13)
 					if at.distance_to(world.player.position)<7.0 or not world.is_open(at,1.2) or not world.spawn_is_clear(at,1.2): continue
-					world.spawn_mob(world.terrain.grounded(at),false)
+					world.spawn_mob(world.terrain.grounded(at),false,world.choose_zombie_type(count))
 					var raider=world.mobs.back()
 					raider.set_meta("raid",true)
 					raider.raid_target=target

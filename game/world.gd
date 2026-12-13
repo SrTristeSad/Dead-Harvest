@@ -5,6 +5,7 @@ var resume_requested := false
 const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
 const ACTOR = preload("res://game/actor.gd")
+const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const REMOTE = preload("res://game/network_avatar.gd")
 const NETWORK = preload("res://game/network.gd")
 const RETICLE = preload("res://game/reticle.gd")
@@ -221,7 +222,7 @@ func start_match(replica: bool) -> void:
 		player.tool_mode=not rules.gun_owned("local")
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
-			if point != Vector3.INF: spawn_mob(point,false)
+			if point != Vector3.INF: spawn_mob(point,false,choose_zombie_type())
 			else: pending.append({"type":"mob","time":5.0})
 		rebuild_navigation()
 	refresh()
@@ -775,17 +776,21 @@ func make_player() -> void:
 	player.viewmodel=vm
 	add_child(player)
 	player.position=spawn
-func spawn_mob(p: Vector3, is_boss: bool) -> void:
+func choose_zombie_type(raid_slot: int = -1) -> String:
+	if not rules.survival_mode: return "common"
+	var level: int=int(rules.players.get("local",{}).get("level",1))
+	return ZOMBIE_TYPES.choose(level,randf(),raid_slot)
+
+func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
 	var a=CharacterBody3D.new()
 	a.set_script(ACTOR)
 	a.world=self
 	a.boss=is_boss
-	a.hp=650 if is_boss else 60
-	a.max_hp=a.hp
+	a.configure_type("boss" if is_boss else (kind if kind!="boss" else "common"))
 	a.floor_snap_length=0.45
 	a.collision_layer=2
 	a.collision_mask=1 | 2 | 4 | 8
-	a.speed=2.4 if is_boss else randf_range(2.1,3.0)
+	if a.zombie_kind=="common": a.speed=randf_range(2.1,3.0)
 	var sh := CapsuleShape3D.new()
 	sh.height=3.2 if is_boss else 1.8
 	sh.radius=0.85 if is_boss else 0.43
@@ -801,7 +806,7 @@ func spawn_mob(p: Vector3, is_boss: bool) -> void:
 	a.wander_time=randf_range(0.3,2.0)
 	a.repath=randf_range(0,0.5)
 	make_mob_health(a,sh.height/2+0.25)
-	var art = model(a,"res://assets/characters/"+("Zombie_Chubby" if is_boss else "Zombie_Basic")+".gltf",Vector3(0,-sh.height/2,0),sh.height)
+	var art = model(a,"res://assets/characters/"+("Zombie_Chubby" if is_boss or a.zombie_kind=="brute" else "Zombie_Basic")+".gltf",Vector3(0,-sh.height/2,0),sh.height)
 	if art!=null:
 		var anims=art.find_children("*","AnimationPlayer",true,false)
 		if not anims.is_empty():
@@ -822,7 +827,7 @@ func make_mob_health(a, height: float) -> void:
 		var material := StandardMaterial3D.new()
 		material.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
 		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color=Color("252b30") if item==back else Color("f2a748") if a.boss else Color("69bf63")
+		material.albedo_color=Color("252b30") if item==back else a.type_color
 		item.material_override=material
 		a.add_child(item)
 		item.position=Vector3(0,height,0)
@@ -831,6 +836,16 @@ func make_mob_health(a, height: float) -> void:
 	back.scale=Vector3(1.08,1.5,1)
 	a.hp_back=back
 	a.hp_bar=front
+	if a.zombie_kind not in ["common","boss"]:
+		var tag := Label3D.new()
+		tag.text=a.type_label
+		tag.modulate=a.type_color
+		tag.font_size=32
+		tag.pixel_size=0.004
+		tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		tag.position=Vector3(0,height+0.17,0)
+		a.add_child(tag)
+		a.type_tag=tag
 func spawn_coal_deposits() -> void:
 	for i in range(18):
 		var at := open_position()
@@ -1006,9 +1021,9 @@ func mob_dead(a, killer: String) -> void:
 		rules.boss_kill(killer)
 		message("ARMA LENDÁRIA: " + display_name(killer))
 	else:
-		rules.zombie(killer, 0, 12)
+		rules.zombie(killer, 0, int(a.reward_xp))
 		if not a.get_meta("raid",false): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
-		if killer == "local": message("Zumbi eliminado | +12 XP")
+		if killer == "local": message("%s eliminado | +%d XP" % [a.type_label,a.reward_xp])
 	refresh()
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void:
 	if safe>0: return
@@ -1315,7 +1330,7 @@ func _physics_process(dt: float) -> void:
 				pending[i].time=5.0
 				continue
 			pending.remove_at(i)
-			spawn_mob(location,false)
+			spawn_mob(location,false,choose_zombie_type())
 	update_feedback(dt)
 	if not network.dedicated:
 		update_viewmodel(dt)

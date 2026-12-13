@@ -2,6 +2,8 @@
 
 **0.75:** zumbis comuns distantes e ociosos usam menos buscas de alvo e rotas de caminhada, com animações atualizadas cerca de 12 vezes por segundo. Aproximação do jogador, ruídos, dano e investigação restauram o ritmo normal; chefes, perseguições, retornos e ataques permanecem ativos. Física e colisões continuam em todos os ticks. Árvores, arbustos, pedras e bases de depósitos reutilizam oito malhas primitivas e materiais fixos de paleta; escala individual preserva a geometria original. Sem alteração de terreno, inventário, atributos, saves ou qualidade geométrica próxima.
 
+**Validação Godot 4.6.2:** 185 scripts verificados, 0 falhas; 26 testes de regressão, 35 verificações de atividade/cenário e 96 verificações de mundo aprovadas. O teste de zumbis distantes registrou 12 atualizações de animação em 60 ticks. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49180049196). FPS e uso de memória no Windows ainda não medidos.
+
 [Notas da versão 0.75](docs/CHANGELOG_0.75.md)
 
 # Dead Harvest 0.74 — Otimização da apresentação

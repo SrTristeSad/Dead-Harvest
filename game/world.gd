@@ -1217,6 +1217,7 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 		return {}
 	var damage: int=rules.tool_damage(id) if pick else rules.fire(id)
 	if damage<=0: return {}
+	if not pick and rules.survival_mode: alert_zombies(source.global_position,ACTOR.PERCEPTION.SHOT_NOISE)
 	var endpoint := origin+direction.normalized()*(3.5 if pick else 75.0)
 	var query := PhysicsRayQueryParameters3D.create(origin,endpoint,15,[source.get_rid()])
 	var result := get_world_3d().direct_space_state.intersect_ray(query)
@@ -1294,6 +1295,10 @@ func impact_material_for(target: Node3D) -> String:
 	if target is ACTOR or target==player or remote_players.values().has(target):
 		return "flesh"
 	return "generic"
+
+func alert_zombies(at: Vector3,radius: float) -> void:
+	for mob in mobs:
+		if is_instance_valid(mob) and not mob.is_queued_for_deletion() and not mob.dead: mob.hear_noise(at,radius)
 
 func publish_attack(event: Dictionary) -> void:
 	if not network.dedicated:

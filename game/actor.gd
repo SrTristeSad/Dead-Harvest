@@ -1,8 +1,9 @@
 extends CharacterBody3D
-## Idle -> wander -> pursuit -> wind-up -> recovery; damage only on valid contact.
+## Wander -> detect/investigate -> search -> return; existing attack wind-up/recovery retained.
 var world
 const COMBAT = preload("res://game/combat_zones.gd")
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
+const PERCEPTION = preload("res://game/zombie_perception.gd")
 var zombie_kind: String = "common"
 var attack_damage: int = 9
 var barrier_damage: int = 9
@@ -47,6 +48,10 @@ var chase_elapsed := 0.0
 var returning_home := false
 var disengage_cooldown := 0.0
 var return_stuck := 0.0
+var seen_now: bool=false
+var direct_route_clear: bool=false
+var search_elapsed: float=0.0
+var path_revision: int=-1
 
 func leash_radius() -> float:
 	return 60.0 if boss else 34.0
@@ -62,6 +67,9 @@ func home_distance(point: Vector3) -> float:
 
 func abandon_pursuit() -> void:
 	prey=null
+	seen_now=false
+	direct_route_clear=false
+	search_elapsed=0.0
 	memory=0.0
 	chase_elapsed=0.0
 	returning_home=true
@@ -119,37 +127,69 @@ func valid_prey(n: Node3D) -> bool:
 func can_see_target(n: Node3D) -> bool:
 	return valid_prey(n) and world.clear_shot(self,n)
 
+func remember_position(point: Vector3) -> void:
+	last_seen=point
+	memory=memory_limit()
+	search_elapsed=0.0
+
+# Hearing provides an investigation point, never a live target or permission to hit.
+func hear_noise(point: Vector3,radius: float) -> bool:
+	if dead or not can_acquire() or seen_now or home_distance(point)>leash_radius(): return false
+	if not PERCEPTION.within_hearing(global_position,point,radius,zombie_kind): return false
+	if memory<=0.0:
+		chase_elapsed=0.0
+		voice_event("alert")
+	if flat_delta(point).length()>1.1 and point.distance_to(last_seen)>0.75: repath=0.0
+	remember_position(point)
+	return true
+
+func attack_contact(n: Node3D,reach: float) -> bool:
+	return valid_prey(n) and flat_delta(n.global_position).length()<=reach and absf(n.global_position.y-global_position.y)<2.0 and world.clear_shot(self,n)
+
 func find_prey() -> void:
 	if not can_acquire(): return
-	if not valid_prey(prey) and (is_instance_valid(prey) or chase_elapsed>0.0):
-		abandon_pursuit()
-		return
-	var best: float = sight_range
+	var previous: Node3D=prey if is_instance_valid(prey) else null
+	var was_visible: bool=seen_now
+	seen_now=false
+	direct_route_clear=false
+	var best: float=sight_range+0.01
 	var selected: Node3D
 	for id in world.rules.players:
-		var n: Node3D = world.competitor_node(id)
+		var n: Node3D=world.competitor_node(id)
 		if not valid_prey(n) or home_distance(n.global_position)>leash_radius(): continue
-		var distance := flat_delta(n.global_position).length()
-		# Prefer the current target a little, to prevent indecisive switching in a crowd.
-		var weighted := distance*0.85 if n==prey else distance
-		if distance< sight_range and weighted<best and can_see_target(n):
-			best=weighted
-			selected=n
-	if selected!=null and selected!=prey:
-		if not is_instance_valid(prey):
+		var distance: float=flat_delta(n.global_position).length()
+		var weighted: float=distance*0.85 if n==previous else distance
+		if weighted>=best: continue
+		if not PERCEPTION.within_sight(global_position,n.global_position,rotation.y,sight_range,zombie_kind,was_visible and n==previous): continue
+		if not can_see_target(n): continue
+		best=weighted
+		selected=n
+	if is_instance_valid(selected):
+		if memory<=0.0 and not was_visible:
 			chase_elapsed=0.0
 			voice_event("alert")
+		if selected!=previous: repath=0.0
 		prey=selected
-		repath=0.0
+		seen_now=true
+		remember_position(selected.global_position)
+		var nav=world.boss_navigation if boss else world.navigation
+		direct_route_clear=nav.segment_clear(global_position,last_seen)
+		return
+	# Do not read a hidden target's current position for pursuit or barrier selection.
+	prey=null
+	if valid_prey(world.player) and world.player.sprinting:
+		hear_noise(world.player.global_position,PERCEPTION.SPRINT_NOISE)
 
 func face(direction: Vector3, dt: float) -> void:
 	if direction.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), minf(dt * 10.0, 1.0))
 
 func path_direction(goal: Vector3, dt: float) -> Vector3:
+	var nav=world.boss_navigation if boss else world.navigation
 	repath -= dt
-	if repath <= 0.0 or path_goal==Vector3.INF or goal.distance_to(path_goal)>2.0:
-		path = world.boss_navigation.route(global_position, goal) if boss else world.navigation.route(global_position, goal)
+	if repath <= 0.0 or path_goal==Vector3.INF or goal.distance_to(path_goal)>2.0 or path_revision!=nav.revision:
+		path=nav.route(global_position,goal)
+		path_revision=nav.revision
 		path_goal=goal
 		path_index = 0
 		repath = 0.65 + randf_range(0.0, 0.2)
@@ -179,19 +219,21 @@ func _physics_process(dt: float) -> void:
 	update_voice(dt)
 	# The cooldown starts after arriving home, rather than expiring on the way.
 	if not returning_home: disengage_cooldown=maxf(0.0,disengage_cooldown-dt)
-	target_scan -= dt
-	if target_scan <= 0 and windup <= 0:
+	target_scan-=dt
+	if target_scan<=0.0 and windup<=0.0:
 		find_prey()
-		target_scan = 0.35 + randf_range(0,0.15)
-	var target: Vector3 = prey.global_position if valid_prey(prey) else last_seen
+		target_scan=0.20+randf_range(0.0,0.12)
+	var target: Vector3=last_seen
 	var delta := flat_delta(target)
 	var distance := delta.length()
 	var reach := 2.6 if boss else 1.65
-	var visible := can_acquire() and distance < sight_range and can_see_target(prey)
-	memory = maxf(0, memory - dt)
-	if visible:
-		last_seen = target
-		memory = memory_limit()
+	var visible: bool=can_acquire() and seen_now and valid_prey(prey)
+	memory=maxf(0.0,memory-dt)
+	if seen_now and not valid_prey(prey):
+		seen_now=false
+		direct_route_clear=false
+		prey=null
+		visible=false
 	if (is_instance_valid(prey) or memory>0.0 or chase_elapsed>0.0) and not returning_home:
 		chase_elapsed+=dt
 		if chase_elapsed>=chase_limit() or home_distance(global_position)>=leash_radius() or home_distance(target)>leash_radius() or (not visible and memory<=0.0):
@@ -222,7 +264,7 @@ func _physics_process(dt: float) -> void:
 				if not barrier_target.is_queued_for_deletion() and not ((barrier_target.kind==6 or world.BUILD.is_door(barrier_target.kind)) and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
 					barrier_target.hit(barrier_damage)
 				barrier_target=null
-			elif distance <= reach + 0.25 and absf(target.y - global_position.y) < 2.0 and can_see_target(prey):
+			elif attack_contact(prey,reach+0.25):
 				world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),attack_damage)
 			recovery = attack_recovery
 	elif stagger > 0 or recovery > 0:
@@ -242,25 +284,28 @@ func _physics_process(dt: float) -> void:
 		else:
 			direction=path_direction(raid_target.global_position,dt)
 			if direction.length_squared()<0.01: direction=raid_delta.normalized()
-	elif visible and distance <= reach:
+	elif visible and distance <= reach and attack_contact(prey,reach):
 		face(delta, dt)
 		windup = attack_windup
 		play_anim("Idle_Attack", true)
 		voice_event("attack")
 	elif memory > 0:
-		var obstruction: Node3D = world.pursuit_barrier(self,target,reach) if not visible and valid_prey(prey) else null
+		var obstruction: Node3D=world.pursuit_barrier(self,last_seen,reach) if not visible and distance>0.45 else null
 		if is_instance_valid(obstruction) and (stuck_time>0.15 or route_only>0 or flat_delta(last_seen).length()<1.1):
 			barrier_target=obstruction
 			face(flat_delta(obstruction.global_position),dt)
 			windup=attack_windup
 			play_anim("Idle_Attack",true)
 			voice_event("attack")
-		elif visible and route_only<=0 and not is_on_wall():
-			direction = delta.normalized()
+		elif not visible and distance<1.1:
+			# Briefly scan the area instead of following an unseen player or instantly giving up.
+			search_elapsed+=dt
+			rotation.y+=dt*2.6
+			if search_elapsed>=PERCEPTION.SEARCH_SECONDS: abandon_pursuit()
+		elif visible and direct_route_clear and route_only<=0 and not is_on_wall():
+			direction=delta.normalized()
 		else:
-			direction = path_direction(target if visible else last_seen, dt)
-			if not visible and flat_delta(last_seen).length() < 1.1:
-				abandon_pursuit()
+			direction=path_direction(last_seen,dt)
 	else:
 		wander_time -= dt
 		if wander_time <= 0:
@@ -341,8 +386,10 @@ func hit(amount: int, attacker: String = "local") -> void:
 		if can_acquire() and valid_prey(attacker_node) and home_distance(attacker_node.global_position)<=leash_radius():
 			if not is_instance_valid(prey): chase_elapsed=0.0
 			prey=attacker_node
-			last_seen=attacker_node.global_position
-			memory=memory_limit()
+			seen_now=false
+			direct_route_clear=false
+			remember_position(attacker_node.global_position)
+			target_scan=0.0
 			repath=0.0
 		if windup <= 0 and not boss:
 			stagger = hit_stagger

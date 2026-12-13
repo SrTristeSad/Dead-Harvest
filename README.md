@@ -1,3 +1,9 @@
+# Dead Harvest 0.71 — Percepção e perseguição dos zumbis
+
+**0.71:** zumbis adquirem o jogador por visão direcional e linha de visão física, com percepção próxima em todas as direções. Corridas próximas e disparos podem iniciar investigação sonora, sem revelar automaticamente o jogador. Ao perder visão, perseguem a última posição conhecida e procuram brevemente na região antes de retornar. A movimentação direta só é usada se o corredor do A* estiver livre, evitando insistência em janelas e móveis; rotas são invalidadas quando a navegação muda. Ataques continuam verificando alcance e colisão real.
+
+Tipos, dano, vida, tempos de ataque, limites de perseguição e formato de salvamento foram preservados. Novos testes verificam a percepção com obstáculos físicos. [Notas da versão 0.71](docs/CHANGELOG_0.71.md)
+
 # Dead Harvest 0.70 — Novos locais rurais
 
 **0.70:** novos mundos usam o layout de exploração 8, com até 13 locais. Um posto de combustível abandonado tem cobertura, bombas, área de serviço e uma caixa de combustível e outros suprimentos. A escola rural tem sala de aula, carteiras, cadeiras, quadro e uma caixa de recursos. As duas construções possuem telhados sólidos e corredores desobstruídos, reutilizando colisão, navegação, estradas, minimapa e modelos existentes.

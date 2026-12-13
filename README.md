@@ -2,6 +2,8 @@
 
 **0.77:** guia opcional abaixo do minimapa orienta a preparação do acampamento em sete etapas, começando pela mochila para liberar o inventário físico. Mostra materiais, ações e dicas contextuais, priorizando sede e fome críticas. As etapas reconhecem equipamentos e móveis reais, preservam conquistas anteriores e são registradas no salvamento. O diário continua disponível no inventário. Não altera custos, XP, dificuldade, regras de sobrevivência ou formato de mundo; nenhuma etapa é obrigatória.
 
+**Validação Godot 4.6.2:** 189 scripts verificados, zero falhas; 29 testes de regressão, 23 verificações do guia e 104 verificações de mundo aprovadas. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49180772998). Interface, clareza das instruções em uma partida real e desempenho no Windows ainda precisam de avaliação manual.
+
 [Notas da versão 0.77](docs/CHANGELOG_0.77.md)
 
 # Dead Harvest 0.76 — Salvamento e recuperação

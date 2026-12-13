@@ -1,4 +1,4 @@
-# Dead Harvest 0.13 — Cobre e energia
+# Dead Harvest 0.14 — Defesa elétrica e irrigação
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -59,3 +59,11 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Estoque de cobre, combustível e interruptores persistem no salvamento local. Limite compartilhado de 24 móveis. Mundos antigos recebem depósitos de cobre uma única vez; recomenda-se backup antes de migrar.
 - Modelos elétricos provisórios; cercas elétricas e automação ainda não implementadas.
 - Teste escrito: `godot --headless --path . --script res://tests/power_013_test.gd`. O executável Godot não está disponível neste ambiente; teste de execução pendente.
+
+
+## Mudanças 0.14
+
+- Cerca elétrica (nova peça no modo B, V seleciona): 10 madeira, 6 ferro e 4 cobre por segmento; 200 HP. Continua destrutível, reparável com H e bloqueia a passagem sem energia. Quando energizada por um gerador a até 15 m, os fios ficam luminosos. Um pulso por segundo causa 12 de dano aos zumbis em contato aproximado; cercas adjacentes não multiplicam o dano. Por enquanto não causa dano ao jogador ou a animais.
+- Shift+F12: constrói um irrigador (4 ferro + 3 cobre) no chão/piso livre ou alterna seu estado mirando nele de perto. Quando energizado, acelera em 50% o crescimento das plantações a até 5 m, sem colher automaticamente. Irrigadores sobrepostos não acumulam bônus. O fornecimento de água é abstrato, não há tubulações ou reservatórios. O modelo do irrigador é provisório, com cabeça rotativa e indicação de estado.
+- O gerador e o combustível seguem as regras da 0.13. Sem energia, ambos os sistemas deixam de produzir seus efeitos; não há consumo nem crescimento enquanto fechado. O estado ligado/desligado e a posição dos irrigadores são salvos junto dos móveis; as cercas usam o formato existente de construções; o crescimento adicional é salvo no tempo de plantio. Não há mudança de formato obrigatória para carregar a versão 0.13; faça backup antes de atualizar.
+- Teste escrito: `godot --headless --path . --script res://tests/automation_014_test.gd`. Cobre pagamento, alcance, falta de energia, bônus limitado e não cumulativo, geometria de contato, encaixe e registro do irrigador. Não executado neste ambiente, pois não foi encontrado Godot. Necessário testar colisão, navegação, interface e balanceamento no jogo.

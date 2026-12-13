@@ -41,6 +41,8 @@ var settlement = SETTLEMENT.new()
 const HOMESTEAD = preload("res://game/homestead.gd")
 var homestead = HOMESTEAD.new()
 const FURNITURE = preload("res://game/furniture.gd")
+const POWER = preload("res://game/power.gd")
+var shock_clock: float=0.0
 var furniture = FURNITURE.new()
 
 func _ready() -> void:
@@ -420,6 +422,7 @@ func tick(dt: float) -> void:
 			"furnace": furniture.use("furnace")
 			"generator": furniture.use("generator")
 			"lamp": furniture.use("lamp")
+			"sprinkler": furniture.use("sprinkler")
 			"fish": homestead.start_fishing()
 			"chicken": homestead.tend()
 			"chest": furniture.use("chest")
@@ -428,7 +431,13 @@ func tick(dt: float) -> void:
 			"save": save_world()
 	homestead.tick(dt)
 	furniture.tick_furnaces(dt)
+	# Apply crop bonus before fuel is consumed, including partial final seconds.
+	for plot in plots:
+		var bonus: float=POWER.irrigation_bonus(plot.pos,furniture.pieces,dt)
+		var remaining: float=maxf(0.0,float(CROPS[plot.kind].grow)-(world.rules.time-float(plot.planted)))
+		plot.planted=float(plot.planted)-minf(bonus,remaining)
 	furniture.tick_power(dt)
+	tick_electric_fences(dt)
 	trap_clock+=dt
 	if trap_clock>=0.15:
 		trap_clock=0.0
@@ -479,6 +488,25 @@ func tick(dt: float) -> void:
 	if autosave>=90.0:
 		autosave=0.0
 		save_world(false)
+
+func tick_electric_fences(dt: float) -> void:
+	shock_clock+=dt
+	var can_shock: bool=shock_clock>=1.0
+	if can_shock: shock_clock=fmod(shock_clock,1.0)
+	var active: Array[Node3D]=[]
+	for piece in world.build_pieces:
+		if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.kind!=8: continue
+		var powered: bool=POWER.available_time(piece.global_position,furniture.pieces)>0.0
+		piece.set_powered(powered)
+		if powered and can_shock: active.append(piece)
+	if active.is_empty(): return
+	# At most one hit per zombie per pulse, even at adjoining fences.
+	for mob in world.mobs.duplicate():
+		if not is_instance_valid(mob) or mob.dead: continue
+		for piece in active:
+			if POWER.fence_contact(piece.to_local(mob.global_position)):
+				mob.hit(POWER.SHOCK_DAMAGE,"local")
+				break
 
 func read_save() -> Dictionary:
 	for path in [SAVE,BACKUP]:

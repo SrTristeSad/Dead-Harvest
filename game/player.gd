@@ -88,7 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F11:
 				if is_instance_valid(world.survival): world.survival.request("generator")
 			KEY_F12:
-				if is_instance_valid(world.survival): world.survival.request("lamp")
+				if is_instance_valid(world.survival): world.survival.request("sprinkler" if event.shift_pressed else "lamp")
 			KEY_F8:
 				if is_instance_valid(world.survival): world.survival.request("bench")
 			KEY_M:

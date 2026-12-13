@@ -14,6 +14,8 @@ var preview := false
 var ghost_material: StandardMaterial3D
 var timber_material: StandardMaterial3D
 var trim_material: StandardMaterial3D
+var powered := false
+var wire_material: StandardMaterial3D
 
 func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor_level: int=0) -> void:
 	cell=c
@@ -31,7 +33,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	timber_material.albedo_color=Color("b88955")
 	timber_material.roughness=0.95
 	trim_material=StandardMaterial3D.new()
-	trim_material.albedo_color=Color("515955") if kind==7 else Color("755033")
+	trim_material.albedo_color=Color("515955") if kind in [7,8] else Color("755033")
 	trim_material.roughness=0.9
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
@@ -61,7 +63,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		for i in range(count):
 			var plank := size
 			var at := Vector3.ZERO
-			if kind==5:
+			if kind in [5,8]:
 				plank=Vector3(size.x,0.16,size.z)
 				at.y=-size.y/2.0+(i+0.5)*size.y/count
 			elif vertical:
@@ -77,6 +79,22 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		else:
 			for x in [-1.0,1.0]:
 				board(pivot,Vector3(x*(size.x/2.0-0.08),-0.025,0),Vector3(0.14,0.21,size.z),trim_material)
+
+	if kind==8:
+		wire_material=StandardMaterial3D.new()
+		wire_material.albedo_color=Color("60717c")
+		wire_material.metallic=0.7
+		wire_material.emission=Color("76d9ff")
+		for y in [0.42,0.92,1.42,1.92]:
+			for z in [-0.20,0.20]:
+				board(self,Vector3(0,y,z),Vector3(3.75,0.055,0.055),wire_material)
+
+func set_powered(value: bool) -> void:
+	if kind!=8 or powered==value: return
+	powered=value
+	if wire_material!=null:
+		wire_material.emission_enabled=value
+		wire_material.emission_energy_multiplier=0.8 if value else 0.0
 
 func set_gate_open(value: bool) -> void:
 	if kind!=6 or preview or not is_instance_valid(gate_panel): return

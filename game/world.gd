@@ -1348,6 +1348,7 @@ func update_interaction_hint(dt: float) -> void:
 	if is_instance_valid(aimed) and aimed in build_pieces:
 		var piece = aimed
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
+		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
 			var cost := BUILD.repair_cost(piece.kind,piece.hp)
 			if cost>0: interaction_hint.text+=" | H reparar (%d madeira)" % cost
@@ -1552,7 +1553,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | F11 Gerador | F12 Luz | M Sementes | F5 Salvar"
+	controls.text="1 Ferramenta | 2 Arma | N Fabricar | F7 Habilidades | F8 Bancada | F9 Fornalha | F11 Gerador | F12 Luz | Shift+F12 Irrigador | M Sementes | F5 Salvar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -1859,7 +1860,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
 	if kind==6: high=low+4.5
-	if kind==7: high=low+2.2
+	if kind in [7,8]: high=low+2.2
 	if kind==2: high=low+0.18
 	elif kind==3:
 		low=high
@@ -1867,7 +1868,8 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var nearest_y := clampf(pos.y,low,high)
 	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
 	if int(rules.living(id).get("wood",0))<BUILD.COSTS[kind]: return "Madeira insuficiente"
-	if kind==7 and int(rules.living(id).get("iron",0))<6: return "Precisa de 6 ferro"
+	if kind in [7,8] and int(rules.living(id).get("iron",0))<6: return "Precisa de 6 ferro"
+	if kind==8 and int(rules.living(id).get("copper",0))<4: return "Precisa de 4 cobre"
 	var count := 0
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
@@ -1912,7 +1914,8 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	var error := build_error(actor,id,cell,kind,turn,level)
 	if not error.is_empty(): return error
 	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
-	if kind==7: rules.players[id].iron-=6
+	if kind in [7,8]: rules.players[id].iron-=6
+	if kind==8: rules.players[id].copper-=4
 	spawn_build_piece(cell,kind,turn,id,level)
 	if rules.survival_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
@@ -2069,7 +2072,7 @@ func update_build_preview() -> void:
 	build_preview.show()
 	var error := build_error(player,"local",cell,kind,turn,level)
 	build_preview.set_valid(error.is_empty())
-	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind]+(" (+6 ferro)" if kind==7 else ""),level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
+	interaction_hint.text="%s • andar %d • %d madeira | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind]+(" (+6 ferro +4 cobre)" if kind==8 else (" (+6 ferro)" if kind==7 else "")),level+1,BUILD.COSTS[kind],"CLIQUE para construir" if error.is_empty() else error]
 
 func submit_build() -> void:
 	if not player.build_mode or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return

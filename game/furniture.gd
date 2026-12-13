@@ -77,6 +77,7 @@ func piece_size(kind: String) -> Vector3:
 		"furnace": return Vector3(1.1,1.2,1.1)
 		"generator": return Vector3(1.2,0.9,0.85)
 		"lamp": return Vector3(0.38,2.2,0.38)
+		"sprinkler": return Vector3(0.48,0.85,0.48)
 	return Vector3(0.95,0.48,1.8)
 
 func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
@@ -119,6 +120,15 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 		light.visible=false
 		node.add_child(light)
 		light.position=Vector3(0,2.08,0)
+
+	elif kind=="sprinkler":
+		w.box(node,Vector3(0,0.08,0),Vector3(0.46,0.16,0.46),Color("66696c"))
+		w.box(node,Vector3(0,0.40,0),Vector3(0.12,0.65,0.12),Color("637c85"))
+		var head := Node3D.new()
+		head.name="SprinklerHead"
+		node.add_child(head)
+		head.position.y=0.76
+		w.box(head,Vector3.ZERO,Vector3(0.48,0.12,0.12),Color("4b99a8"))
 	else:
 		w.box(node,Vector3(0,0.14,0),Vector3(0.95,0.28,1.8),Color("795332"))
 		w.box(node,Vector3(0,0.33,0),Vector3(0.91,0.18,1.72),Color("c8bfaa"))
@@ -132,6 +142,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 	label.text="BAU | F2" if kind=="chest" else ("BANCADA | F8" if kind=="bench" else ("FORNALHA | F9" if kind=="furnace" else "CAMA | F3"))
 	if kind=="generator": label.text="GERADOR | F11"
 	if kind=="lamp": label.text="LUMINARIA | F12"
+	if kind=="sprinkler": label.text="IRRIGADOR | SHIFT+F12"
 	node.add_child(label)
 	var clean := {}
 	for key in KEYS: clean[key]=clampi(int(stock.get(key,0)),0,CAPACITY)
@@ -145,10 +156,10 @@ func use(kind: String) -> void:
 	var index := aimed_index(hit)
 	if index>=0 and index<pieces.size():
 		if pieces[index].kind!=kind:
-			w.message("F2 bau | F3 cama | F8 bancada | F9 fornalha | F11 gerador | F12 luz")
+			w.message("F2 bau | F3 cama | F8 bancada | F9 fornalha | F11 gerador | F12 luz | Shift+F12 irrigador")
 			return
 		if kind=="chest": open(index)
-		elif kind in ["generator","lamp"]:
+		elif kind in ["generator","lamp","sprinkler"]:
 			use_power(index)
 		elif kind=="bench":
 			if w.player.global_position.distance_to(pieces[index].at)>=3.5 or not survival.near_bench():
@@ -169,14 +180,17 @@ func use(kind: String) -> void:
 	if at==Vector3.INF:
 		w.message("Mire em solo plano ou centro de piso livre, a distancia")
 		return
-	if kind in ["generator","lamp"]:
+	if kind in ["generator","lamp","sprinkler"]:
 		var pack: Dictionary=w.rules.living("local")
 		if not POWER.pay_device(pack,kind):
 			w.message(POWER.cost_text(kind))
 			return
 		add_piece(kind,at)
 		w.rules.gain(pack,8,0)
-		w.message("Gerador: F11 para abastecer com carvao" if kind=="generator" else "Luminaria: F12 liga/desliga | alcance 15 m")
+		match kind:
+			"generator": w.message("Gerador: F11 para abastecer com carvao")
+			"lamp": w.message("Luminaria: F12 liga/desliga | alcance 15 m")
+			"sprinkler": w.message("Irrigador: Shift+F12 liga/desliga | plantacoes ate 5 m")
 		return
 	if kind=="furnace":
 		var pack: Dictionary=w.rules.living("local")
@@ -208,7 +222,7 @@ func use_power(index: int) -> void:
 		else: w.message("Precisa de 1 carvao ou tanque ja cheio")
 	else:
 		item.enabled=not bool(item.enabled)
-		w.message("Luminaria ligada" if item.enabled else "Luminaria desligada")
+		w.message(("Irrigador" if item.kind=="sprinkler" else "Luminaria")+(": ligado" if item.enabled else ": desligado"))
 	tick_power(0.0)
 	w.refresh()
 
@@ -222,6 +236,11 @@ func tick_power(dt: float) -> void:
 			var light: OmniLight3D=item.node.get_node_or_null("ElectricLight")
 			if is_instance_valid(light): light.visible=powered
 			item.label.text="LUZ | F12" if powered else ("SEM ENERGIA | F12" if item.enabled else "DESLIGADA | F12")
+		elif item.kind=="sprinkler":
+			var powered: bool=POWER.is_powered(item,pieces)
+			var head: Node3D=item.node.get_node_or_null("SprinklerHead")
+			if powered and is_instance_valid(head): head.rotate_y(dt*3.0)
+			item.label.text=("IRRIGANDO" if powered else ("SEM ENERGIA" if item.enabled else "DESLIGADO"))+" | SHIFT+F12"
 
 func open_furnace(index: int) -> void:
 	var w=survival.world
@@ -332,7 +351,7 @@ func dismantle() -> void:
 	var pack: Dictionary=w.rules.living("local")
 	if pack.is_empty(): return
 	if item.kind=="furnace": pack.stone=int(pack.get("stone",0))+10
-	elif item.kind in ["generator","lamp"]:
+	elif item.kind in ["generator","lamp","sprinkler"]:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
 	item.body.collision_layer=0
@@ -439,7 +458,7 @@ func record() -> Dictionary:
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
-		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace","generator","lamp"] and pieces.size()<LIMIT:
+		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler"] and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2])
 			if item[0]=="furnace" and item.size()>=5:
 				pieces.back().smelt_left=clampf(float(item[3]),0.0,18.0)

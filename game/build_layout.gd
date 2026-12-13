@@ -11,9 +11,9 @@ const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada"]
-const COSTS := [8, 10, 6, 8, 10, 4, 12, 10]
-const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica"]
+const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10]
+const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200]
 
 static func repair_cost(kind: int, hp: int) -> int:
 	return ceili(float(maxi(0,int(HEALTH[kind])-hp))/HP_PER_WOOD)
@@ -62,7 +62,7 @@ static func parts(kind: int) -> Array:
 		4: return [[Vector3(0,1.506,0),Vector3(3.65,0.18,sqrt(CELL*CELL+HEIGHT*HEIGHT)),atan2(HEIGHT,CELL)]]
 		5: return [[Vector3(0,0.85,0),Vector3(3.78,1.7,0.16),0.0]]
 		6: return [[Vector3(-1.78,2.25,0),Vector3(0.24,4.5,0.3),0.0],[Vector3(1.78,2.25,0),Vector3(0.24,4.5,0.3),0.0],[Vector3(0,1.05,0),Vector3(3.3,2.1,0.24),0.0]]
-		7: return [[Vector3(0,1.1,0),Vector3(3.78,2.2,0.35),0.0]]
+		7, 8: return [[Vector3(0,1.1,0),Vector3(3.78,2.2,0.35),0.0]]
 	return []
 
 static func footprint(cell: Vector2i, kind: int, turn: int) -> Rect2:

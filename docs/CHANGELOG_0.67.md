@@ -1,0 +1,10 @@
+# Dead Harvest 0.67 — Eventos de exploração
+
+- Até três esconderijos únicos por mundo; escolha determinística de locais próximos a construções abandonadas. Não altera layouts ou recompensas originais, incluindo mundos já salvos.
+- Dois esconderijos comuns e um protegido por dois zumbis, conforme locais disponíveis. Suprimentos reaproveitam os recursos e limites de inventário existentes. Eventos não são acionados enquanto o jogador dirige, usa menus ou está invulnerável.
+- Busca espacial limitada, excluindo obstáculos, áreas alagadas, construções do jogador e posições muito próximas ao personagem; caixas fora dos caminhos.
+- Marcador verde no minimapa para esconderijos revelados. Os guardas não entram na fila normal de respawn. Limite de 18 inimigos ativos/pendentes para novos guardas.
+- Formato 21 preservado com campos opcionais de eventos e identificação da caixa. Guardas sobreviventes de caixas ainda presentes são restaurados quando há posição segura; não se restauram inimigos mortos ou guardas de caixas já esvaziadas.
+- Correção anterior de inferência GDScript em `world.gd` (commit 0bce8b8).
+- Teste adicionado: `godot --headless --path . -s tests/exploration_events_067_test.gd`. Revisão estática e verificação de arquivos efetuadas; compilação e execução no Godot não realizadas neste ambiente.
+- Nenhum asset novo ou script de publicação adicionado. Tag depende de criação autenticada no GitHub.

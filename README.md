@@ -1,3 +1,11 @@
+# Dead Harvest 0.67 — Eventos de exploração
+
+**0.67:** até três esconderijos de suprimentos por mundo, escolhidos por semente e revelados quando o jogador explora a pé as proximidades dos locais abandonados. Um deles é protegido por dois zumbis. Os eventos usam os sistemas existentes de inventário, loot, IA e minimapa; círculo verde identifica caixas descobertas. Os locais de exploração e suas recompensas originais não mudam.
+
+Eventos únicos, intervalo mínimo de 45 segundos de simulação, sem aumentar a população permanente de inimigos. Os registros opcionais no salvamento 21 evitam reativação ao carregar. Guardas vivos de caixas ainda existentes podem retornar à posição de origem quando houver espaço e distância segura. Corrigido erro de inferência de tipo no áudio dos veículos. Execução no Godot pendente.
+
+[Notas da versão 0.67](docs/CHANGELOG_0.67.md)
+
 # Dead Harvest 0.66 — Casas rurais residenciais
 
 **0.66:** mundos novos usam o layout 7, com até duas residências abandonadas adicionais (até 11 locais no total, conforme o terreno). Casas com telhado inclinado, janelas, sala/cozinha, quarto, passagem interna e móveis dos assets existentes. Os suprimentos das casas ficam no quarto, acessíveis pelo corredor central. As entradas permanecem abertas; não há novas portas interativas nesta etapa.

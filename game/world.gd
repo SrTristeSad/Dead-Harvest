@@ -1314,7 +1314,7 @@ func mob_dead(a, killer: String) -> void:
 		message("ARMA LENDÁRIA: " + display_name(killer))
 	else:
 		rules.zombie(killer, 0, int(a.reward_xp))
-		if not a.get_meta("raid",false): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
+		if not a.get_meta("raid",false) and not a.has_meta("exploration_event_id"): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
 		if killer == "local":
 			if is_instance_valid(survival): survival.objectives.kills+=1
 			message("%s eliminado | +%d XP" % [a.type_label,a.reward_xp])
@@ -2213,6 +2213,12 @@ func draw_map() -> void:
 		for site in survival.settlement.sites:
 			var mark:=map_pos(site.at)
 			minimap.draw_circle(mark,4,Color("8a9999") if int(site.id) in survival.recovered_sites else Color("e9a15d"))
+	# Discovered event caches remain visible until fully collected.
+	for crate in loot_crates:
+		if is_instance_valid(crate) and not crate.is_queued_for_deletion() and crate.has_meta("exploration_event_id"):
+			var marker := map_pos(crate.position)
+			minimap.draw_circle(marker,4,Color("a4e5a1"))
+			minimap.draw_arc(marker,6,0,TAU,16,Color("f1e5b1"),1.0)
 	var p=map_pos(player.position)
 	minimap.draw_circle(p,5,Color("ff4242") if data.get("legend",false) else Color("73dcff"))
 	if data.get("legend",false): minimap.draw_arc(p,11,0,TAU,32,Color("ff4242"),2)

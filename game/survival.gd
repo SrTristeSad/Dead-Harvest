@@ -96,6 +96,8 @@ func cycle_crop() -> void:
 const ASSETS := "res://assets/survival/"
 const SETTLEMENT = preload("res://game/settlement.gd")
 var settlement = SETTLEMENT.new()
+const EVENTS = preload("res://game/exploration_events.gd")
+var exploration_events := EVENTS.new()
 const HOMESTEAD = preload("res://game/homestead.gd")
 var homestead = HOMESTEAD.new()
 const FURNITURE = preload("res://game/furniture.gd")
@@ -138,6 +140,7 @@ var last_night := -1
 func make_exploration() -> void:
 	settlement.world=world
 	settlement.plan_sites(world.map_seed,exploration_layout)
+	exploration_events.configure(settlement.sites,world.map_seed)
 
 func spawn_exploration_loot() -> void:
 	settlement.spawn_site_loot()
@@ -669,6 +672,7 @@ func tick(dt: float) -> void:
 	if objective_clock>=0.5:
 		objective_clock=0.0
 		refresh_objectives()
+	exploration_events.tick(world,dt)
 	autosave+=dt
 	if autosave>=90.0:
 		autosave=0.0
@@ -722,14 +726,14 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
 	var loot: Array=[]
 	for crate in world.loot_crates:
-		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1)])
+		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1),crate.get_meta(EVENTS.META,-1)])
 	var at: Vector3=world.player.position
 	if is_instance_valid(world.player.car):
 		# Restore on foot at a safe clearing instead of inside the parked car.
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":21,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":21,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -751,6 +755,7 @@ func save_world(notify: bool=true) -> bool:
 func restore(record: Dictionary) -> void:
 	objectives.restore(record.get("objectives",{}))
 	world.rules.time=float(record.time)
+	exploration_events.restore_state(record.get("exploration_events",{}),world.rules.time)
 	world.rules.players["local"]=record.player
 	var restored_player: Dictionary=world.rules.players["local"]
 	if not restored_player.get("mag_upgrades",[]) is Array: restored_player.mag_upgrades=[]
@@ -805,6 +810,7 @@ func restore(record: Dictionary) -> void:
 		if not record.get("vehicles_019",false) and bool(item[3]): items.fuel=2
 		var crate: Node3D=world.spawn_loot_crate(item[0],items,float(item[2]),bool(item[3]))
 		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))
+		if item.size()>5 and int(item[5]) in exploration_events.activated: exploration_events.mark_crate(crate,int(item[5]))
 	if not record.get("minerals_011",false): world.spawn_coal_deposits()
 	if not record.get("minerals_013",false): world.spawn_copper_deposits()
 

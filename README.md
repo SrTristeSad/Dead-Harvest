@@ -1,3 +1,9 @@
+# Dead Harvest 0.79 — Organização do armazenamento
+
+**0.79:** baús e porta-malas com busca por nome, filtros de categoria, ordenação, barra de capacidade e transferência de quantidade exata. Botões guardam todos os recursos ou retiram recursos filtrados, respeitando capacidade física e unidades do recipiente. Equipamentos continuam individuais e mantêm desgaste e munição carregada. Arrastar itens e formato de salvamento preservados.
+
+[Notas da versão 0.79](docs/CHANGELOG_0.79.md)
+
 # Dead Harvest 0.78 — Construção e encaixes
 
 **0.78:** modo de construção com contorno da célula e da peça, indicador de orientação, encaixe explícito nas bordas de pisos e tetos, materiais disponíveis/necessários e contagem de paredes de apoio. Prévias inválidas não enviam pedido de construção. V avança e Shift+V volta na seleção. O catálogo existente também mostra a quantidade possuída de cada material. Geometria física, regras estruturais, receitas e salvamentos preservados.

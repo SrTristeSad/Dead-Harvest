@@ -146,6 +146,29 @@ func run() -> void:
 	check(world.survival.furniture.place_piece("bench",bench_hit) and player_state.wood==36,"bench placed and charged once")
 	check(world.survival.furniture.place_piece("chest",chest_hit) and player_state.wood==24,"chest placed and charged once")
 	world.survival.furniture.pieces[1].stock={"ammo":9,"steel":2}
+	world.player.position=Vector3(0,0.95,0)
+	var storage=world.survival.furniture
+	storage.open(1)
+	check(world.survival.active_shop=="storage" and is_instance_valid(storage.storage_search),"real chest opens organized interface")
+	storage.storage_search.text="aço"
+	storage.update_ui()
+	check(storage.storage_grid.get_child_count()==1 and storage.storage_grid.get_child(0).card.key=="steel","real chest search filters cards")
+	storage.move_resources(false)
+	check(int(player_state.steel)==2 and int(storage.pieces[1].stock.steel)==0 and int(storage.pieces[1].stock.ammo)==9,"filtered bulk withdrawal preserves other stock")
+	var steel_cards: Array[Dictionary]=storage.player_cards(player_state)
+	var steel_card: Dictionary={}
+	for card in steel_cards:
+		if card.get("key","")=="steel": steel_card=card
+	check(not steel_card.is_empty(),"withdrawn steel has physical slot")
+	storage.transfer_amount.select(3)
+	storage.exact_amount.value=1
+	storage.move_card(steel_card,true)
+	check(int(player_state.steel)==1 and int(storage.pieces[1].stock.steel)==1,"custom quantity moved")
+	for card in storage.player_cards(player_state):
+		if card.get("key","")=="steel": steel_card=card
+	storage.move_card(steel_card,true)
+	check(int(player_state.steel)==0 and int(storage.pieces[1].stock.steel)==2,"original stock restored")
+	world.survival.close_market()
 	world.survival.furniture.add_piece("furnace", Vector3(0, 0, 3))
 	check(world.rules.start_smelting("local", world.survival.furniture.pieces[2]), "furnace starts a real batch")
 	world.player.position = Vector3(0, 0.95, 0)

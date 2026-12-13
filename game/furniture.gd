@@ -8,6 +8,7 @@ const CARRY = preload("res://game/carry_slots.gd")
 const LOOT = preload("res://game/loot.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
+const STORAGE_VIEW = preload("res://game/storage_view.gd")
 const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings"]
 const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas"}
 var survival
@@ -18,6 +19,14 @@ var selected_chest_node: Node3D
 var player_grid: GridContainer
 var storage_grid: GridContainer
 var transfer_amount: OptionButton
+var exact_amount: SpinBox
+var storage_filter: OptionButton
+var storage_search: LineEdit
+var storage_sort: OptionButton
+var storage_count: Label
+var capacity_bar: ProgressBar
+var deposit_resources_button: Button
+var withdraw_resources_button: Button
 var storage_notice: Label
 var storage_signature := ""
 var storage_session: int=0
@@ -66,6 +75,23 @@ static func transfer(pack: Dictionary, stock: Dictionary, key: String, amount: i
 	dest[key]=int(dest.get(key,0))+moved
 	if pack.has("carry_slots"): CARRY.sync(pack)
 	return moved
+
+# Bulk operations use the existing transfer and capacity rules.
+# Equipment identities, wear and loaded magazines are untouched.
+static func transfer_resources(pack: Dictionary,stock: Dictionary,keys: Array[String],deposit: bool,capacity: int=CAPACITY) -> Dictionary:
+	var result: Dictionary={"moved":0,"remaining":0,"kinds":0}
+	if not pack.get("alive",false): return result
+	CARRY.sync(pack)
+	for key in KEYS:
+		if key not in keys: continue
+		var source: Dictionary=pack if deposit else stock
+		var amount: int=maxi(0,int(source.get(key,0)))
+		if amount<=0: continue
+		var moved: int=transfer(pack,stock,key,amount,deposit,capacity)
+		result.moved+=moved
+		result.remaining+=amount-moved
+		if moved>0: result.kinds+=1
+	return result
 
 # Trial removal avoids losing a loaded gun when the container cannot fit its ammo.
 static func store_equipment(pack: Dictionary, stock: Dictionary, index: int, capacity: int=CAPACITY) -> bool:
@@ -157,9 +183,11 @@ static func deposit_slot(pack: Dictionary, stock: Dictionary, index: int, amount
 	CARRY.sync(pack)
 	return moved
 
-static func card_amount(count: int, mode: int) -> int:
+static func card_amount(count: int, mode: int,exact: int=1) -> int:
+	count=maxi(0,count)
 	if mode==0: return mini(1,count)
 	if mode==1: return mini(count,maxi(1,ceili(float(count)/2.0)))
+	if mode==3: return mini(count,maxi(1,exact))
 	return count
 
 func at_aim() -> Dictionary:
@@ -669,6 +697,10 @@ func open_storage(vehicle: bool) -> void:
 	header.add_child(close)
 	summary=Label.new()
 	col.add_child(summary)
+	capacity_bar=ProgressBar.new()
+	capacity_bar.custom_minimum_size=Vector2(0,8)
+	capacity_bar.show_percentage=false
+	col.add_child(capacity_bar)
 	var controls := HBoxContainer.new()
 	col.add_child(controls)
 	var instruction := Label.new()
@@ -676,16 +708,54 @@ func open_storage(vehicle: bool) -> void:
 	instruction.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	controls.add_child(instruction)
 	transfer_amount=OptionButton.new()
-	for label in ["1 unidade","Metade","Pilha inteira"]: transfer_amount.add_item(label)
+	for label in ["1 unidade","Metade","Pilha inteira","Quantidade exata"]: transfer_amount.add_item(label)
 	transfer_amount.select(2)
 	controls.add_child(transfer_amount)
+	exact_amount=SpinBox.new()
+	exact_amount.min_value=1
+	exact_amount.max_value=1000000
+	exact_amount.step=1
+	exact_amount.value=1
+	exact_amount.custom_minimum_size.x=108
+	controls.add_child(exact_amount)
+	exact_amount.hide()
+	transfer_amount.item_selected.connect(func(index: int): exact_amount.visible=index==3)
+	var filters := HBoxContainer.new()
+	col.add_child(filters)
+	storage_search=LineEdit.new()
+	storage_search.placeholder_text="Buscar no recipiente..."
+	storage_search.clear_button_enabled=true
+	storage_search.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	filters.add_child(storage_search)
+	storage_filter=OptionButton.new()
+	for category_name in STORAGE_VIEW.CATEGORIES: storage_filter.add_item(category_name)
+	filters.add_child(storage_filter)
+	storage_sort=OptionButton.new()
+	for label in ["Ordem original","Maior quantidade","Nome A–Z"]: storage_sort.add_item(label)
+	filters.add_child(storage_sort)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation",16)
 	col.add_child(columns)
 	player_grid=make_storage_grid(columns,"MÃOS / MOCHILA  →  GUARDAR",true)
 	storage_grid=make_storage_grid(columns,"RECIPIENTE  →  RETIRAR",false)
+	storage_count=Label.new()
+	col.add_child(storage_count)
+	var bulk := HBoxContainer.new()
+	col.add_child(bulk)
+	deposit_resources_button=Button.new()
+	deposit_resources_button.text="Guardar todos os recursos"
+	deposit_resources_button.tooltip_text="Inclui materiais, alimentos, munição de reserva e combustível. Não guarda equipamentos."
+	deposit_resources_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	deposit_resources_button.pressed.connect(move_resources.bind(true))
+	bulk.add_child(deposit_resources_button)
+	withdraw_resources_button=Button.new()
+	withdraw_resources_button.text="Retirar recursos filtrados"
+	withdraw_resources_button.tooltip_text="Retira os tipos de recurso mostrados no recipiente até o limite da mochila. Não retira equipamentos."
+	withdraw_resources_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	withdraw_resources_button.pressed.connect(move_resources.bind(false))
+	bulk.add_child(withdraw_resources_button)
 	var note := Label.new()
-	note.text="O recipiente ainda tem capacidade em unidades; as pilhas são uma visualização."
+	note.text="Capacidade em unidades. Transferências em lote não movem equipamentos."
 	note.modulate=Color("b5c9d9")
 	col.add_child(note)
 	if vehicle:
@@ -697,6 +767,9 @@ func open_storage(vehicle: bool) -> void:
 	storage_notice=Label.new()
 	storage_notice.text="Clique ou arraste uma pilha ou equipamento para o outro painel."
 	col.add_child(storage_notice)
+	storage_search.text_changed.connect(func(_value: String): update_ui())
+	storage_filter.item_selected.connect(func(_index: int): update_ui())
+	storage_sort.item_selected.connect(func(_index: int): update_ui())
 	storage_signature=""
 	update_ui()
 
@@ -779,18 +852,46 @@ func update_ui() -> void:
 	var pack: Dictionary=survival.world.rules.living("local")
 	CARRY.sync(pack)
 	var occupied: int=pack.carry_slots.size()-pack.carry_slots.count("")
-	summary.text="Guardado: %d / %d unidades   |   Mãos/mochila: %d / %d espaços" % [total(stock),capacity,occupied,pack.carry_slots.size()]
+	var stored: int=total(stock)
+	summary.text="Guardado: %d / %d unidades   |   Mãos/mochila: %d / %d espaços" % [stored,capacity,occupied,pack.carry_slots.size()]
+	capacity_bar.max_value=maxi(1,capacity)
+	capacity_bar.value=mini(stored,capacity)
 	if vehicle:
 		var fuel: float=float(selected_car.get_meta("fuel",0.0))
 		summary.text+="   |   Tanque: %d%%" % ceili(fuel)
 		refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
 	var left: Array[Dictionary]=player_cards(pack)
-	var right: Array[Dictionary]=stock_cards(stock)
-	var signature: String=str(left)+str(right)
+	var all_cards: Array[Dictionary]=stock_cards(stock)
+	var right: Array[Dictionary]=visible_stock(all_cards)
+	storage_count.text="%d de %d pilhas/equipamentos exibidos" % [right.size(),all_cards.size()]
+	var resource_total: int=0
+	for key in KEYS: resource_total+=maxi(0,int(pack.get(key,0)))
+	deposit_resources_button.disabled=resource_total==0 or stored>=capacity
+	withdraw_resources_button.disabled=STORAGE_VIEW.resource_keys(right).is_empty()
+	var signature: String=str(left)+str(all_cards)+str([storage_filter.selected,storage_search.text,storage_sort.selected])
 	if signature==storage_signature: return
 	storage_signature=signature
 	fill_storage_grid(player_grid,left,true)
 	fill_storage_grid(storage_grid,right,false)
+
+func visible_stock(cards: Array[Dictionary]) -> Array[Dictionary]:
+	return STORAGE_VIEW.filter_cards(cards,LABELS,storage_filter.selected,storage_search.text,storage_sort.selected)
+
+func move_resources(deposit: bool) -> void:
+	if not storage_access(): return
+	var vehicle: bool=survival.active_shop=="vehicle_storage"
+	var pack: Dictionary=survival.world.rules.living("local")
+	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else CAPACITY
+	var keys: Array[String]=[]
+	if deposit:
+		for key in KEYS: keys.append(key)
+	else: keys=STORAGE_VIEW.resource_keys(visible_stock(stock_cards(stock)))
+	var result: Dictionary=transfer_resources(pack,stock,keys,deposit,capacity)
+	storage_notice.text="%d unidades transferidas • %d restantes na origem (dos tipos escolhidos)." % [result.moved,result.remaining]
+	if int(result.moved)>0 and is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
+	update_ui()
+	survival.world.refresh()
 
 # Drag payloads are scoped to this storage session and its displayed contents.
 # Dropping onto a pane transfers to that inventory, not to a specific slot.
@@ -830,7 +931,7 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
 	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else CAPACITY
 	CARRY.sync(pack)
-	var current: Array[Dictionary]=player_cards(pack) if deposit else stock_cards(stock)
+	var current: Array[Dictionary]=player_cards(pack) if deposit else visible_stock(stock_cards(stock))
 	if card not in current or card.kind=="empty":
 		storage_notice.text="Os itens mudaram. Selecione novamente."
 		update_ui()
@@ -840,7 +941,7 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 		var ok: bool=store_equipment(pack,stock,int(card.index),capacity) if deposit else take_equipment(pack,stock,int(card.index))
 		moved=1 if ok else 0
 	else:
-		var amount: int=card_amount(int(card.count),transfer_amount.selected)
+		var amount: int=card_amount(int(card.count),transfer_amount.selected,int(exact_amount.value))
 		if deposit and card.kind=="resource": moved=deposit_slot(pack,stock,int(card.index),amount,capacity)
 		else: moved=transfer(pack,stock,str(card.key),amount,deposit,capacity)
 	storage_notice.text="%d unidade(s) transferida(s)." % moved if moved>0 else "Sem espaço ou item indisponível."

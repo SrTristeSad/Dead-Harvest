@@ -48,6 +48,12 @@ func run() -> void:
 	# Use real station UI authorization and recipes, with fixture materials.
 	var player_state: Dictionary = world.rules.players["local"]
 	world.rules.gain(player_state, 500, 0)
+	# Current survival begins with one axe and two physical slots. Prepare
+	# a legitimately expanded inventory before injecting advanced fixtures.
+	player_state.wood=world.RULES.CARRY.PACK_WOOD
+	check(world.RULES.CARRY.upgrade_pack(player_state), "basic backpack crafted for fixture")
+	check(world.RULES.CARRY.capacity(player_state)>2, "backpack provides physical slots")
+	check(world.rules.add_tool("local","pick",0)>0, "pickaxe added to fixture")
 	player_state.iron = 30
 	player_state.wood = 20
 	player_state.raw_iron = 5
@@ -55,6 +61,8 @@ func run() -> void:
 	player_state.weapon = "pistol"
 	player_state.clip = 3
 	player_state.ammo = 0
+	world.RULES.CARRY.sync(player_state)
+	check(world.RULES.CARRY.space_for(player_state,"ammo")>=world.RULES.SURVIVAL_AMMO_BATCH,"room for ammunition fixture")
 	world.rules.BLUEPRINTS.learn(player_state, ["rifle"])
 	world.rules.spend_skill("local", "reload")
 	world.survival.furniture.add_piece("bench", Vector3(2, 0, 0))
@@ -82,7 +90,8 @@ func run() -> void:
 	world.update_viewmodel()
 	check(world.player.hand_rig.left_hand.visible, "equipped firearm uses support hand")
 
-	world.rules.equip_tool_kind("local","pick")
+	check(world.rules.equip_tool_kind("local","pick"), "owned pickaxe equipped")
+	check(world.RULES.CARRY.space_for(player_state,"stone")>0, "room for mined stone")
 	var source_key: String = ""
 	for key in world.resource_nodes:
 		if world.resource_nodes[key].kind == "stone":

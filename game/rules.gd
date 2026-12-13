@@ -512,17 +512,26 @@ func active(id: String) -> String:
 func clip_key(id: String) -> String:
 	return "legend_clip" if has_legend(id) else "clip"
 
+# Shared read-only validation for the physical workbench and its UI.
+func survival_ammo_error(id: String, at_bench: bool=false) -> String:
+	var p: Dictionary=living(id)
+	if not survival_mode or p.is_empty(): return "Jogador indisponivel"
+	if not at_bench: return "Use a bancada de trabalho (F8)"
+	if int(p.iron)<SURVIVAL_AMMO_COST: return "Precisa de %d ferro" % SURVIVAL_AMMO_COST
+	if p.has("carry_slots"):
+		var trial: Dictionary=p.duplicate(true)
+		trial.iron-=SURVIVAL_AMMO_COST
+		if CARRY.space_for(trial,"ammo")<SURVIVAL_AMMO_BATCH: return "Sem espaço para a munição. Libere um espaço ou fabrique uma mochila."
+	return ""
+
 func craft(id: String, at_bench: bool=false) -> bool:
 	var p := living(id)
 	if p.is_empty(): return false
 	if survival_mode:
-		if not at_bench or int(p.iron)<SURVIVAL_AMMO_COST: return false
-		if p.has("carry_slots"):
-			var trial: Dictionary=p.duplicate(true)
-			trial.iron-=SURVIVAL_AMMO_COST
-			if CARRY.space_for(trial,"ammo")<SURVIVAL_AMMO_BATCH: return false
+		if not survival_ammo_error(id,at_bench).is_empty(): return false
 		p.iron-=SURVIVAL_AMMO_COST
 		p.ammo+=SURVIVAL_AMMO_BATCH
+		if p.has("carry_slots"): CARRY.sync(p)
 		gain(p,3,0)
 		return true
 	if not gun_owned(id): return false

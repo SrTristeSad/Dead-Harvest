@@ -20,3 +20,5 @@
 - Sem mudanças nos layouts, assets, estrutura de inventário ou formato 21 de salvamento.
 
 - A primeira execução real no Godot 4.6.2 pelo GitHub Actions detectou um teste de cidade obsoleto (`TOWN` e `SHOPS`). O teste histórico foi atualizado para validar locais de exploração offline; 164 dos 165 scripts haviam carregado sem falha. Nova execução necessária para validar a correção e os testes de regressão.
+
+- Validação real no Godot 4.6.2 concluída: 165 scripts verificados, zero falhas; seis testes de regressão aprovados (settlement, consumo, interiores, veículos de estrada, casas rurais e eventos). Execução: https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49174252029 . Adicionado smoke test de mundo e salvamento ao fluxo de validação; resultado dessa etapa separado da verificação já concluída.

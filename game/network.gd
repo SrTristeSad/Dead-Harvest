@@ -64,7 +64,7 @@ func menu() -> void:
 	panel.add_theme_constant_override("separation",12)
 	center.add_child(panel)
 	var title:=Label.new()
-	title.text="DEAD HARVEST  /  0.01"
+	title.text="DEAD HARVEST  /  0.02"
 	title.add_theme_font_size_override("font_size",36)
 	panel.add_child(title)
 	var desc:=Label.new()
@@ -84,12 +84,19 @@ func menu() -> void:
 	button.text="Novo mundo"
 	panel.add_child(button)
 	button.pressed.connect(start.bind("solo"))
+	var resume:=Button.new()
+	resume.text="Continuar mundo salvo"
+	resume.disabled=not FileAccess.file_exists("user://harvest.save") and not FileAccess.file_exists("user://harvest.backup")
+	resume.pressed.connect(func():
+		world.resume_requested=true
+		start("solo"))
+	panel.add_child(resume)
 	var quit_button:=Button.new()
 	quit_button.text="Sair"
 	panel.add_child(quit_button)
 	quit_button.pressed.connect(func(): get_tree().quit())
 	status=Label.new()
-	status.text="Protótipo: o mundo ainda não é salvo."
+	status.text="F5 salva | F10 salva e retorna ao menu. Novo mundo substitui o slot quando salvo."
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(status)
 
@@ -119,6 +126,8 @@ func disconnected() -> void:
 
 func back_to_menu() -> void:
 	if closing or dedicated: return
+	if world.started and is_instance_valid(world.survival):
+		if not world.survival.save_world(): return
 	closing=true
 	var peer:=multiplayer.multiplayer_peer
 	if peer!=null: peer.close()

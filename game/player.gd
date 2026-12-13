@@ -62,6 +62,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 					flashlight_enabled=not flashlight_enabled
 					world.message("Lanterna ligada" if flashlight_enabled else "Lanterna desligada")
+			KEY_I:
+				if is_instance_valid(world.survival): world.survival.request("farm")
+			KEY_M:
+				if is_instance_valid(world.survival): world.survival.request("market")
+			KEY_K:
+				if is_instance_valid(world.survival): world.survival.request("camp")
+			KEY_U:
+				if is_instance_valid(world.survival): world.survival.request("drink")
+			KEY_F5:
+				if is_instance_valid(world.survival): world.survival.request("save")
 			KEY_T: world.submit_loot()
 			KEY_C: world.action("craft")
 			KEY_R: world.action("reload")

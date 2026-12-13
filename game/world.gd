@@ -1,4 +1,7 @@
 extends Node3D
+const SURVIVAL = preload("res://game/survival.gd")
+var survival
+var resume_requested := false
 const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
 const ACTOR = preload("res://game/actor.gd")
@@ -120,8 +123,16 @@ func start_match(replica: bool) -> void:
 		map_seed=randi()
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--seed=") and arg.trim_prefix("--seed=").is_valid_int(): map_seed=int(arg.trim_prefix("--seed="))
+	survival=SURVIVAL.new()
+	survival.world=self
+	add_child(survival)
+	var saved: Dictionary=survival.read_save() if resume_requested else {}
+	if not saved.is_empty(): map_seed=int(saved.seed)
 	make_hud()
 	if not network.dedicated: rules.join("local")
+	if saved.is_empty():
+		rules.players["local"].food=2
+		rules.players["local"].wood=8
 	make_world()
 	rebuild_navigation()
 	make_player()
@@ -134,18 +145,18 @@ func start_match(replica: bool) -> void:
 		player.hide()
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if not replica:
+		if saved.is_empty():
+			for i in range(IRON_COUNT): spawn_iron(open_position())
+			for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
+			spawn_supply_crates()
+		else: survival.restore(saved)
 		for i in range(ZOMBIE_COUNT):
 			var point := zombie_spawn_position()
 			if point != Vector3.INF: spawn_mob(point,false)
 			else: pending.append({"type":"mob","time":5.0})
-		boss_spawn=open_position(2.3)
-		spawn_mob(boss_spawn,true)
-		for i in range(IRON_COUNT): spawn_iron(open_position())
-		for i in range(CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
-		spawn_supply_crates()
 		rebuild_navigation()
 	refresh()
-	message("Dead Harvest | Mundo %d | F10: menu (sem salvar)" % map_seed)
+	message("Dead Harvest | I: plantar/colher | M: mercado | F5: salvar")
 
 func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	var car := Node3D.new()
@@ -325,6 +336,7 @@ func make_world() -> void:
 		collider(self,Vector3(0,10,v),Vector3(MAP_EDGE*2+2,24,1))
 	print("Dead Harvest map seed: ",map_seed)
 	layout.generate(map_seed)
+	if is_instance_valid(survival): survival.make_market()
 	if not network.dedicated: make_map_texture()
 	for lot in layout.lots:
 		var r: Rect2=lot.rect
@@ -402,7 +414,7 @@ func inventory_open() -> bool:
 	return is_instance_valid(inventory) and inventory.opened
 
 func gameplay_ui_open() -> bool:
-	return settings_open() or inventory_open()
+	return settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
 
 func open_settings() -> void:
 	if inventory_open(): inventory.close()
@@ -426,13 +438,16 @@ func apply_reticle_settings() -> void:
 
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
-	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB and not settings_open():
+	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB and not settings_open() and not (is_instance_valid(survival) and survival.market_open):
 		if inventory_open(): inventory.close()
 		elif is_instance_valid(inventory) and is_instance_valid(player): inventory.open()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
-		if inventory_open():
+		if is_instance_valid(survival) and survival.market_open:
+			survival.close_market()
+			get_viewport().set_input_as_handled()
+		elif inventory_open():
 			inventory.close()
 			get_viewport().set_input_as_handled()
 		elif settings_open():
@@ -856,9 +871,9 @@ func mob_dead(a, killer: String) -> void:
 		rules.boss_kill(killer)
 		message("ARMA LENDÁRIA: " + display_name(killer))
 	else:
-		rules.zombie(killer, 1, 12)
-		pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
-		if killer == "local": message("+%d comida | +12 XP" % (2 if rules.has_perk(killer,"hunter") else 1))
+		rules.zombie(killer, 0, 12)
+		if not a.get_meta("raid",false): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
+		if killer == "local": message("Zumbi eliminado | +12 XP")
 	refresh()
 func hurt_player(amount: int, killer: String = "") -> void:
 	if safe>0: return
@@ -870,7 +885,12 @@ func hurt_player(amount: int, killer: String = "") -> void:
 		release_car(false)
 		# A propriedade permanece no mundo apos a morte.
 		var previous_holder: String = rules.holder
+		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
+		for key in ["xp","level","evolution_stage","perks","weapon"]: rules.players["local"][key]=old[key]
+		rules.players["local"].clip=RULES.WEAPONS[old.weapon].capacity
+		rules.players["local"].hp=rules.max_health("local")
+		if is_instance_valid(survival): survival.on_death()
 		player.position=spawn
 		player.pose_epoch+=1
 		player.tool_mode=false
@@ -879,7 +899,7 @@ func hurt_player(amount: int, killer: String = "") -> void:
 		maintenance_request=""
 		player.velocity=Vector3.ZERO
 		safe=3
-		message("Você morreu. Recursos deixados no local; construções preservadas. Progressão reiniciada." + (" Lendária: " + display_name(previous_holder) if previous_holder != "" else ""))
+		message("Você morreu. Recursos deixados no local; construções preservadas. Progressão preservada." + (" Lendária: " + display_name(previous_holder) if previous_holder != "" else ""))
 	refresh()
 func action(kind: String) -> void:
 	if client_mode:
@@ -888,7 +908,14 @@ func action(kind: String) -> void:
 	if not kind in ["craft","reload","eat"]: return
 	var ok=rules.call(kind, "local")
 	if kind=="craft": message("Munição criada" if ok else "Ferro insuficiente")
-	if kind=="eat": message("Vida recuperada" if ok else "Sem comida ou vida cheia")
+	if kind=="eat":
+		if is_instance_valid(survival):
+			if ok: survival.hunger=minf(100.0,survival.hunger+30.0)
+			elif survival.hunger<100.0 and int(rules.players["local"].food)>0:
+				rules.players["local"].food-=1
+				survival.hunger=minf(100.0,survival.hunger+30.0)
+				ok=true
+		message("Alimentado" if ok else "Sem comida ou vida e fome cheias")
 	if kind=="reload" and ok: message("Recarregando...")
 	refresh()
 func choose_evolution(index: int) -> void:
@@ -1112,6 +1139,7 @@ func _physics_process(dt: float) -> void:
 		update_build_preview()
 		return
 	safe=maxf(0,safe-dt)
+	if is_instance_valid(survival): survival.tick(dt)
 	if loot_requested:
 		loot_requested=false
 		message(collect_loot(player,"local"))
@@ -1136,9 +1164,6 @@ func _physics_process(dt: float) -> void:
 		expire_loot()
 		tick_acc=0
 		refresh()
-		if rules.boss_alive and not is_instance_valid(boss_actor):
-			boss_spawn=open_position(2.3)
-			spawn_mob(boss_spawn,true)
 	for i in range(pending.size()-1,-1,-1):
 		pending[i].time-=dt
 		if pending[i].time<=0:
@@ -1162,6 +1187,11 @@ func update_interaction_hint(dt: float) -> void:
 	interaction_hint.text=""
 	if player.build_mode: return
 	if is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if is_instance_valid(survival):
+		var tip: String=survival.hint()
+		if not tip.is_empty():
+			interaction_hint.text=tip
+			return
 	var nearby := nearest_loot(player)
 	if is_instance_valid(nearby):
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
@@ -1359,7 +1389,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="R Recarga  |  E Carro  |  L Lanterna  |  Botão direito: mirar  |  Esc: opções  |  F10: menu (sem salvar)"
+	controls.text="R Recarga  |  E Carro  |  L Lanterna  |  Botão direito: mirar  |  Esc: opções  |  F5: salvar | F10: salvar e sair"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -1448,6 +1478,7 @@ func refresh() -> void:
 		if terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
 			ammo_text+=" | AGUA: velocidade reduzida"
 	hud.text="HP %d / %d\nNível %d   XP %d\n%s   %s%s%s"%[data.hp,data.max_hp,lv,data.xp,weapon_text,ammo_text,legend_text,upgrade_text]
+	if is_instance_valid(survival): hud.text+="\n"+survival.status_text()
 func make_map_texture() -> void:
 	var image := Image.create(120,120,false,Image.FORMAT_RGB8)
 	var colors := {"forest":Color("365640"),"grove":Color("57734d"),"meadow":Color("82905d")}
@@ -1484,6 +1515,7 @@ func draw_map() -> void:
 			var mark:=map_pos(other.position)
 			minimap.draw_circle(mark,5,Color("ff4242"))
 			minimap.draw_arc(mark,11,0,TAU,32,Color("ff4242"),2)
+	if is_instance_valid(survival): minimap.draw_circle(map_pos(survival.market_pos),5,Color("f3d165"))
 	var p=map_pos(player.position)
 	minimap.draw_circle(p,5,Color("ff4242") if data.get("legend",false) else Color("73dcff"))
 	if data.get("legend",false): minimap.draw_arc(p,11,0,TAU,32,Color("ff4242"),2)
@@ -1631,7 +1663,7 @@ func roof_supports(cell: Vector2i, owner: String, level: int=0) -> int:
 	var total := 0
 	for turn in range(4):
 		var wall := piece_at(BUILD.key(cell,0,turn,level))
-		if is_instance_valid(wall) and wall.get("builder_id")==owner: total+=1
+		if is_instance_valid(wall) and wall.get("kind")<=1 and wall.get("builder_id")==owner: total+=1
 	return total
 
 func has_owned_slab(cell: Vector2i, owner: String, level: int) -> bool:
@@ -1655,8 +1687,10 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
+	if kind==5 and level!=0: return "Cerca apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
+	if kind==5: high=low+1.7
 	if kind==2: high=low+0.18
 	elif kind==3:
 		low=high
@@ -1679,6 +1713,9 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var cell_center := BUILD.center(cell)
 	if not terrain.dry_area(Vector2(cell_center.x,cell_center.z),3.0): return "Nao construa na agua"
 	if not terrain.flat_area(Rect2(Vector2(cell_center.x-2.1,cell_center.z-2.1),Vector2(4.2,4.2))): return "Construa em terreno plano"
+	if is_instance_valid(survival):
+		for plot in survival.plots:
+			if area.grow(0.65).has_point(Vector2(plot.pos.x,plot.pos.z)): return "Plantacao ocupa o terreno"
 	if area.grow(1.2).has_point(Vector2(spawn.x,spawn.z)): return "Proteção do nascimento"
 	for rect in building_bounds+spawn_exclusions:
 		if area.grow(0.06).intersects(rect): return "Terreno ocupado"
@@ -1855,7 +1892,7 @@ func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
 	var result := get_world_3d().direct_space_state.intersect_ray(q)
 	if result.is_empty(): return null
 	var piece: Node3D=result.collider
-	if piece in build_pieces and not piece.is_queued_for_deletion() and piece.get("kind")<=1: return piece
+	if piece in build_pieces and not piece.is_queued_for_deletion() and (piece.get("kind")<=1 or piece.get("kind")==5): return piece
 	return null
 
 

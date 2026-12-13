@@ -4,16 +4,16 @@ const CELL := 4.0
 const HEIGHT := 2.8
 const LIMIT := 29
 const MAX_LEVEL := 2
-const LEVEL_STRIDE := 20
-const MAX_PIECES := 32
+const LEVEL_STRIDE := 24
+const MAX_PIECES := 160
 const REACH := 9.0
 const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa"]
-const COSTS := [8, 10, 6, 8, 10]
-const HEALTH := [150, 120, 100, 120, 120]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca"]
+const COSTS := [8, 10, 6, 8, 10, 4]
+const HEALTH := [150, 120, 100, 120, 120, 85]
 
 static func repair_cost(kind: int, hp: int) -> int:
 	return ceili(float(maxi(0,int(HEALTH[kind])-hp))/HP_PER_WOOD)
@@ -22,7 +22,7 @@ static func edited_health(old_kind: int, new_kind: int, hp: int) -> int:
 	return clampi(floori(float(hp)*HEALTH[new_kind]/HEALTH[old_kind]),1,HEALTH[new_kind])
 
 static func valid(cell: Vector2i, kind: int, turn: int, level: int=0) -> bool:
-	return level>=0 and level<=MAX_LEVEL and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
+	return level>=0 and level<=MAX_LEVEL and (kind!=5 or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
 
 static func encode(cell: Vector2i) -> int:
 	return (cell.x+LIMIT)*(LIMIT*2+1)+cell.y+LIMIT
@@ -40,13 +40,13 @@ static func edge(cell: Vector2i, turn: int) -> Vector2i:
 	return cell*2+directions[turn]
 
 static func location(cell: Vector2i, kind: int, turn: int, level: int=0) -> Vector3:
-	if kind<=1:
+	if kind<=1 or kind==5:
 		var e := edge(cell,turn)
 		return Vector3(e.x*CELL/2.0,level*HEIGHT,e.y*CELL/2.0)
 	return center(cell)+Vector3.UP*level*HEIGHT
 
 static func key(cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
-	if kind<=1:
+	if kind<=1 or kind==5:
 		var e := edge(cell,turn)
 		return "edge:%d:%d:%d" % [e.x,e.y,level]
 	if kind in [2,3]: return "slab:%d:%d:%d" % [cell.x,cell.y,level+(1 if kind==3 else 0)]
@@ -60,12 +60,13 @@ static func parts(kind: int) -> Array:
 		2: return [[Vector3(0,0.09,0),Vector3(3.98,0.18,3.98),0.0]]
 		3: return [[Vector3(0,2.89,0),Vector3(3.98,0.18,3.98),0.0]]
 		4: return [[Vector3(0,1.506,0),Vector3(3.65,0.18,sqrt(CELL*CELL+HEIGHT*HEIGHT)),atan2(HEIGHT,CELL)]]
+		5: return [[Vector3(0,0.85,0),Vector3(3.78,1.7,0.16),0.0]]
 	return []
 
 static func footprint(cell: Vector2i, kind: int, turn: int) -> Rect2:
 	var p := location(cell,kind,turn)
 	var size := Vector2(3.98,3.98)
-	if kind<=1: size=Vector2(3.78,0.22) if turn%2==0 else Vector2(0.22,3.78)
+	if kind<=1 or kind==5: size=Vector2(3.78,0.22) if turn%2==0 else Vector2(0.22,3.78)
 	return Rect2(Vector2(p.x,p.z)-size/2.0,size)
 
 static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2i:

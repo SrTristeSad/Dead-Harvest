@@ -59,6 +59,7 @@ var repath := 0.0
 var path := PackedVector3Array()
 var path_index := 0
 var windup := 0.0
+var raid_target: Node3D
 var barrier_target: Node3D
 var recovery := 0.0
 var stagger := 0.0
@@ -175,6 +176,20 @@ func _physics_process(dt: float) -> void:
 			recovery = 0.75 if boss else 0.9
 	elif stagger > 0 or recovery > 0:
 		face(delta, dt)
+	elif is_instance_valid(raid_target) and not raid_target.is_queued_for_deletion() and not visible:
+		var raid_delta := flat_delta(raid_target.global_position)
+		var obstruction: Node3D=world.pursuit_barrier(self,raid_target.global_position,reach)
+		if is_instance_valid(obstruction):
+			barrier_target=obstruction
+		elif raid_delta.length()<=reach and world.clear_shot(self,raid_target):
+			barrier_target=raid_target
+		if is_instance_valid(barrier_target):
+			face(flat_delta(barrier_target.global_position),dt)
+			windup=0.32
+			play_anim("Idle_Attack",true)
+		else:
+			direction=path_direction(raid_target.global_position,dt)
+			if direction.length_squared()<0.01: direction=raid_delta.normalized()
 	elif visible and distance <= reach:
 		face(delta, dt)
 		windup = 0.48 if boss else 0.32

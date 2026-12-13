@@ -50,12 +50,15 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			add_child(col)
 			col.position=p[0]
 			col.rotation.x=p[2]
-		var vertical := kind<=1
+		var vertical := kind<=1 or kind==5
 		var count := maxi(1,roundi((size.y if vertical else size.z)/0.31))
 		for i in range(count):
 			var plank := size
 			var at := Vector3.ZERO
-			if vertical:
+			if kind==5:
+				plank=Vector3(size.x,0.16,size.z)
+				at.y=-size.y/2.0+(i+0.5)*size.y/count
+			elif vertical:
 				plank.y=size.y/count-0.012
 				at.y=-size.y/2.0+(i+0.5)*size.y/count
 			else:
@@ -94,7 +97,7 @@ func hit(amount: int, _attacker: String="") -> void:
 func nav_rects() -> Array:
 	if level>0: return [] # Ground navigation does not project upper floors onto terrain.
 	if kind==4: return [LAYOUT.footprint(cell,kind,turn)]
-	if kind>1: return []
+	if kind>1 and kind!=5: return []
 	var result: Array=[]
 	for p in LAYOUT.parts(kind):
 		if p[0].y>2.2: continue

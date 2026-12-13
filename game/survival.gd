@@ -1,0 +1,370 @@
+extends Node
+## Offline survival loop. Uses simulation time; nothing advances while closed.
+const SAVE := "user://harvest.save"
+const BACKUP := "user://harvest.backup"
+const TEMP := "user://harvest.tmp"
+const GROW_SECONDS := 95.0
+const ASSETS := "res://assets/survival/"
+var world
+var market_pos := Vector3(0,0,-11)
+var plots: Array[Dictionary] = []
+var camps: Array[Node3D] = []
+var money := 15
+var seeds := 4
+var crops := 0
+var hunger := 100.0
+var thirst := 100.0
+var sold := 0
+var harvested := 0
+var pending := ""
+var autosave := 0.0
+var damage_clock := 0.0
+var market_open := false
+var market_layer: CanvasLayer
+var market_status: Label
+var last_night := -1
+
+func make_market() -> void:
+	# The original terrain generator reserves a flat central clearing.
+	market_pos=world.terrain.grounded(market_pos)
+	world.spawn_exclusions.append(Rect2(Vector2(-6,-15),Vector2(12,7)))
+	var stand := Node3D.new()
+	world.add_child(stand)
+	stand.position=market_pos
+	for x in [-4.0,4.0]:
+		world.model(stand,ASSETS+"Tent.fbx",Vector3(x,0,-1.5),2.0)
+		world.collider(stand,Vector3(x,0.85,-1.5),Vector3(2.2,1.7,2.0))
+		world.mark_solid(market_pos+Vector3(x,0.85,-1.5),Vector3(2.2,1.7,2.0))
+	world.model(stand,"res://assets/characters/Characters_Sam.gltf",Vector3(0,0,-1.6),1.75)
+	world.model(stand,ASSETS+"Backpack.fbx",Vector3(1.2,0,-0.8),0.55)
+	world.model(stand,ASSETS+"Radio.fbx",Vector3(-1.2,0,-0.8),0.45)
+	var label := Label3D.new()
+	label.text="POSTO DE COMERCIO\nM: negociar"
+	label.position=Vector3(0,2.6,0)
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size=40
+	label.pixel_size=0.008
+	stand.add_child(label)
+
+func status_text() -> String:
+	var goal := "I: plante uma semente"
+	if harvested>0: goal="M: venda no posto amarelo do mapa"
+	if sold>0: goal="B/V: fortifique sua propriedade"
+	return "Fome %d%% | Sede %d%%\n$ %d | Sementes %d | Colheita %d\n%s" % [roundi(hunger),roundi(thirst),money,seeds,crops,goal]
+
+func request(command: String) -> void:
+	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or world.player.build_mode or is_instance_valid(world.player.car):
+		if command!="save": return
+	pending=command
+
+func hint() -> String:
+	if world.player.global_position.distance_to(market_pos)<5.0: return "M: negociar sementes, colheita, comida e agua"
+	var plot := nearest_plot()
+	if not plot.is_empty():
+		var left := maxf(0.0,GROW_SECONDS-(world.rules.time-float(plot.planted)))
+		return "I: colher" if left<=0 else "Plantacao | pronta em %d s" % ceili(left)
+	return ""
+
+func nearest_plot() -> Dictionary:
+	var closest: Dictionary={}
+	var best := 2.7
+	for plot in plots:
+		var dist: float=world.player.global_position.distance_to(plot.pos)
+		if dist<best:
+			best=dist
+			closest=plot
+	return closest
+
+func ground_target() -> Vector3:
+	var origin: Vector3=world.player.camera.global_position
+	var forward: Vector3=-world.player.camera.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(origin,origin+forward*6.0,1,[world.player.get_rid()])
+	var hit: Dictionary=world.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit.collider.name!="NaturalTerrain": return Vector3.INF
+	var at: Vector3=hit.position
+	at.x=snappedf(at.x,1.0)
+	at.z=snappedf(at.z,1.0)
+	return world.terrain.grounded(at)
+
+func free_spot(at: Vector3) -> bool:
+	if at==Vector3.INF or not world.is_open(at,0.9): return false
+	if not world.terrain.flat_area(Rect2(Vector2(at.x-0.5,at.z-0.5),Vector2.ONE)): return false
+	for plot in plots:
+		if at.distance_to(plot.pos)<1.65: return false
+	for camp in camps:
+		if is_instance_valid(camp) and at.distance_to(camp.position)<2.0: return false
+	return true
+
+func add_plot(at: Vector3, planted: float) -> void:
+	var node := Node3D.new()
+	world.add_child(node)
+	node.position=at
+	world.box(node,Vector3(0,0.04,0),Vector3(1.35,0.08,1.35),Color("594030"))
+	var plants := Node3D.new()
+	node.add_child(plants)
+	for x in [-0.35,0.35]:
+		for z in [-0.35,0.35]:
+			var leaf := MeshInstance3D.new()
+			var mesh := SphereMesh.new()
+			mesh.radius=0.23
+			mesh.height=0.42
+			leaf.mesh=mesh
+			leaf.material_override=world.color_mat(Color("649946"))
+			plants.add_child(leaf)
+			leaf.position=Vector3(x,0.23,z)
+	plots.append({"pos":at,"planted":planted,"node":node,"plants":plants})
+	update_plot(plots.back())
+
+func update_plot(plot: Dictionary) -> void:
+	var growth := clampf((world.rules.time-float(plot.planted))/GROW_SECONDS,0.15,1.0)
+	plot.plants.scale=Vector3(1,growth,1)
+
+func farm() -> void:
+	var plot := nearest_plot()
+	if not plot.is_empty():
+		if world.rules.time-float(plot.planted)<GROW_SECONDS:
+			world.message("Ainda crescendo")
+			return
+		crops+=3
+		harvested+=3
+		seeds+=1
+		plot.node.queue_free()
+		plots.erase(plot)
+		world.message("+3 hortalicas e +1 semente. Venda no posto!")
+		return
+	if seeds<=0 or plots.size()>=64:
+		world.message("Sem sementes ou limite de 64 plantacoes")
+		return
+	var at := ground_target()
+	if not free_spot(at):
+		world.message("Mire em solo plano e livre para plantar")
+		return
+	seeds-=1
+	add_plot(at,world.rules.time)
+	world.message("Plantado! Colheita em 95 segundos")
+
+func add_camp(at: Vector3) -> void:
+	var node := Node3D.new()
+	world.add_child(node)
+	node.position=at
+	world.model(node,ASSETS+"Bonfire_Fire.fbx",Vector3.ZERO,0.65)
+	var light := OmniLight3D.new()
+	light.light_color=Color("ff9b48")
+	light.light_energy=1.2
+	light.omni_range=8.0
+	light.position.y=0.65
+	node.add_child(light)
+	camps.append(node)
+
+func camp() -> void:
+	var at := ground_target()
+	if camps.size()>=12 or not free_spot(at):
+		world.message("Mire em solo livre para montar fogueira (limite 12)")
+		return
+	if not world.rules.pay_wood("local",8):
+		world.message("Fogueira: precisa de 8 madeira")
+		return
+	add_camp(at)
+	world.message("Fogueira instalada. F: comer. Descanso recupera vida perto dela.")
+
+func drink() -> void:
+	var pos: Vector3=world.player.global_position
+	if world.terrain.water_depth(pos.x,pos.z)>0.01:
+		thirst=minf(100.0,thirst+35.0)
+		world.message("Agua coletada do rio")
+	else: world.message("Entre na margem do rio e pressione U ou compre agua no posto")
+
+func open_market() -> void:
+	if world.player.global_position.distance_to(market_pos)>5.0:
+		world.message("Posto de comercio: ponto amarelo no minimapa")
+		return
+	if market_open: return
+	market_open=true
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	market_layer=CanvasLayer.new()
+	market_layer.layer=30
+	add_child(market_layer)
+	var bg := ColorRect.new()
+	bg.color=Color(0.03,0.06,0.07,0.95)
+	market_layer.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	bg.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.custom_minimum_size=Vector2(400,0)
+	center.add_child(column)
+	var title := Label.new()
+	title.text="POSTO DOS SOBREVIVENTES"
+	title.add_theme_font_size_override("font_size",27)
+	column.add_child(title)
+	market_status=Label.new()
+	column.add_child(market_status)
+	for row in [["Comprar 3 sementes - $6","seed"],["Vender 1 hortalica + $5","crop"],["Comprar comida - $5","food"],["Beber agua - $2","water"],["Comprar 12 balas - $12","ammo"]]:
+		var button := Button.new()
+		button.text=row[0]
+		button.pressed.connect(trade.bind(str(row[1])))
+		column.add_child(button)
+	var close := Button.new()
+	close.text="Voltar"
+	close.pressed.connect(close_market)
+	column.add_child(close)
+	update_market()
+
+func update_market() -> void:
+	if is_instance_valid(market_status): market_status.text=status_text()
+
+func trade(kind: String) -> void:
+	if not market_open or world.player.global_position.distance_to(market_pos)>5.0: return
+	var state: Dictionary=world.rules.living("local")
+	if state.is_empty(): return
+	if kind=="crop" and crops>0:
+		crops-=1
+		money+=5
+		sold+=1
+	elif kind=="seed" and money>=6:
+		money-=6
+		seeds+=3
+	elif kind=="food" and money>=5:
+		money-=5
+		state.food+=1
+	elif kind=="water" and money>=2 and thirst<100.0:
+		money-=2
+		thirst=minf(100.0,thirst+60.0)
+	elif kind=="ammo" and money>=12:
+		money-=12
+		state.ammo+=12
+	else: return
+	update_market()
+	world.refresh()
+
+func close_market() -> void:
+	market_open=false
+	if is_instance_valid(market_layer): market_layer.queue_free()
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func on_death() -> void:
+	if market_open: close_market()
+	hunger=80.0
+	thirst=80.0
+
+func tick(dt: float) -> void:
+	if not pending.is_empty():
+		var cmd := pending
+		pending=""
+		match cmd:
+			"farm": farm()
+			"camp": camp()
+			"drink": drink()
+			"market": open_market()
+			"save": save_world()
+	hunger=maxf(0.0,hunger-dt*0.045)
+	thirst=maxf(0.0,thirst-dt*0.075)
+	damage_clock+=dt
+	if damage_clock>=3.0:
+		damage_clock=0.0
+		for plot in plots: update_plot(plot)
+		if hunger<=0.0 or thirst<=0.0: world.hurt_player(3)
+		else:
+			for node in camps:
+				if is_instance_valid(node) and node.position.distance_to(world.player.position)<3.0:
+					var p: Dictionary=world.rules.living("local")
+					if not p.is_empty(): p.hp=mini(world.rules.max_health("local"),int(p.hp)+1)
+					break
+		# One warning and a nearby group per night, only if the player has built a base.
+		var night := floori((world.rules.time+240.0)/720.0)
+		var hour: float=world.DAY_CYCLE.hour_at(world.rules.time)
+		if hour>=19.0 and night!=last_night and world.mobs.size()<18 and not world.build_pieces.is_empty() and world.player.position.distance_to(market_pos)>12.0:
+			last_night=night
+			var anchor: Vector3=world.build_pieces[0].position
+			if anchor.distance_to(world.player.position)<35.0:
+				var count := 0
+				for i in range(16):
+					var angle := float(i)*TAU/16.0
+					var at: Vector3=anchor+Vector3(cos(angle)*13,0,sin(angle)*13)
+					if at.distance_to(world.player.position)<7.0 or not world.is_open(at,1.2) or not world.spawn_is_clear(at,1.2): continue
+					world.spawn_mob(world.terrain.grounded(at),false)
+					var raider=world.mobs.back()
+					raider.set_meta("raid",true)
+					raider.raid_target=world.build_pieces[0]
+					count+=1
+					if count>=3 or world.mobs.size()>=18: break
+				if count>0: world.message("Zumbis se aproximam da propriedade!")
+	autosave+=dt
+	if autosave>=90.0:
+		autosave=0.0
+		save_world(false)
+
+func read_save() -> Dictionary:
+	for path in [SAVE,BACKUP]:
+		var f := FileAccess.open(path,FileAccess.READ)
+		if f==null: continue
+		var raw: Variant=f.get_var(false)
+		if raw is Dictionary and raw.get("version",0)==2 and raw.has("seed") and raw.has("player"): return raw
+	return {}
+
+func save_world(notify: bool=true) -> bool:
+	if not is_instance_valid(world.player): return false
+	var pieces: Array=[]
+	for piece in world.build_pieces:
+		if is_instance_valid(piece) and not piece.is_queued_for_deletion(): pieces.append([piece.cell,piece.kind,piece.turn,piece.level,piece.hp])
+	var crop_records: Array=[]
+	for plot in plots: crop_records.append([plot.pos,plot.planted])
+	var camp_records: Array=[]
+	for node in camps:
+		if is_instance_valid(node): camp_records.append(node.position)
+	var cars: Array=[]
+	for car in world.cars:
+		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0)])
+	var ores: Array=[]
+	for ore in world.deposits:
+		if is_instance_valid(ore): ores.append(ore.position)
+	var loot: Array=[]
+	for crate in world.loot_crates:
+		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply")])
+	var at: Vector3=world.player.position
+	if is_instance_valid(world.player.car):
+		# Restore on foot at a safe clearing instead of inside the parked car.
+		at=world.spawn
+	var record := {"version":2,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var f := FileAccess.open(TEMP,FileAccess.WRITE)
+	if f==null:
+		world.message("Falha ao salvar")
+		return false
+	f.store_var(record,false)
+	f.flush()
+	f.close()
+	if FileAccess.file_exists(SAVE):
+		if FileAccess.file_exists(BACKUP): DirAccess.remove_absolute(BACKUP)
+		if DirAccess.rename_absolute(SAVE,BACKUP)!=OK:
+			world.message("Falha ao preparar backup")
+			return false
+	if DirAccess.rename_absolute(TEMP,SAVE)!=OK:
+		world.message("Falha ao salvar; backup preservado")
+		return false
+	if notify: world.message("Mundo salvo")
+	return true
+
+func restore(record: Dictionary) -> void:
+	world.rules.time=float(record.time)
+	world.rules.players["local"]=record.player
+	world.player.position=record.at
+	world.player.rotation.y=float(record.yaw)
+	money=int(record.money)
+	seeds=int(record.seeds)
+	crops=int(record.crops)
+	hunger=float(record.hunger)
+	thirst=float(record.thirst)
+	sold=int(record.sold)
+	harvested=int(record.harvested)
+	last_night=int(record.get("last_night",-1))
+	for item in record.pieces:
+		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]))
+		if is_instance_valid(piece): piece.set_health(int(item[4]))
+	for item in record.plots: add_plot(item[0],float(item[1]))
+	for at in record.camps: add_camp(at)
+	for at in record.ores: world.spawn_iron(at)
+	for item in record.cars:
+		var car: Node3D=world.spawn_car(item[0],int(item[2]))
+		car.rotation.y=float(item[1])
+	for item in record.loot: world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))

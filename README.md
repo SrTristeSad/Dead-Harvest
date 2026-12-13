@@ -1,22 +1,28 @@
-# Dead Harvest 0.01 — Fundação offline
+# Dead Harvest 0.02 — Sobrevivência rural
 
-Derivado do Urban IO 0.33 fornecido pelo autor. Godot 4.6, GDScript, 3D em primeira pessoa. O projeto original não foi alterado.
+Jogo 3D em primeira pessoa, offline, derivado de Urban IO 0.33. Abra project.godot no Godot 4.6, execute com F5 ou use JOGAR.bat no Windows. A importação inicial dos modelos FBX acontece pelo editor. Não é preciso servidor.
 
-## Executar
-Abra `project.godot` no Godot 4.6 e pressione F5. Selecione Novo mundo. Não é necessário servidor, login ou download de modelos. `JOGAR.bat` também pode abrir o projeto se `godot` estiver no PATH ou se você indicar o executável.
-
-## Nesta versão
-- Menu apenas offline; inicialização de servidor desabilitada. Código legado de rede mantido temporariamente para compatibilidade interna, sem opções de conexão no jogo.
-- Diretório próprio `user://` para configurações, separado de Urban IO.
-- Ranking ocultado; XP e evolução antigos ainda existem como mecânicas provisórias.
-- Construções locais não são apagadas quando o jogador morre. A perda de recursos, reinício de evolução e respawn ainda seguem as regras legadas.
-- Mantidos terreno procedural, FPS, armas, coleta, construções, veículos, zumbis, iluminação, clima e inventário existentes.
+## Ciclo de jogo
+Comece com quatro sementes, 15 moedas, comida e madeira. Plante em solo plano, aguarde 95 segundos de tempo de jogo, colha e venda no posto comercial (amarelo no minimapa). Compre sementes, comida, água e munição. Recolha madeira e ferro, construa defesas e sobreviva aos zumbis. À noite, grupos adicionais podem atacar estruturas próximas. A morte preserva a propriedade, agricultura, moedas e evolução; recursos comuns podem cair no local da morte. O chefe lendário legado não aparece nesta versão.
 
 ## Controles
-WASD, mouse, Espaço; 1 picareta, 2 arma; botão esquerdo ataca/constrói, direito mira; E veículo; B construção, V peça, Q gira, Z/X altura; H reparar, G editar; T saque; Tab mochila; R recarga; F comida; L lanterna; Esc opções; F10 menu (descarta mundo atual).
+- WASD, mouse, Espaço: mover e pular. 1 picareta, 2 arma, clique ataca/coleta, direito mira.
+- B construção, V seleciona peça (inclui cerca), Q gira, Z/X altura; clique para construir. H repara, G edita parede/entrada.
+- I mira no solo para plantar ou aproxima-se da cultura para colher. K monta fogueira por 8 madeira (recuperação lenta de vida). U bebe na margem do rio. F usa comida.
+- M abre mercado quando perto do ponto amarelo. T recolhe suprimentos. C fabrica munição; R recarrega; E veículo; L lanterna; Tab mochila; Esc opções/fecha mercado.
+- F5 dentro do jogo salva; F10 salva e retorna ao menu. Continue mundo salvo no menu inicial. Salvamento automático a cada 90 segundos. Um único slot, novo jogo substitui o anterior ao salvar. Ao fechar diretamente, mudanças desde o último salvamento podem ser perdidas.
 
-## Próximas etapas
-Salvar mundo local e propriedades; retirar progressão competitiva residual; adicionar cercas e portões, plantio e colheita, cidade com comércio, NPCs e relacionamentos com morte permanente. Não implementados nesta versão. O terreno ainda não é escavável e a construção original exige terreno adequado; liberdade de localização ainda precisa de expansão.
+## Estado e limites
+- Agricultura simples (uma cultura genérica), posto comercial provisório, não cidade completa.
+- Fogueira, barracas e adereços FBX de Quaternius; pacote CC0 contém 53 modelos, dos quais apenas alguns já são utilizados.
+- Salvamento de mapa/seed, relógio, inventário, progressão, construções/HP, plantações, fogueiras, veículos, minério e caixas. Zumbis reaparecem ao carregar; posição em veículo restaura jogador a pé no ponto inicial. Não é persistência integral de cada entidade.
+- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Portão móvel, cidade completa, relacionamentos, NPCs mortais, animais e pesca ainda pendentes.
+- Godot 4.6 indisponível no ambiente de preparação; não houve execução, teste de importação FBX nem teste de jogabilidade. O arquivo é um projeto-fonte experimental.
 
-## Validação e licenças
-Os avisos CC0 fornecidos para Kenney e Quaternius foram mantidos em `licenses/`. Os arquivos de origem e notas estão preservados em `docs/urban-io/`; a correspondência exata de todos os modelos e sons com suas licenças ainda precisa ser auditada antes da publicação integral. Testes de rede legados não são critérios de aceitação de Dead Harvest. Verificação estática realizada; Godot não está instalado no ambiente de preparação, portanto a execução real não foi validada.
+## Referências de design
+- Valheim: exploração e construção que desbloqueiam progressão (https://valheim.com/faq/).
+- Stardew Valley: produção, economia e habilidades (https://www.stardewvalley.net/about/).
+- GDC 2019, The Design of Subnautica: curiosidade, descoberta e objetivos leves (https://www.gdcvault.com/play/1025745/The-Design-of-Subnauticann).
+- 7 Days to Die: comércio, construção, ameaças e ajustes de dificuldade (https://support.7daystodie.com/hc/en-us/articles/50318172509972-V3-0-Dead-Hot-Summer-Release-Note).
+
+Essas referências orientam as escolhas; não comprovam retenção do nosso jogo. Licenças em licenses/; pacote Survival Pack confirmado CC0 pelo License.txt fornecido. Licenças de todos os assets legados ainda exigem auditoria antes de publicar.

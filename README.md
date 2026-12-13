@@ -1,3 +1,9 @@
+# Dead Harvest 0.45 — Ferramenta na segunda mão
+
+**0.45:** clique esquerdo usa o equipamento ativo; botão direito usa o machado ou picareta do outro espaço das mãos, se disponível. A mira de armas permanece no botão direito. A vara de pesca reserva ambas as mãos. Q continua alternando as mãos e girando a construção. Os dois golpes compartilham 0,45 s de intervalo; não há ataque simultâneo. A ferramenta secundária utiliza a coleta, dano, alcance e desgaste próprios sem trocar o espaço selecionado. A pose da segunda mão é independente. Salvamento 18 mantido. Testes de execução no Godot pendentes.
+
+## Histórico 0.44
+
 # Dead Harvest 0.44 — Item na mão de apoio
 
 **0.44:** quando um dos dois primeiros espaços está ativo, a outra posição pode mostrar madeira, pedras, outros recursos, machado ou picareta na mão esquerda. Q alterna entre os dois espaços (1 e 2); no modo construção, Q continua girando a peça. O item ativo continua na mão direita, com as mesmas regras de ataque e coleta. A mão de apoio é visual e não executa ataques simultâneos, não altera quantidades nem desgaste. Armas e vara de pesca não exibem item de apoio; menus, consumo, veículos e morte ocultam o segundo modelo. Nenhuma mudança no formato dos salvamentos.

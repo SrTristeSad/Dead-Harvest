@@ -416,7 +416,7 @@ func refresh_carry(own: Dictionary) -> void:
 		quick_icons[i].visible=not icon.is_empty()
 		if not icon.is_empty(): quick_icons[i].texture=item_texture(icon)
 	var tier: int=CARRY.pack_tier(own)
-	carry_title.text="BARRA RÁPIDA  ·  mãos 1–2" if tier>0 else "MÃOS  ·  sem mochila  ·  Q alterna"
+	carry_title.text="BARRA RÁPIDA  ·  mãos 1–2" if tier>0 else "MÃOS  ·  Q alterna  ·  botão direito: apoio"
 	reserve_title.visible=tier>0
 	carry_grid.visible=tier>0
 	var used: int=0

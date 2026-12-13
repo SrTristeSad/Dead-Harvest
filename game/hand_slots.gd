@@ -33,3 +33,11 @@ static func support_item(p: Dictionary) -> Dictionary:
 				var tier: int=clampi(int(item.tier),0,3)
 				return {"key":key+":"+str(item.kind)+":"+str(tier),"kind":"%s_%d" % [item.kind,tier],"tier":tier}
 	return {}
+
+# A secondary strike is possible only with a real axe/pick in the opposite hand.
+static func support_tool_id(p: Dictionary) -> int:
+	if not support_allowed(p,active_key(p)): return -1
+	var item: Dictionary=support_item(p)
+	var kind: String=str(item.get("kind",""))
+	if not (kind.begins_with("axe_") or kind.begins_with("pick_")): return -1
+	return int(str(item.key).get_slice(":",1))

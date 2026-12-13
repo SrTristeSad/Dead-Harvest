@@ -76,6 +76,10 @@ const ARMOR_RECIPES := {
 	"steel_armor":{"tier":2,"level":6,"tool":3,"iron":0,"steel":12,"wood":6},
 }
 var survival_mode := false
+const HAND_SLOTS = preload("res://game/hand_slots.gd")
+# Transient context for a synchronous secondary strike; never written into saves.
+var support_tool_context: Dictionary = {}
+
 
 const LEGEND_DURATION = 180.0
 const BOSS_RESPAWN = 60.0
@@ -165,7 +169,17 @@ func find_tool(id: String, uid: int) -> Dictionary:
 func active_tool(id: String) -> Dictionary:
 	ensure_tools(id)
 	var p: Dictionary=players.get(id,{})
-	return find_tool(id,int(p.get("active_tool",1)))
+	return find_tool(id,int(support_tool_context.get(id,p.get("active_tool",1))))
+
+func begin_support_tool(id: String) -> bool:
+	if not survival_mode or support_tool_context.has(id): return false
+	var uid: int=HAND_SLOTS.support_tool_id(living(id))
+	if uid<0 or find_tool(id,uid).is_empty(): return false
+	support_tool_context[id]=uid
+	return true
+
+func end_support_tool(id: String) -> void:
+	support_tool_context.erase(id)
 
 func equip_tool(id: String, uid: int) -> bool:
 	var item: Dictionary=find_tool(id,uid)
@@ -208,7 +222,8 @@ func wear_tool(id: String) -> bool:
 	var item: Dictionary=active_tool(id)
 	if not survival_mode or living(id).is_empty() or item.is_empty() or int(item.tier)==0 or tool_remaining(id)==0: return false
 	item.wear=mini(int(TOOL_LIFE[int(item.tier)]),int(item.wear)+1)
-	players[id].tool_wear=int(item.wear)
+	if int(players[id].get("active_tool",-1))==int(item.id):
+		players[id].tool_wear=int(item.wear)
 	return tool_remaining(id)==0
 
 func repair_discount(id: String, cost: int) -> int:

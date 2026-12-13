@@ -7,6 +7,10 @@ var viewmodel: Node3D
 var hand_rig: Node3D
 var support_rig: Node3D
 var support_key: String = ""
+var support_swing_left: float = 0.0
+var support_swing_key: String = ""
+var support_swing_epoch: int = -1
+var suppress_support_until_release: bool = false
 var aim_rig: Node3D
 var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
@@ -336,6 +340,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(consumption_node) and not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		cancel_consumption()
 	update_aim(dt)
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): suppress_support_until_release=false
+	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or build_mode or is_instance_valid(car): suppress_support_until_release=true
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): suppress_attack_until_release=false
 	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: suppress_attack_until_release=true
 	if world.client_mode:
@@ -382,7 +388,7 @@ func _physics_process(dt: float) -> void:
 		var d := transform.basis * Vector3(x,0,z).normalized()
 		var grounded: bool = is_on_floor()
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
-		sprinting = captured and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not bool(world.data.get("reloading",false))
+		sprinting = captured and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
 		if bool(world.rules.survival_mode):
 			speed = MOVEMENT.pace(speed, aim_blend, sprinting)
 		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded,dt,captured)
@@ -400,3 +406,9 @@ func _physics_process(dt: float) -> void:
 	if not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06
+
+	# One shared cooldown: dual tools are convenient, not twice as fast.
+	elif not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and attack_timer<=0 and switch_left<=0.0:
+		if world.attack_support(): attack_timer=0.45
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not world.can_attack_support():
+		suppress_support_until_release=true

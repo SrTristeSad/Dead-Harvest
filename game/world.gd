@@ -1049,6 +1049,27 @@ func attack(pick: bool) -> void:
 	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (F8).")
 	refresh()
 
+func can_attack_support() -> bool:
+	return rules.survival_mode and not client_mode and is_instance_valid(player) and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
+
+func attack_support() -> bool:
+	if not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
+	var descriptor: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
+	if not rules.begin_support_tool("local"): return false
+	# Use the normal authoritative ray, material checks and durability with the
+	# actual secondary tool, without switching the selected inventory slot.
+	var event: Dictionary=resolve_attack("local",player,player.camera.global_position,-player.camera.global_transform.basis.z,true)
+	var worn_out: bool=not event.is_empty() and bool(event.get("hit",false)) and rules.wear_tool("local")
+	rules.end_support_tool("local")
+	if not event.is_empty():
+		player.support_swing_left=0.42
+		player.support_swing_key=str(descriptor.key)
+		player.support_swing_epoch=player.pose_epoch
+		publish_attack(event)
+		if worn_out: message("Ferramenta da segunda mão quebrada! Repare na bancada (F8).")
+		refresh()
+	return true
+
 func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direction: Vector3, pick: bool) -> Dictionary:
 	if client_mode or rules.living(id).is_empty() or is_instance_valid(source.get("car")): return {}
 	if pick and not rules.usable_tool(id):
@@ -1565,7 +1586,10 @@ func update_interaction_hint(dt: float) -> void:
 		var label := "Madeira" if kind=="wood" else ("Pedra" if kind=="stone" else ("Carvao" if kind=="coal" else ("Cobre bruto" if kind=="copper" else "Minerio bruto")))
 		var amount := rules.wood_amount("local") if kind=="wood" else (rules.stone_amount("local") if kind=="stone" else rules.mining_amount("local"))
 		if not player.tool_mode or not rules.tool_matches("local",kind):
-			interaction_hint.text=label+" | "+("Machado necessário" if kind=="wood" else "Picareta necessária")
+			var support: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
+			var support_kind: String=str(support.get("kind",""))
+			var matching: bool=can_attack_support() and (support_kind.begins_with("axe_") if kind=="wood" else support_kind.begins_with("pick_"))
+			interaction_hint.text=label+" | Botão direito: ferramenta de apoio" if matching else label+" | "+("Machado necessário" if kind=="wood" else "Picareta necessária")
 		elif kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
 			interaction_hint.text=label+" | Requer picareta de pedra (N)"
 		elif player.tool_mode:
@@ -1622,13 +1646,14 @@ func make_held_tool(parent: Node3D,key: String,tier: int) -> Vector3:
 
 const HAND_SLOTS = preload("res://game/hand_slots.gd")
 
-# The second hand is cosmetic; the selected slot remains the sole action source.
+# Secondary tool poses are independent of the active viewmodel.
 func update_support_hand(dt: float) -> void:
 	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
 	var active: String=HAND_SLOTS.active_key(own)
 	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
 	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.build_mode and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	if not visible:
+		player.support_swing_left=0.0
 		if is_instance_valid(player.support_rig): player.support_rig.hide()
 		return
 	var key: String=str(descriptor.key)
@@ -1654,6 +1679,12 @@ func update_support_hand(dt: float) -> void:
 	var phase: float=player.motion_phase
 	var stride: float=player.movement_blend
 	var target:=Vector3(-0.36+sin(phase)*0.018*stride,-0.37+cos(phase*2.0)*0.012*stride,-0.64)
+	if player.support_swing_key!=key or player.support_swing_epoch!=player.pose_epoch:
+		player.support_swing_left=0.0
+	var swing: float=sin(PI*clampf(player.support_swing_left/0.42,0.0,1.0))
+	player.support_swing_left=maxf(0.0,player.support_swing_left-dt)
+	target+=Vector3(0.10,-0.04,-0.19)*swing
+	player.support_rig.rotation=Vector3(-0.85,0.10,-0.24)*swing
 	player.support_rig.position=player.support_rig.position.lerp(target,1.0-exp(-dt*15.0))
 	player.support_rig.show()
 

@@ -2,6 +2,8 @@
 
 **0.78:** modo de construção com contorno da célula e da peça, indicador de orientação, encaixe explícito nas bordas de pisos e tetos, materiais disponíveis/necessários e contagem de paredes de apoio. Prévias inválidas não enviam pedido de construção. V avança e Shift+V volta na seleção. O catálogo existente também mostra a quantidade possuída de cada material. Geometria física, regras estruturais, receitas e salvamentos preservados.
 
+**Validação Godot 4.6.2:** 191 scripts verificados, zero falhas; 32 testes de regressão, 775 verificações de construção e 104 verificações de mundo aprovadas. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49181319595). Aparência da prévia e controle manual com mouse no Windows ainda precisam de avaliação.
+
 [Notas da versão 0.78](docs/CHANGELOG_0.78.md)
 
 # Dead Harvest 0.77 — Primeiros passos

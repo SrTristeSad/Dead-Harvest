@@ -139,7 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else: world.message("Munição: use a bancada de trabalho (F8)")
 			KEY_R: world.action("reload")
 			KEY_F: world.action("eat")
-			KEY_G: world.submit_maintenance("edit_piece")
+			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
 			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):

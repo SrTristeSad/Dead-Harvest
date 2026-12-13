@@ -1620,7 +1620,9 @@ func update_interaction_hint(dt: float) -> void:
 			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind)]
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
-				else: interaction_hint.text+=" | G fechar" if piece.gate_open else " | G abrir"
+				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
+				elif piece.gate_open: interaction_hint.text+=" | G fechar"
+				else: interaction_hint.text+=" | G abrir | Shift+G trancar"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -2365,7 +2367,7 @@ func maintain_aimed_piece(actor: CharacterBody3D, id: String, command: String) -
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var aimed: Node3D=hit.get("collider") if not hit.is_empty() else null
 	if not is_instance_valid(aimed) or aimed not in build_pieces:
-		if command=="edit_piece": aimed=near_open_gate(actor,origin,direction)
+		if command in ["edit_piece","lock_piece"]: aimed=near_open_gate(actor,origin,direction)
 	if not is_instance_valid(aimed) or aimed not in build_pieces: return "Mire em uma peça sua"
 	return maintain_piece(actor,id,aimed,command)
 
@@ -2446,6 +2448,13 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		piece.set_health(BUILD.HEALTH[piece.kind])
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
 		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind)]
+	if command=="lock_piece":
+		if piece.kind!=6 and not BUILD.is_door(piece.kind): return "Esta estrutura não possui trava"
+		if piece.door_moving: return "Aguarde a porta parar"
+		if piece.gate_open: return "Feche antes de trancar"
+		if not piece.set_locked(not piece.locked): return "Trava indisponível"
+		return "Trancada" if piece.locked else "Destrancada"
+	if command=="edit_piece" and piece.locked: return "Trancada: Shift+G para destrancar"
 	if command=="edit_piece" and BUILD.is_door(piece.kind):
 		if piece.door_moving: return "Porta bloqueada: libere o arco" if piece.door_blocked else "Porta em movimento"
 		if door_sweep_occupied(piece): return "Porta bloqueada"

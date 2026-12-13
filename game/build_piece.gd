@@ -8,6 +8,7 @@ var level := 0
 var builder_id := ""
 var hp := 0
 var gate_open := false
+var locked := false
 var gate_panel: Node3D
 var gate_collision: CollisionShape3D
 var door_panel: Node3D
@@ -134,10 +135,34 @@ func apply_door_angle(angle: float) -> void:
 	door_panel.transform=LAYOUT.door_transform(door_angle)
 	if is_instance_valid(door_collision): door_collision.transform=door_panel.transform
 
+func can_lock() -> bool:
+	return not preview and (kind==6 or LAYOUT.is_door(kind)) and not gate_open and not door_moving
+
+func set_locked(value: bool) -> bool:
+	if preview or (kind!=6 and not LAYOUT.is_door(kind)): return false
+	if value and not can_lock(): return false
+	locked=value
+	return true
+
+func save_record() -> Array:
+	var entry: Array=[cell,kind,turn,level,hp,gate_open]
+	if LAYOUT.is_door(kind) and door_moving: entry.append(door_motion_record())
+	if locked:
+		if entry.size()==6: entry.append([])
+		entry.append(true)
+	return entry
+
+# Legacy saves have no lock field. Reject inconsistent open/locked records.
+func restore_lock(record: Array) -> void:
+	locked=false
+	if record.size()>7 and record[7] is bool and record[7]:
+		set_locked(true)
+
 # Immediate setter is reserved for restore and existing scripted callers.
 func set_door_open(value: bool) -> void:
 	if not LAYOUT.is_door(kind) or preview or not is_instance_valid(door_panel): return
 	gate_open=value
+	if value: locked=false
 	door_target=PI/2.0 if value else 0.0
 	door_moving=false
 	door_blocked=false
@@ -145,7 +170,7 @@ func set_door_open(value: bool) -> void:
 	if is_instance_valid(world): world.navigation_dirty=true
 
 func begin_door_motion(value: bool) -> void:
-	if not LAYOUT.is_door(kind) or preview or door_moving: return
+	if not LAYOUT.is_door(kind) or preview or door_moving or (value and locked): return
 	door_target=PI/2.0 if value else 0.0
 	door_moving=not is_equal_approx(door_angle,door_target)
 	door_blocked=false
@@ -183,6 +208,7 @@ func set_powered(value: bool) -> void:
 func set_gate_open(value: bool) -> void:
 	if kind!=6 or preview or not is_instance_valid(gate_panel): return
 	gate_open=value
+	if value: locked=false
 	gate_panel.position.y=3.35 if value else 1.05
 	if is_instance_valid(gate_collision): gate_collision.position.y=gate_panel.position.y
 	if is_instance_valid(world): world.navigation_dirty=true

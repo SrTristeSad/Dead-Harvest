@@ -1,4 +1,6 @@
-# Dead Harvest 0.54 — Portas reforçadas
+# Dead Harvest 0.55 — Travas de portas e portões
+
+**0.55:** Shift+G tranca/destranca portas e portões fechados do jogador; G não abre peças trancadas. Sem custo, chaves ou senhas; a trava não altera HP, reparos ou dano. Salvamento 19 aceita versões 9–18, com travas antigas desligadas. Ver `CHANGELOG_0.55.md`. Testes no Godot pendentes.
 
 **0.54:** nova peça de porta reforçada (18 madeiras + 10 ferros, 340 HP), com placas metálicas, reparo por ferro (40 HP por unidade), mesmas regras de movimento, obstáculos e salvamento da porta de madeira. IDs anteriores mantidos; seleção V e menu de construção. Testes no Godot pendentes. Ver `CHANGELOG_0.54.md`.
 
@@ -227,7 +229,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G porta/portão, Shift+G trava, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 

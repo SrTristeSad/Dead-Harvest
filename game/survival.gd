@@ -698,7 +698,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13,14,15,16,17,18] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13,14,15,16,17,18,19] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -708,9 +708,7 @@ func save_world(notify: bool=true) -> bool:
 	var pieces: Array=[]
 	for piece in world.build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
-			var entry: Array=[piece.cell,piece.kind,piece.turn,piece.level,piece.hp,piece.gate_open]
-			if world.BUILD.is_door(piece.kind) and piece.door_moving: entry.append(piece.door_motion_record())
-			pieces.append(entry)
+			pieces.append(piece.save_record())
 	var crop_records: Array=[]
 	for plot in plots: crop_records.append([plot.pos,plot.planted,plot.kind])
 	var camp_records: Array=[]
@@ -731,7 +729,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":18,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":19,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -785,6 +783,7 @@ func restore(record: Dictionary) -> void:
 				elif world.BUILD.is_door(piece.kind):
 					piece.set_door_open(bool(item[5]))
 					if item.size()>6 and item[6] is Array: piece.restore_door_motion(item[6])
+			piece.restore_lock(item)
 	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")
 	for at in record.camps: add_camp(at)
 	homestead.restore(record.get("homestead",{}))

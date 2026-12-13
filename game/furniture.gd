@@ -120,6 +120,9 @@ static func player_cards(pack: Dictionary) -> Array[Dictionary]:
 				if int(tool.id)==int(key.trim_prefix("item:")):
 					card.merge({"kind":"equipment","item":tool.duplicate(true)},true)
 					break
+		elif key.begins_with("armor:"):
+			var item: Dictionary=CARRY.armor_item(pack,key)
+			if not item.is_empty(): card.merge({"kind":"equipment","item":item},true)
 		elif key.begins_with("gun:"):
 			card.merge({"kind":"equipment","item":{"kind":"gun","model":key.trim_prefix("gun:")}},true)
 		cards.append(card)
@@ -647,7 +650,7 @@ func make_storage_grid(parent: Control, heading: String, deposit: bool) -> GridC
 
 func card_icon(card: Dictionary) -> String:
 	if card.kind=="equipment":
-		return {"axe":"axe","pick":"tool","rod":"rod","gun":"weapon"}.get(card.item.kind,"tool")
+		return {"axe":"axe","pick":"tool","rod":"rod","gun":"weapon","armor":"armor"}.get(card.item.kind,"tool")
 	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
 
 func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: bool) -> void:

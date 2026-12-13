@@ -10,6 +10,7 @@ const PACK_RECIPES := [{},{"wood":12},{"wood":24,"iron":4},{"wood":32,"steel":6}
 const QUICK := 8
 const PACK_WOOD := 12
 const PACK_STONE := 0
+const ARMOR_LIFE := [0,100,220]
 const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32}
 
 static func catalog(p: Dictionary) -> Array[String]:
@@ -20,7 +21,20 @@ static func catalog(p: Dictionary) -> Array[String]:
 	for gun in p.get("owned_weapons",[]):
 		var key := "gun:%s" % str(gun)
 		if key not in result: result.append(key)
+	var reserve: Variant=p.get("armor_reserve",{})
+	if reserve is Dictionary:
+		for tier in [1,2]:
+			if tier!=int(p.get("armor_tier",0)) and reserve.has(str(tier)):
+				result.append("armor:%d" % tier)
 	return result
+
+static func armor_item(p: Dictionary, key: String) -> Dictionary:
+	if not key.begins_with("armor:"): return {}
+	var tier: int=int(key.trim_prefix("armor:"))
+	if tier not in [1,2] or tier==int(p.get("armor_tier",0)): return {}
+	var reserve: Variant=p.get("armor_reserve",{})
+	if not reserve is Dictionary or not reserve.has(str(tier)): return {}
+	return {"kind":"armor","tier":tier,"wear":clampi(int(reserve[str(tier)]),0,ARMOR_LIFE[tier])}
 
 # Older saves contain only the boolean. Keep it authoritative for equipped state.
 static func pack_tier(p: Dictionary) -> int:
@@ -267,6 +281,11 @@ static func remove_equipment(p: Dictionary, index: int) -> Dictionary:
 				p.active_tool=-1
 				p.tool_wear=0
 			break
+	elif key.begins_with("armor:"):
+		var armor := armor_item(p,key)
+		if armor.is_empty(): return {}
+		result.equipment=armor
+		p.armor_reserve.erase(str(armor.tier))
 	elif key.begins_with("gun:"):
 		var gun: String=key.trim_prefix("gun:")
 		if gun not in p.owned_weapons: return {}
@@ -283,8 +302,14 @@ static func remove_equipment(p: Dictionary, index: int) -> Dictionary:
 
 static func receive_equipment(p: Dictionary, item: Dictionary) -> bool:
 	var kind: String=str(item.get("kind",""))
-	if kind not in ["axe","pick","rod","gun"] or not room(p): return false
-	if kind=="gun":
+	if kind not in ["axe","pick","rod","gun","armor"] or not room(p): return false
+	if kind=="armor":
+		var tier: int=int(item.get("tier",0))
+		if tier not in [1,2] or tier==int(p.get("armor_tier",0)): return false
+		if not p.get("armor_reserve") is Dictionary: p.armor_reserve={}
+		if p.armor_reserve.has(str(tier)): return false
+		p.armor_reserve[str(tier)]=clampi(int(item.get("wear",0)),0,ARMOR_LIFE[tier])
+	elif kind=="gun":
 		var gun: String=str(item.get("model",""))
 		if gun not in ["pistol","rifle","heavy"] or gun in p.get("owned_weapons",[]): return false
 		p.owned_weapons.append(gun)

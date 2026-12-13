@@ -1,3 +1,9 @@
+# Dead Harvest 0.40 — Armaduras no inventário físico
+
+Armaduras de ferro/aço retiradas do torso ocupam um espaço cada nas mãos ou mochila; podem ser movidas, armazenadas em baús/porta-malas ou largadas e recolhidas com a mesma durabilidade. Tab mantém os botões de equipar e retirar. Trocar uma peça pela outra reutiliza seu espaço; retirar ou fabricar outra armadura quando a peça anterior não couber é bloqueado, sem consumir materiais. Reservas antigas são sincronizadas com os espaços livres; excedentes permanecem recuperáveis. Mantida uma peça de cada tipo em posse do jogador e proteção/reparo somente da equipada. As peças carregadas continuam preservadas após morte, como os demais equipamentos. Formato de salvamento 18 mantido; testes adicionados, execução pendente.
+
+## Histórico 0.39
+
 # Dead Harvest 0.39 — Armadura equipável
 
 **0.39:** Tab mostra um espaço dedicado ao torso. Equipe ou retire armaduras de ferro/aço; peças guardadas na reserva de vestuário conservam desgaste. Fabricar a outra armadura não destrói a anterior; uma de cada tipo. Proteção e reparo só se aplicam à equipada. Receitas, redução de dano e durabilidade mantidas. A reserva não ocupa a mochila, não pode ser descartada ou transferida nesta etapa; roupas comuns ainda não foram implementadas. Salvamentos antigos mantêm a armadura equipada, e a reserva é preservada após morte. Formato 18 mantido; backup recomendado antes de voltar a versões antigas.

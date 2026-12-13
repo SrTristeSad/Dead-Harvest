@@ -5,6 +5,7 @@ func _initialize() -> void:
 	var rules = RULES.new()
 	rules.survival_mode=true
 	var p: Dictionary=rules.join("local")
+	p.backpack=true # Physical armor storage requires room for the tested equipment.
 	assert(rules.tool_remaining("local")==0 and not rules.wear_tool("local"))
 	rules.add_tool("local","pick",1,89)
 	assert(rules.wear_tool("local"))

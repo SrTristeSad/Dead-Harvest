@@ -290,6 +290,9 @@ func action_name(action: String) -> String:
 	if action.begins_with("item:"):
 		var item: Dictionary=item_for(action)
 		return RULES.item_name(item) if not item.is_empty() else "Vazio"
+	if action.begins_with("armor:"):
+		var armor: Dictionary=CARRY.armor_item(carry_state(),action)
+		if not armor.is_empty(): return LOOT.describe({"equipment":armor})
 	if action.begins_with("gun:"): return str(WEAPON_NAMES.get(action.trim_prefix("gun:"),action))
 	return "Vazio"
 
@@ -333,7 +336,7 @@ func drop_selected() -> void:
 	if world.loot_crates.size()>=LOOT.MAX_CRATES:
 		world.message("Limite de caixas no mundo. Recolha alguma antes de largar itens.")
 		return
-	var items: Dictionary=CARRY.remove_equipment(own,move_from) if key.begins_with("item:") or key.begins_with("gun:") else CARRY.remove_stack(own,move_from)
+	var items: Dictionary=CARRY.remove_equipment(own,move_from) if key.begins_with("item:") or key.begins_with("gun:") or key.begins_with("armor:") else CARRY.remove_stack(own,move_from)
 	if items.is_empty(): return
 	var at: Vector3=world.terrain.grounded(world.player.position-world.player.global_transform.basis.z*1.2)
 	world.spawn_loot_crate(at,items,0.0)
@@ -363,6 +366,7 @@ func refresh_carry(own: Dictionary) -> void:
 		quick_titles[i].text=action_name(key) if not key.is_empty() else "Vazio"
 		var item: Dictionary=item_for(key)
 		var icon: String=str({"axe":"axe","pick":"tool","rod":"rod"}.get(item.get("kind",""),"weapon"))
+		if key.begins_with("armor:"): icon="armor"
 		var stack: Dictionary=CARRY.stack(own,key)
 		if not stack.is_empty():
 			for card in RESOURCE_CARDS:
@@ -474,6 +478,7 @@ func select_armor(tier: int) -> void:
 	if world.rules.equip_armor("local",tier):
 		world.refresh()
 		update_view()
+	else: world.message("Sem espaço para guardar a armadura equipada.")
 
 func refresh_armor_slot(can_equip: bool) -> void:
 	var active: int=world.rules.armor_tier("local")
@@ -484,7 +489,7 @@ func refresh_armor_slot(can_equip: bool) -> void:
 		var button: Button=buttons.armor_iron if tier==1 else buttons.armor_steel
 		var wear: int=world.rules.armor_piece_wear("local",tier)
 		button.disabled=not can_equip or wear<0 or active==tier
-		button.text="%s | %s" % [RULES.ARMOR_NAMES[tier],"Não fabricada" if wear<0 else ("Equipada" if active==tier else "%d/%d" % [int(RULES.ARMOR_LIFE[tier])-wear,RULES.ARMOR_LIFE[tier]])]
+		button.text="%s | %s" % [RULES.ARMOR_NAMES[tier],"Não está no inventário" if wear<0 else ("Equipada" if active==tier else "%d/%d" % [int(RULES.ARMOR_LIFE[tier])-wear,RULES.ARMOR_LIFE[tier]])]
 
 func update_view() -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.player) or world.data.is_empty(): return
@@ -495,7 +500,7 @@ func update_view() -> void:
 	# Consumption, transfers and auto-placement may change the active slot.
 	if slot_key(int(own.carry_selected))!=equipped_slot_key or p.held_resource!=CARRY.selected_stack_kind(own):
 		apply_selected()
-	var signature: String=str(own.carry_slots)+str(CARRY.pack_tier(own))+str(owned_tools())+str(own.carry_overflow)+str(own.carry_stacks)+str(own.resource_overflow)+str(move_from)
+	var signature: String=str(own.carry_slots)+str(CARRY.pack_tier(own))+str(owned_tools())+str(own.carry_overflow)+str(own.get("armor_reserve",{}))+str(own.carry_stacks)+str(own.resource_overflow)+str(move_from)
 	if signature!=carry_signature:
 		carry_signature=signature
 		refresh_carry(own)

@@ -255,12 +255,25 @@ func equip_armor(id: String, tier: int) -> bool:
 	var old: int=armor_tier(id)
 	if old==tier: return true
 	if tier!=0 and not owns_armor(id,tier): return false
-	var reserve: Dictionary=armor_reserve(id)
+	# Commit only if the removed torso piece can occupy a physical slot.
+	var trial: Dictionary=p.duplicate(true)
+	CARRY.sync(trial)
+	if not trial.get("armor_reserve") is Dictionary: trial.armor_reserve={}
+	var reserve: Dictionary=trial.armor_reserve
 	var wear: int=armor_piece_wear(id,tier) if tier!=0 else 0
-	if old!=0: reserve[str(old)]=armor_piece_wear(id,old)
+	var target_index: int=trial.carry_slots.find("armor:%d" % tier) if tier!=0 else -1
+	if old!=0:
+		var index: int=target_index if target_index>=0 else trial.carry_slots.find("")
+		if index<0: return false
+		reserve[str(old)]=armor_piece_wear(id,old)
+		trial.carry_slots[index]="armor:%d" % old
+	elif target_index>=0:
+		trial.carry_slots[target_index]=""
 	if tier!=0: reserve.erase(str(tier))
-	p.armor_tier=tier
-	p.armor_wear=wear
+	trial.armor_tier=tier
+	trial.armor_wear=wear
+	CARRY.sync(trial)
+	p.merge(trial,true)
 	return true
 
 func craft_armor(id: String, key: String, bench: bool) -> String:
@@ -273,9 +286,20 @@ func craft_armor(id: String, key: String, bench: bool) -> String:
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tool): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tool)+1]
 	for material in ["wood","iron","steel"]:
 		if int(p.get(material,0))<int(r[material]): return "Materiais insuficientes"
-	for material in ["wood","iron","steel"]: p[material]=int(p.get(material,0))-int(r[material])
-	armor_reserve(id)[str(r.tier)]=0
-	equip_armor(id,int(r.tier))
+	var trial: Dictionary=p.duplicate(true)
+	for material in ["wood","iron","steel"]: trial[material]=int(trial.get(material,0))-int(r[material])
+	CARRY.sync(trial)
+	var old: int=armor_tier(id)
+	if old!=0:
+		var index: int=trial.carry_slots.find("")
+		if index<0: return "Sem espaço para guardar a armadura equipada"
+		if not trial.get("armor_reserve") is Dictionary: trial.armor_reserve={}
+		trial.armor_reserve[str(old)]=armor_piece_wear(id,old)
+		trial.carry_slots[index]="armor:%d" % old
+	trial.armor_tier=int(r.tier)
+	trial.armor_wear=0
+	CARRY.sync(trial)
+	p.merge(trial,true)
 	gain(p,25,0)
 	return "Armadura fabricada e equipada!"
 

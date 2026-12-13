@@ -1,0 +1,213 @@
+extends RefCounted
+## Small offline production loop: fishing, cooking and chickens.
+const EGG_TIME := 75.0
+const FISH_TIME := 8.0
+const BITE_TIME := 3.0
+var survival
+var rod := false
+var fish := 0
+var eggs := 0
+var chickens := 0 # Purchased animals waiting to be placed.
+var pens: Array[Dictionary] = []
+var fishing := 0.0
+var bite := 0.0
+var fishing_at := Vector3.ZERO
+var clock := 0.0
+
+func state() -> Dictionary:
+	return survival.world.rules.living("local")
+
+func near_water() -> bool:
+	var w = survival.world
+	var p: Vector3 = w.player.global_position
+	if p.y > w.terrain.WATER_Y + 2.0: return false
+	for radius in [0.0, 1.5, 3.0]:
+		for i in range(8):
+			var v := Vector2(p.x,p.z)+Vector2.from_angle(TAU*i/8.0)*float(radius)
+			if w.terrain.water_depth(v.x,v.y)>0.12: return true
+	return false
+
+func start_fishing() -> void:
+	var w = survival.world
+	if bite>0.0:
+		bite=0.0
+		if w.player.global_position.distance_to(fishing_at)<=0.9:
+			fish+=1
+			w.message("+1 peixe. Cozinhe ou venda na cidade.")
+		else: w.message("Peixe escapou")
+		return
+	if fishing>0.0:
+		w.message("Pescaria cancelada")
+		fishing=0.0
+		return
+	if not rod:
+		w.message("N: fabricar vara de pesca")
+		return
+	if not near_water():
+		w.message("Aproxime-se da margem do rio ou lago")
+		return
+	fishing_at=w.player.global_position
+	fishing=randf_range(FISH_TIME-2.0,FISH_TIME+2.0)
+	w.message("Pescando... aguarde a fisgada e pressione P")
+
+func near_camp() -> bool:
+	for camp in survival.camps:
+		if is_instance_valid(camp) and camp.position.distance_to(survival.world.player.position)<3.0: return true
+	return false
+
+func craft(kind: String) -> String:
+	var p := state()
+	if p.is_empty(): return "Jogador indisponivel"
+	match kind:
+		"rod":
+			if rod: return "Voce ja possui uma vara"
+			if int(p.wood)<6 or int(p.iron)<2: return "Vara: 6 madeira e 2 ferro"
+			p.wood-=6
+			p.iron-=2
+			rod=true
+			return "Vara fabricada. P na margem para pescar."
+		"cook_fish", "cook_egg":
+			if not near_camp(): return "Cozinhe perto de uma fogueira"
+			if kind=="cook_fish":
+				if fish<=0: return "Sem peixe"
+				fish-=1
+			else:
+				if eggs<=0: return "Sem ovos"
+				eggs-=1
+			p.food+=1
+			return "Refeicao preparada. F para comer."
+		"ammo":
+			return "Municao fabricada" if survival.world.rules.craft("local") else "Ferro insuficiente"
+	return "Receita desconhecida"
+
+func oval(parent: Node3D, at: Vector3, scale_value: Vector3, tint: Color) -> void:
+	var m := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radial_segments=12
+	mesh.rings=6
+	m.mesh=mesh
+	m.material_override=survival.world.color_mat(tint)
+	parent.add_child(m)
+	m.position=at
+	m.scale=scale_value
+
+func add_pen(at: Vector3, fed: float=0.0, stock: int=0, hp: int=100) -> void:
+	var w = survival.world
+	var node := Node3D.new()
+	w.add_child(node)
+	node.position=at
+	w.box(node,Vector3(0,0.035,0),Vector3(1.4,0.07,1.4),Color("8e7956"))
+	w.box(node,Vector3(0.38,0.14,0.38),Vector3(0.48,0.22,0.48),Color("c3a36b"))
+	var bird := Node3D.new()
+	node.add_child(bird)
+	oval(bird,Vector3(0,0.34,0),Vector3(0.48,0.40,0.64),Color("eee6d0"))
+	oval(bird,Vector3(0,0.58,-0.22),Vector3(0.25,0.31,0.27),Color("f7eed9"))
+	oval(bird,Vector3(0,0.75,-0.20),Vector3(0.10,0.13,0.14),Color("bf3b32"))
+	oval(bird,Vector3(0,0.57,-0.36),Vector3(0.13,0.09,0.15),Color("e6a536"))
+	for x in [-0.10,0.10]:
+		oval(bird,Vector3(x,0.62,-0.26),Vector3(0.055,0.055,0.055),Color("262221"))
+		oval(bird,Vector3(x,0.10,0),Vector3(0.065,0.22,0.065),Color("e6a536"))
+	var label := Label3D.new()
+	label.position=Vector3(0,1.15,0)
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size=30
+	label.pixel_size=0.005
+	node.add_child(label)
+	pens.append({"pos":at,"node":node,"bird":bird,"label":label,"fed":fed,"stock":stock,"hp":hp})
+	update_label(pens.back())
+
+func update_label(pen: Dictionary) -> void:
+	var remaining := maxf(0.0,float(pen.fed)-survival.world.rules.time)
+	pen.label.text="Galinha | %d HP\n%d ovos | %s" % [int(pen.hp),int(pen.stock),"alimentada" if remaining>0 else "com fome"]
+
+func near_pen(at: Vector3, distance: float) -> Dictionary:
+	var nearest: Dictionary={}
+	var best := distance
+	for pen in pens:
+		var d: float=at.distance_to(pen.pos)
+		if d<best:
+			nearest=pen
+			best=d
+	return nearest
+
+func tend() -> void:
+	var w = survival.world
+	var at: Vector3=survival.ground_target()
+	var pen := near_pen(at,1.5) if at!=Vector3.INF else {}
+	if not pen.is_empty():
+		if int(pen.stock)>0:
+			eggs+=int(pen.stock)
+			w.message("+%d ovos" % int(pen.stock))
+			pen.stock=0
+		elif float(pen.fed)>w.rules.time:
+			w.message("Galinha alimentada: aguarde os ovos")
+		elif survival.crop_count("greens")>0:
+			survival.add_crop("greens",-1)
+			pen.fed=w.rules.time+EGG_TIME
+			w.message("Galinha alimentada. Ovo em 75 segundos.")
+		else: w.message("Precisa de 1 hortalica para alimentar")
+		update_label(pen)
+		return
+	if chickens<=0:
+		w.message("Compre galinhas na loja agricola")
+		return
+	if pens.size()>=8 or not survival.free_spot(at):
+		w.message("Mire no solo livre (limite de 8 galinhas)")
+		return
+	if not w.rules.pay_wood("local",4):
+		w.message("Ninho: 4 madeira")
+		return
+	chickens-=1
+	add_pen(at)
+	w.message("Galinha instalada. Y alimenta e recolhe ovos.")
+
+func tick(dt: float) -> void:
+	var w = survival.world
+	if fishing>0.0 or bite>0.0:
+		if w.player.global_position.distance_to(fishing_at)>0.9 or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or w.player.build_mode or is_instance_valid(w.player.car):
+			fishing=0.0
+			bite=0.0
+			w.message("Pescaria interrompida")
+		elif bite>0.0:
+			bite=maxf(0.0,bite-dt)
+			if bite==0.0: w.message("O peixe escapou")
+		else:
+			fishing=maxf(0.0,fishing-dt)
+			if fishing==0.0:
+				bite=BITE_TIME
+				w.message("FISGADA! Pressione P agora!")
+	clock+=dt
+	if clock<1.0: return
+	clock=0.0
+	for pen in pens.duplicate():
+		if float(pen.fed)>0.0 and w.rules.time>=float(pen.fed):
+			pen.stock=mini(3,int(pen.stock)+1)
+			pen.fed=0.0
+		for mob in w.mobs:
+			if is_instance_valid(mob) and not mob.dead and mob.global_position.distance_to(pen.pos+Vector3(0,0.5,0))<1.3:
+				var ray_start: Vector3=mob.global_position+Vector3(0,0.25,0)
+				var ray_end: Vector3=pen.pos+Vector3(0,0.5,0)
+				var ray := PhysicsRayQueryParameters3D.create(ray_start,ray_end,1,[mob.get_rid()])
+				if not w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): continue
+				pen.hp=maxi(0,int(pen.hp)-15)
+				break
+		if int(pen.hp)<=0:
+			pen.node.queue_free()
+			pens.erase(pen)
+			w.message("Uma galinha foi morta por zumbis!")
+		else:
+			pen.bird.rotation.y+=0.35
+			update_label(pen)
+
+func record() -> Dictionary:
+	var saved: Array=[]
+	for pen in pens: saved.append([pen.pos,pen.fed,pen.stock,pen.hp])
+	return {"rod":rod,"fish":fish,"eggs":eggs,"chickens":chickens,"pens":saved}
+
+func restore(data: Dictionary) -> void:
+	rod=bool(data.get("rod",false))
+	fish=maxi(0,int(data.get("fish",0)))
+	eggs=maxi(0,int(data.get("eggs",0)))
+	chickens=maxi(0,int(data.get("chickens",0)))
+	for pen in data.get("pens",[]):
+		if pen.size()==4 and int(pen[3])>0: add_pen(pen[0],float(pen[1]),int(pen[2]),int(pen[3]))

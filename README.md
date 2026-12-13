@@ -1,4 +1,4 @@
-# Dead Harvest 0.04 — Sobrevivência rural
+# Dead Harvest 0.05 — Sobrevivência rural
 
 Jogo 3D em primeira pessoa, offline, derivado de Urban IO 0.33. Abra project.godot no Godot 4.6, execute com F5 ou use JOGAR.bat no Windows. A importação inicial dos modelos FBX acontece pelo editor. Não é preciso servidor.
 
@@ -13,10 +13,10 @@ Comece com quatro sementes, 15 moedas, comida e madeira. Plante em solo plano, a
 - F5 dentro do jogo salva; F10 salva e retorna ao menu. Continue mundo salvo no menu inicial. Salvamento automático a cada 90 segundos. Um único slot, novo jogo substitui o anterior ao salvar. Ao fechar diretamente, mudanças desde o último salvamento podem ser perdidas.
 
 ## Estado e limites
-- Agricultura simples (uma cultura genérica). Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas são provisórios e estáticos.
+- Agricultura com três culturas. Novos mundos têm um povoado de três lojas e até três locais de exploração. Personagens das lojas são provisórios e estáticos.
 - Fogueira, barracas e adereços FBX de Quaternius; pacote CC0 contém 53 modelos, dos quais apenas alguns já são utilizados.
 - Salvamento de mapa/seed, relógio, inventário, progressão, construções/HP, plantações, fogueiras, veículos, minério e caixas. Zumbis reaparecem ao carregar; posição em veículo restaura jogador a pé no ponto inicial. Não é persistência integral de cada entidade.
-- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Cidade maior, relacionamentos, NPCs mortais, animais e pesca ainda pendentes.
+- Cercas, vida de estruturas e ataques implementados; equilíbrio, rotas e colisão exigem teste real. Construção/plantio ainda exigem solo plano. Cidade maior, relacionamentos e NPCs mortais ainda pendentes. Pesca e galinhas estão em implementação inicial.
 - Godot 4.6 indisponível no ambiente de preparação; não houve execução, teste de importação FBX nem teste de jogabilidade. O arquivo é um projeto-fonte experimental.
 
 ## Referências de design
@@ -43,3 +43,11 @@ Essas referências orientam as escolhas; não comprovam retenção do nosso jogo
 - Ataques noturnos selecionam uma defesa fechada próxima ao jogador, em vez de sempre selecionar a primeira estrutura construída.
 - Salvamento v4 mantém portões abertos/fechados, armadilhas armadas/disparadas e culturas. Carregamento de v2/v3 preservado por valores padrão. Faça backup antes de atualizar; versões antigas não leem v4.
 - Teste `godot --headless --path . --script tests/harvest_004_test.gd` incluído, não executado: Godot indisponível neste ambiente. Sem teste de jogabilidade ou de colisão real; valores de balanceamento são iniciais.
+
+## Novidades 0.05
+- N abre fabricação e cozinha: vara de pesca (6 madeira e 2 ferro), munição e refeições. Cozinhar peixe ou ovo exige uma fogueira próxima e gera uma unidade de comida (F consome).
+- P inicia pesca na margem do rio/lago. Aguarde entre 6 e 10 segundos; na fisgada pressione P novamente em até 3 segundos. Movimento, menu ou entrar em veículo interrompe a atividade.
+- Loja agrícola vende galinhas por 22 moedas. Y mirando solo livre instala uma galinha com ninho por 4 madeira. Y mirando o ninho alimenta com uma hortaliça; em 75 segundos produz 1 ovo. Y recolhe ovos. Limite de 8 animais por mundo. Ovos são vendidos por 7 e peixes por 6 moedas.
+- Galinhas têm 100 HP e podem morrer se um zumbi estiver ao alcance sem barreira. O modelo de galinha é provisório (malhas arredondadas), sem animação de caminhada; não há simulação animal completa.
+- Salvamento v5 registra vara, peixe, ovos, animais comprados, ninho, saúde e produção. Carrega saves v2-v4 com valores padrão. Pesca em andamento não é salva. Faça backup antes da atualização.
+- Teste de lógica incluído: `godot --headless --path . --script tests/homestead_005_test.gd`. Não executado neste ambiente, sem Godot. Os preços e tempos são provisórios.

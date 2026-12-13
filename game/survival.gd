@@ -37,6 +37,11 @@ func cycle_crop() -> void:
 const ASSETS := "res://assets/survival/"
 const SETTLEMENT = preload("res://game/settlement.gd")
 var settlement = SETTLEMENT.new()
+const HOMESTEAD = preload("res://game/homestead.gd")
+var homestead = HOMESTEAD.new()
+
+func _ready() -> void:
+	homestead.survival=self
 var town_layout := true
 var recovered_sites: Array[int]=[]
 var farm_reward_claimed := false
@@ -115,7 +120,7 @@ func status_text() -> String:
 	if harvested>0: goal="M: venda colheita na cidade (amarelo)"
 	if sold>=6 and not farm_reward_claimed: goal="M: receba o contrato de colheita"
 	if farm_reward_claimed: goal="Explore locais laranja e fortifique sua base" if town_layout else "Fortifique sua base"
-	return "Fome %d%% | Sede %d%%\n$ %d | %s: %d sementes (O troca) | Colheita %d\n%s" % [roundi(hunger),roundi(thirst),money,CROPS[selected_crop].name,seed_count(selected_crop),crops+crop_count("carrot")+crop_count("tomato"),goal]
+	return "Fome %d%% | Sede %d%%\n$ %d | %s: %d sementes (O troca) | Colheita %d\nPeixes %d | Ovos %d | N: fabricar | P: pescar | Y: galinhas\n%s" % [roundi(hunger),roundi(thirst),money,CROPS[selected_crop].name,seed_count(selected_crop),crops+crop_count("carrot")+crop_count("tomato"),homestead.fish,homestead.eggs,goal]
 
 func request(command: String) -> void:
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or world.player.build_mode or is_instance_valid(world.player.car):
@@ -123,6 +128,8 @@ func request(command: String) -> void:
 	pending=command
 
 func hint() -> String:
+	if homestead.bite>0.0: return "FISGADA! P para recolher (%d s)" % ceili(homestead.bite)
+	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | P cancela"
 	if not nearby_shop().is_empty(): return "M: negociar | " + {"farm":"Sementes e colheita","supply":"Suprimentos e contratos","clinic":"Tratamento e agua","all":"Mercado"}[nearby_shop()]
 	var plot := nearest_plot()
 	if not plot.is_empty():
@@ -155,6 +162,7 @@ func ground_target() -> Vector3:
 
 func free_spot(at: Vector3) -> bool:
 	if at==Vector3.INF or not world.is_open(at,0.9): return false
+	if not homestead.near_pen(at,1.65).is_empty(): return false
 	if not world.terrain.flat_area(Rect2(Vector2(at.x-0.5,at.z-0.5),Vector2.ONE)): return false
 	for plot in plots:
 		if at.distance_to(plot.pos)<1.65: return false
@@ -246,8 +254,8 @@ func drink() -> void:
 		world.message("Agua coletada do rio")
 	else: world.message("Entre na margem do rio e pressione U ou compre agua no posto")
 
-func open_market() -> void:
-	var shop := nearby_shop()
+func open_market(crafting: bool=false) -> void:
+	var shop := "craft" if crafting else nearby_shop()
 	if shop.is_empty():
 		world.message("Cidade: ponto amarelo no minimapa")
 		return
@@ -272,13 +280,16 @@ func open_market() -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.add_child(column)
 	var title := Label.new()
-	title.text={"farm":"SEMENTES E COLHEITAS","supply":"ARMAZEM","clinic":"POSTO MEDICO","all":"POSTO DOS SOBREVIVENTES"}[active_shop]
+	title.text={"farm":"SEMENTES E COLHEITAS","supply":"ARMAZEM","clinic":"POSTO MEDICO","all":"POSTO DOS SOBREVIVENTES","craft":"FABRICACAO E COZINHA"}[active_shop]
 	title.add_theme_font_size_override("font_size",27)
 	column.add_child(title)
 	market_status=Label.new()
 	column.add_child(market_status)
 	var rows: Array=[]
+	if active_shop=="craft":
+		rows.append_array([["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"],["Fabricar municao (ferro)","ammo"]])
 	if active_shop in ["farm","all"]:
+		rows.append_array([["Comprar galinha - $22 (Y instala)","chicken"],["Vender ovos - $7 cada","eggs"],["Vender peixes - $6 cada","fish"]])
 		for kind in CROP_ORDER:
 			rows.append(["Comprar 3 sementes de %s - $%d" % [CROPS[kind].name,CROPS[kind].seed_cost],"seed_"+kind])
 		rows.append_array([["Vender toda a colheita (precos por cultura)","crop_all"],["Contrato: vender 6 produtos (+$25)","farm_reward"]])
@@ -302,13 +313,28 @@ func open_market() -> void:
 
 func update_market() -> void:
 	if is_instance_valid(market_status):
-		market_status.text=status_text()+"\nEstoque: %d hortalicas ($5), %d cenouras ($6), %d tomates ($8)" % [crops,crop_count("carrot"),crop_count("tomato")]+"\nContrato de colheita: %s | Exploracao: %s" % ["recebido" if farm_reward_claimed else "%d/6" % mini(sold,6),"recebido" if exploration_reward_claimed else "%d/1" % mini(recovered_sites.size(),1)]
+		market_status.text=status_text()+"\nVara: %s | Galinhas para instalar: %d" % ["sim" if homestead.rod else "nao",homestead.chickens]+"\nEstoque: %d hortalicas ($5), %d cenouras ($6), %d tomates ($8)" % [crops,crop_count("carrot"),crop_count("tomato")]+"\nContrato de colheita: %s | Exploracao: %s" % ["recebido" if farm_reward_claimed else "%d/6" % mini(sold,6),"recebido" if exploration_reward_claimed else "%d/1" % mini(recovered_sites.size(),1)]
 
 func trade(kind: String) -> void:
-	if not market_open or nearby_shop()!=active_shop: return
+	if not market_open: return
+	if active_shop=="craft":
+		trade_feedback.text=homestead.craft(kind)
+		update_market()
+		world.refresh()
+		return
+	if nearby_shop()!=active_shop: return
 	var state: Dictionary=world.rules.living("local")
 	if state.is_empty(): return
-	if kind=="crop_all" and crops+crop_count("carrot")+crop_count("tomato")>0:
+	if kind=="chicken" and money>=22 and homestead.chickens+homestead.pens.size()<8:
+		money-=22
+		homestead.chickens+=1
+	elif kind=="eggs" and homestead.eggs>0:
+		money+=homestead.eggs*7
+		homestead.eggs=0
+	elif kind=="fish" and homestead.fish>0:
+		money+=homestead.fish*6
+		homestead.fish=0
+	elif kind=="crop_all" and crops+crop_count("carrot")+crop_count("tomato")>0:
 		for crop_kind in CROP_ORDER:
 			var amount := crop_count(crop_kind)
 			money+=amount*int(CROPS[crop_kind].price)
@@ -366,6 +392,8 @@ func close_market() -> void:
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func on_death() -> void:
+	homestead.fishing=0.0
+	homestead.bite=0.0
 	if market_open: close_market()
 	hunger=80.0
 	thirst=80.0
@@ -381,7 +409,11 @@ func tick(dt: float) -> void:
 			"camp": camp()
 			"drink": drink()
 			"market": open_market()
+			"craft_menu": open_market(true)
+			"fish": homestead.start_fishing()
+			"chicken": homestead.tend()
 			"save": save_world()
+	homestead.tick(dt)
 	trap_clock+=dt
 	if trap_clock>=0.15:
 		trap_clock=0.0
@@ -437,7 +469,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0) in [2,3,4] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and raw.get("version",0) in [2,3,4,5] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -465,7 +497,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":4,"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var record := {"version":5,"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -513,6 +545,7 @@ func restore(record: Dictionary) -> void:
 			if item.size()>5 and piece.kind==6: piece.set_gate_open(bool(item[5]))
 	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")
 	for at in record.camps: add_camp(at)
+	homestead.restore(record.get("homestead",{}))
 	for at in record.ores: world.spawn_iron(at)
 	for item in record.cars:
 		var car: Node3D=world.spawn_car(item[0],int(item[2]))

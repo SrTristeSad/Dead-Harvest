@@ -1730,6 +1730,9 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if is_instance_valid(survival):
 		for plot in survival.plots:
 			if area.grow(0.65).has_point(Vector2(plot.pos.x,plot.pos.z)): return "Plantacao ocupa o terreno"
+		if level==0:
+			for pen in survival.homestead.pens:
+				if area.grow(0.65).has_point(Vector2(pen.pos.x,pen.pos.z)): return "Galinha ocupa o terreno"
 	if area.grow(1.2).has_point(Vector2(spawn.x,spawn.z)): return "Proteção do nascimento"
 	for rect in building_bounds+spawn_exclusions:
 		if area.grow(0.06).intersects(rect): return "Terreno ocupado"

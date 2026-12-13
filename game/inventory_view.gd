@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Local presentation only. All amounts come from the match snapshot.
 const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
+const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
 const HOTBAR = preload("res://game/hotbar.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const SYNC_CACHE = preload("res://game/carry_sync_cache.gd")
@@ -705,7 +706,11 @@ func update_view() -> void:
 	buttons.gun.disabled=not v.can_equip or not v.owned
 	for i in range(piece_buttons.size()):
 		piece_buttons[i].disabled=not v.can_equip
-		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else Color.WHITE
+		piece_buttons[i].text="%s\n%s" % [BUILD.NAMES[i],BUILD_PLACEMENT.material_text(i,own)]
+		var enough: bool=true
+		for material in BUILD_PLACEMENT.costs(i):
+			if int(own.get(material,0))<int(BUILD_PLACEMENT.costs(i)[material]): enough=false
+		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else (Color.WHITE if enough else Color("d7a29a"))
 	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "Selecione a peça e mire no terreno. Munição e armas: bancada (F8)."
 
 func open() -> void:

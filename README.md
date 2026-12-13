@@ -1,3 +1,9 @@
+# Dead Harvest 0.78 — Construção e encaixes
+
+**0.78:** modo de construção com contorno da célula e da peça, indicador de orientação, encaixe explícito nas bordas de pisos e tetos, materiais disponíveis/necessários e contagem de paredes de apoio. Prévias inválidas não enviam pedido de construção. V avança e Shift+V volta na seleção. O catálogo existente também mostra a quantidade possuída de cada material. Geometria física, regras estruturais, receitas e salvamentos preservados.
+
+[Notas da versão 0.78](docs/CHANGELOG_0.78.md)
+
 # Dead Harvest 0.77 — Primeiros passos
 
 **0.77:** guia opcional abaixo do minimapa orienta a preparação do acampamento em sete etapas, começando pela mochila para liberar o inventário físico. Mostra materiais, ações e dicas contextuais, priorizando sede e fome críticas. As etapas reconhecem equipamentos e móveis reais, preservam conquistas anteriores e são registradas no salvamento. O diário continua disponível no inventário. Não altera custos, XP, dificuldade, regras de sobrevivência ou formato de mundo; nenhuma etapa é obrigatória.

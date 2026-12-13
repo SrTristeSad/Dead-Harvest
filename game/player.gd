@@ -152,7 +152,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					build_turn=posmod(roundi(rotation.y/(PI/2.0)),4)
 					build_level=clampi(floori(global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
 			KEY_V:
-				if build_mode: build_kind=(build_kind+1)%BUILD.NAMES.size()
+				if build_mode: build_kind=posmod(build_kind+(-1 if event.shift_pressed else 1),BUILD.NAMES.size())
 			KEY_Q:
 				if build_mode: build_turn=(build_turn+1)%4
 				elif world.rules.survival_mode and is_instance_valid(world.inventory): world.inventory.switch_hand()

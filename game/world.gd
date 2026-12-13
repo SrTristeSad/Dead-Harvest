@@ -66,6 +66,7 @@ var last_starter_view: Dictionary={}
 var last_hint_text: String=""
 var car_requested := false
 const BUILD = preload("res://game/build_layout.gd")
+const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
 const INTERACTION_HIGHLIGHT = preload("res://game/interaction_highlight.gd")
 var interaction_highlight := INTERACTION_HIGHLIGHT.new()
@@ -74,6 +75,10 @@ const PIECE = preload("res://game/build_piece.gd")
 var build_pieces: Array[Node3D] = []
 var build_preview: Node3D
 var build_preview_key := -1
+var build_preview_error: String=""
+var build_guide: MeshInstance3D
+var build_guide_material: StandardMaterial3D
+var build_guide_signature: Array=[]
 var build_request: Array = []
 var maintenance_request := ""
 var walking_shape: CapsuleShape3D
@@ -2802,14 +2807,40 @@ func aimed_build_cell(kind: int, turn: int, level: int) -> Vector2i:
 		var piece = hit.collider
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			point=hit.position
-			if kind in [2,3] and piece.kind in [2,3] and level+(1 if kind==3 else 0)==piece.level+(1 if piece.kind==3 else 0):
-				return BUILD.slab_extension(point,piece.cell)
+			if piece.kind in [2,3]:
+				return BUILD_PLACEMENT.snap_on_slab(point,kind,turn,level,piece.cell,piece.kind,piece.level)
 	return BUILD.snap_cell(point,kind,turn)
+
+func hide_build_preview() -> void:
+	if is_instance_valid(build_preview): build_preview.hide()
+	if is_instance_valid(build_guide): build_guide.hide()
+
+func update_build_guide(cell: Vector2i,kind: int,turn: int,level: int,valid: bool) -> void:
+	if not is_instance_valid(build_guide):
+		build_guide=MeshInstance3D.new()
+		build_guide.name="ConstructionGuide"
+		build_guide.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		build_guide_material=StandardMaterial3D.new()
+		build_guide_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		build_guide_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		build_guide.material_override=build_guide_material
+		add_child(build_guide)
+		build_guide_signature=[]
+	var signature: Array=[cell,kind,turn,level]
+	if signature!=build_guide_signature:
+		var mesh := ImmediateMesh.new()
+		mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+		for vertex in BUILD_PLACEMENT.guide_lines(cell,kind,turn,level): mesh.surface_add_vertex(vertex)
+		mesh.surface_end()
+		build_guide.mesh=mesh
+		build_guide_signature=signature
+	build_guide_material.albedo_color=BUILD_PLACEMENT.VALID_COLOR if valid else BUILD_PLACEMENT.INVALID_COLOR
+	build_guide.show()
 
 func update_build_preview() -> void:
 	if not is_instance_valid(player): return
-	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
-		if is_instance_valid(build_preview): build_preview.hide()
+	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or rules.living("local").is_empty():
+		hide_build_preview()
 		return
 	var kind: int=player.build_kind
 	var turn: int=player.build_turn
@@ -2827,9 +2858,13 @@ func update_build_preview() -> void:
 	build_preview.cell=cell
 	build_preview.position=BUILD.location(cell,kind,turn,level)
 	build_preview.show()
-	var error := build_error(player,"local",cell,kind,turn,level)
-	build_preview.set_valid(error.is_empty())
-	interaction_hint.text="%s • andar %d • %s | V peça • Q girar • Z/X altura\n%s" % [BUILD.NAMES[kind],level+1,BUILD.cost_text(kind),"CLIQUE para construir" if error.is_empty() else error]
+	build_preview_error=build_error(player,"local",cell,kind,turn,level)
+	build_preview.set_valid(build_preview_error.is_empty())
+	update_build_guide(cell,kind,turn,level,build_preview_error.is_empty())
+	var walls: int=roof_supports(cell,"local",level if kind==3 else level-1) if kind==3 or (kind==2 and level>0) else 0
+	var has_slab: bool=true
+	if level>0 and kind not in [2,3]: has_slab=supported(cell,kind,turn,"local",level)
+	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),walls,has_slab,build_preview_error)
 
 func submit_build() -> void:
 	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
@@ -2840,6 +2875,10 @@ func submit_build() -> void:
 	if not is_instance_valid(build_preview) or not build_preview.visible or build_preview_key!=key: return
 	var cell: Vector2i=build_preview.cell
 	if not BUILD.valid(cell,player.build_kind,player.build_turn,level): return
+	# A red preview never sends a request. The authority still revalidates green.
+	if not build_preview_error.is_empty():
+		message(build_preview_error)
+		return
 	if client_mode:
 		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),key)
 	else:

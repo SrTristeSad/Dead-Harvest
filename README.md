@@ -1,4 +1,4 @@
-# Dead Harvest 0.21 — Inventário e barra rápida
+# Dead Harvest 0.22 — Diário de sobrevivência
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -125,3 +125,11 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Oito atalhos configuráveis pelas teclas 1–8. Padrão: ferramenta, arma, construção, comer, plantar/colher, pescar, buscar sementes, lanterna. Escolha uma das 18 ações no menu de configuração da mochila; selecionar uma ação já usada troca as posições. Preferências locais independentes do mundo (`user://hotbar.cfg`), com restauração dos padrões. Teclas antigas continuam disponíveis, exceto 1–8 remapeadas na sobrevivência.
 - Ações verificam jogador vivo, ausência de veículo, cursor capturado e interfaces fechadas. As ações de fabricação básica e bancada usam a lógica existente, sem permitir fabricar munição fora da bancada. A mochila não pausa a partida.
 - Nenhuma mudança de formato de salvamento do mundo. Teste escrito: `godot --headless --path . -s tests/hotbar_021_test.gd`. Godot indisponível no ambiente; compilação, integração visual e jogabilidade ainda não verificadas.
+
+## Mudanças 0.22 — Diário de sobrevivência
+
+- 15 conquistas opcionais, acessíveis na mochila (Tab > Diário de sobrevivência), com a próxima meta indicada no HUD. Nenhuma ordem de execução é obrigatória.
+- Metas de coleta (quantidade em mãos), ferramentas, estações físicas, colheita, eliminações, sobrevivência por 720 segundos ativos sem morrer, exploração, armadura, iluminação elétrica e habilidades. XP concedido automaticamente apenas uma vez por meta; total de 262 XP.
+- Registro persistente dos IDs concluídos, eliminações desde a atualização e tempo contínuo vivo. Morrer reinicia apenas a contagem de tempo vivo; conquistas concluídas permanecem.
+- Salvamentos v9 são aceitos, e novos salvamentos usam v10. Metas verificáveis com o estado atual de um mundo antigo podem ser reconhecidas automaticamente; não se inventa um histórico de eliminações ou tempo vivo. O mundo continua ativo na mochila.
+- Teste escrito: `godot --headless --path . -s tests/objectives_022_test.gd`. Não foi possível executar Godot neste ambiente. Recompensas e limiares são provisórios.

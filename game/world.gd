@@ -334,6 +334,7 @@ func start_match(replica: bool) -> void:
 			if point != Vector3.INF: spawn_mob(point,false,choose_zombie_type())
 			else: pending.append({"type":"mob","time":5.0})
 		rebuild_navigation()
+	survival.refresh_objectives()
 	refresh()
 	message("Dead Harvest | 1: coletar | N: fabricar | F7: habilidades | F5: salvar")
 
@@ -1136,7 +1137,9 @@ func mob_dead(a, killer: String) -> void:
 	else:
 		rules.zombie(killer, 0, int(a.reward_xp))
 		if not a.get_meta("raid",false): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
-		if killer == "local": message("%s eliminado | +%d XP" % [a.type_label,a.reward_xp])
+		if killer == "local":
+			if is_instance_valid(survival): survival.objectives.kills+=1
+			message("%s eliminado | +%d XP" % [a.type_label,a.reward_xp])
 	refresh()
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void:
 	if safe>0: return

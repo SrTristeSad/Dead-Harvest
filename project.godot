@@ -1,7 +1,7 @@
 ; Dead Harvest - offline foundation
 config_version=5
 [application]
-config/name="Dead Harvest 0.21"
+config/name="Dead Harvest 0.22"
 config/use_custom_user_dir=true
 config/custom_user_dir="DeadHarvest"
 run/main_scene="res://game/main.tscn"

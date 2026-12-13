@@ -5,6 +5,10 @@ const BACKUP := "user://harvest_survival.backup"
 const TEMP := "user://harvest_survival.tmp"
 const RULES = preload("res://game/rules.gd")
 const BLUEPRINTS = preload("res://game/blueprints.gd")
+const OBJECTIVES = preload("res://game/objectives.gd")
+var objectives = OBJECTIVES.new()
+var objective_clock: float = 0.0
+var objective_progress: Dictionary = {}
 const GROW_SECONDS := 95.0
 const CROPS := {
 	"greens":{"name":"Hortalicas","grow":95.0,"yield":3,"color":Color("649946")},
@@ -106,12 +110,29 @@ func blueprint_status(state: Dictionary) -> String:
 		if BLUEPRINTS.known(state,key): known.append(str(key))
 	return "Locais explorados %d/%d | Projetos %d/%d: %s" % [recovered_sites.size(),settlement.sites.size(),known.size(),BLUEPRINTS.ORDER.size(),BLUEPRINTS.describe(known) if not known.is_empty() else "Explore os locais laranja do mapa"]
 
+func refresh_objectives() -> void:
+	var state: Dictionary=world.rules.living("local")
+	if state.is_empty(): return
+	var facilities: Array[String]=[]
+	var powered: bool=false
+	for item in furniture.pieces:
+		if not is_instance_valid(item.get("node")): continue
+		facilities.append(str(item.kind))
+		if item.kind=="lamp" and POWER.is_powered(item,furniture.pieces): powered=true
+	objective_progress=objectives.values(state,facilities,harvested,recovered_sites.size(),powered)
+	var result: Dictionary=objectives.evaluate(objective_progress)
+	if int(result.xp)>0:
+		world.rules.gain(state,int(result.xp),0)
+		var titles: Array=result.labels
+		world.message("Conquista: %s | +%d XP" % [str(titles[0]) if titles.size()==1 else "%d metas concluídas" % titles.size(),result.xp])
+
+func objective_journal() -> String:
+	return objectives.journal(objective_progress)
+
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
-	var goal := "Equipe a ferramenta pela barra rápida, colete madeira e pedra, depois N"
-	if int(p.get("tool_tier",0))>=1: goal="Minere e funda ferro na fornalha (F9); bancada (F8)"
-	if world.rules.gun_owned("local"): goal=blueprint_status(p)
-	return "Combustivel: %d galoes | F1 veiculo\nMudas: %d | Shift+M plantar\n" % [int(p.get("fuel",0)),saplings] + "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]
+	var goal: String=objectives.next_hint(objective_progress)
+	return "Combustivel: %d galoes | F1 veiculo\nMudas: %d | Shift+M plantar\n" % [int(p.get("fuel",0)),saplings] + "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s\nMeta: %s | Tab: diário" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,blueprint_status(p),goal]
 
 func forage() -> void:
 	var at := ground_target()
@@ -451,6 +472,7 @@ func close_market() -> void:
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func on_death() -> void:
+	objectives.death()
 	homestead.fishing=0.0
 	homestead.bite=0.0
 	if market_open: close_market()
@@ -544,6 +566,12 @@ func tick(dt: float) -> void:
 				if count>0:
 					last_night=night
 					world.message("Zumbis se aproximam da propriedade!")
+	if not world.rules.living("local").is_empty():
+		objectives.advance(dt)
+	objective_clock+=dt
+	if objective_clock>=0.5:
+		objective_clock=0.0
+		refresh_objectives()
 	autosave+=dt
 	if autosave>=90.0:
 		autosave=0.0
@@ -573,11 +601,12 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0)==9 and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and int(raw.get("version",0)) in [9,10] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
 	if not is_instance_valid(world.player): return false
+	refresh_objectives()
 	var pieces: Array=[]
 	for piece in world.build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion(): pieces.append([piece.cell,piece.kind,piece.turn,piece.level,piece.hp,piece.gate_open])
@@ -601,7 +630,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":9,"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":10,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -621,6 +650,7 @@ func save_world(notify: bool=true) -> bool:
 	return true
 
 func restore(record: Dictionary) -> void:
+	objectives.restore(record.get("objectives",{}))
 	world.rules.time=float(record.time)
 	world.rules.players["local"]=record.player
 	var restored_player: Dictionary=world.rules.players["local"]

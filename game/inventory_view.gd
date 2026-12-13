@@ -19,6 +19,7 @@ var quick_icons: Array[TextureRect]=[]
 var slot_options: Array[OptionButton]=[]
 var resource_cards: Dictionary={}
 var layout_note: Label
+var journal_label: Label
 const WEAPON_NAMES := {"pistol":"Pistola","rifle":"Rifle","heavy":"Pesada","legendary":"Lendária"}
 var world
 var opened := false
@@ -157,6 +158,10 @@ func _ready() -> void:
 	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
+	add_button(body,"journal","Diário de sobrevivência — mostrar / ocultar",toggle_journal)
+	journal_label=label(body,"",15)
+	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	journal_label.hide()
 	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21]]:
 		label(body,str(category[0]),16).modulate=Color("b5c9d9")
 		var grid := GridContainer.new()
@@ -230,6 +235,11 @@ func _ready() -> void:
 	hint=label(body,"",14)
 	sync_layout()
 	panel.hide()
+
+func toggle_journal() -> void:
+	if not is_instance_valid(world.survival): return
+	journal_label.visible=not journal_label.visible
+	if journal_label.visible: journal_label.text=world.survival.objective_journal()
 
 func sync_layout() -> void:
 	for i in range(layout.size()):
@@ -313,6 +323,9 @@ func update_view() -> void:
 		for crop in ["greens","carrot","tomato"]:
 			v[crop]=survival.crop_count(crop)
 			v["seed_"+crop]=survival.seed_count(crop)
+	if opened and is_instance_valid(world.survival) and journal_label.visible:
+		var journal_text: String=world.survival.objective_journal()
+		if journal_label.text!=journal_text: journal_label.text=journal_text
 	if v==last_view: return
 	var old_selected := int(last_view.get("selected",-2))
 	last_view=v

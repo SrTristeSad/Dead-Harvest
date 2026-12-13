@@ -9,6 +9,12 @@ var aim_rig: Node3D
 var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
 const MOTION = preload("res://game/weapon_motion.gd")
+const CONSUMPTION = preload("res://game/consumption_motion.gd")
+const CONSUMPTION_PROP = preload("res://game/held_resource.gd")
+const CONSUMPTION_HANDS = preload("res://game/first_person_hands.gd")
+var consumption_node: Node3D
+var consumption_elapsed: float = 0.0
+var consumption_epoch: int = -1
 const MOVEMENT = preload("res://game/player_movement.gd")
 const AIM = preload("res://game/aim_motion.gd")
 var aim_offset: Vector3 = Vector3(-VIEWMODEL_REST.x,0.12,-0.08)
@@ -159,6 +165,50 @@ func _unhandled_input(event: InputEvent) -> void:
 		tap_serial+=1
 		preview_tap=true
 
+# Independent camera-local rig: do not swap the actual equipped item or stack.
+func play_consumption() -> void:
+	if not is_instance_valid(camera) or is_instance_valid(car) or build_mode: return
+	cancel_consumption()
+	consumption_node=Node3D.new()
+	camera.add_child(consumption_node)
+	var meal := CONSUMPTION_PROP.new()
+	consumption_node.add_child(meal)
+	meal.configure("food")
+	var hands := CONSUMPTION_HANDS.new()
+	consumption_node.add_child(hands)
+	hands.configure("resource:food",CONSUMPTION_PROP.GRIP)
+	consumption_node.position=CONSUMPTION.REST
+	consumption_node.hide()
+	consumption_elapsed=0.0
+	consumption_epoch=pose_epoch
+
+func cancel_consumption() -> void:
+	if is_instance_valid(consumption_node):
+		consumption_node.hide()
+		consumption_node.queue_free()
+		consumption_node=null
+		if is_instance_valid(viewmodel):
+			viewmodel.visible=not build_mode and not is_instance_valid(car) and (not empty_hand or not held_resource.is_empty())
+	consumption_elapsed=0.0
+
+func update_consumption(dt: float) -> void:
+	if not is_instance_valid(consumption_node): return
+	if consumption_epoch!=pose_epoch or is_instance_valid(car) or build_mode:
+		cancel_consumption()
+		return
+	if world.gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		consumption_node.hide()
+		return
+	consumption_elapsed+=maxf(0.0,dt)
+	if consumption_elapsed>=CONSUMPTION.DURATION:
+		cancel_consumption()
+		return
+	var pose := CONSUMPTION.sample(consumption_elapsed)
+	consumption_node.position=pose.position
+	consumption_node.rotation=pose.rotation
+	consumption_node.show()
+	viewmodel.hide()
+
 func reset_weapon_pose() -> void:
 	if weapon_tween != null and weapon_tween.is_valid(): weapon_tween.kill()
 	viewmodel.position=VIEWMODEL_REST
@@ -264,7 +314,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -280,6 +330,8 @@ func update_aim(dt: float) -> void:
 	aim_rig.position=Vector3.ZERO.lerp(aim_offset,aim_blend)
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(consumption_node) and not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		cancel_consumption()
 	update_aim(dt)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): suppress_attack_until_release=false
 	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: suppress_attack_until_release=true

@@ -1233,12 +1233,16 @@ func action(kind: String) -> void:
 	if kind=="eat":
 		if is_instance_valid(survival):
 			if ok: survival.hunger=minf(100.0,survival.hunger+30.0)
-			elif survival.hunger<100.0 and int(rules.players["local"].food)>0:
+			elif survival.hunger<100.0 and not rules.living("local").is_empty() and int(rules.players["local"].food)>0:
 				rules.players["local"].food-=1
 				survival.hunger=minf(100.0,survival.hunger+30.0)
 				ok=true
+		if ok and is_instance_valid(player) and not network.dedicated:
+			player.play_consumption()
 		message("Alimentado" if ok else "Sem comida ou vida e fome cheias")
-	if kind=="reload" and ok: message("Recarregando...")
+	if kind=="reload" and ok:
+		if is_instance_valid(player): player.cancel_consumption()
+		message("Recarregando...")
 	refresh()
 func choose_evolution(index: int) -> void:
 	var choices: Array=rules.next_evolution("local")
@@ -1598,6 +1602,7 @@ const HELD_RESOURCE = preload("res://game/held_resource.gd")
 
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
+	player.update_consumption(dt)
 	var resource: String=player.held_resource
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
 	reticle.update_state(player.aim_blend,player.tool_mode or player.empty_hand,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))

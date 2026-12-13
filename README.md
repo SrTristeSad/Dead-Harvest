@@ -1,4 +1,4 @@
-# Dead Harvest 0.42 — Inventário visual
+# Dead Harvest 0.43 — Consumo de refeições
 
 A interface Tab organiza os mesmos oito atalhos do HUD em uma única fila, com apenas as duas mãos visíveis sem mochila. A reserva contém os espaços físicos restantes (sem duplicação de capacidade). Ícones de recursos, ferramentas, armas e coletes, indicador de ocupação, seleção destacada e ações de pilha logo abaixo dos atalhos. Os totais de recursos e estado do jogador, diário e construção ficam recolhidos ao abrir; continuam acessíveis pelos botões. Não foram alterados receitas, danos, capacidade, regras de transferência ou formato do salvamento. A aparência e a compilação precisam de validação no Godot.
 
@@ -313,3 +313,8 @@ As notas abaixo registram cada versão na época de sua entrega. Avisos históri
 - Mão de apoio acompanha a recarga real, sem mudar suas regras ou duração. O carregador integrado ao modelo não é destacável.
 - Ajustes de amplitude no golpe da ferramenta, mantendo o tempo original. Sem mudanças de colisão, dano, inventário ou salvamento.
 - Teste de poses: `godot --headless --path . -s tests/hands_025_test.gd`. Não executado neste ambiente; alinhamento e aparência ainda exigem validação visual no Godot.
+
+
+## 0.43 — Consumo de refeições
+
+F ou Comer no inventário mantém o consumo imediato e a recuperação anterior. Uma refeição confirmada exibe a mão levando o alimento à boca durante 0,85 s. O efeito é exclusivamente visual, não consome outro item e não muda o espaço selecionado. A animação aguarda o fechamento do inventário; ataque, troca manual de espaço, recarga, construção, veículo ou morte interrompem o efeito. Consumos sucessivos reiniciam o efeito, sem mudar a frequência de consumo anterior. Não há alteração de salvamentos. Modelo de refeição e mãos ainda provisórios.

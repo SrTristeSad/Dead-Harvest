@@ -509,6 +509,7 @@ func activate_slot(index: int) -> void:
 	if own.is_empty() or not own.get("alive",false): return
 	CARRY.sync(own)
 	if index<0 or index>=CARRY.quick_count(own): return
+	if int(own.carry_selected)!=index: world.player.cancel_consumption()
 	own.carry_selected=index
 	world.player.build_mode=false
 	apply_selected()

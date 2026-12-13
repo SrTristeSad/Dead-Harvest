@@ -28,6 +28,9 @@ var client_mode := false
 const NAVIGATION = preload("res://game/navigation.gd")
 const MAP_LAYOUT = preload("res://game/map_layout.gd")
 var layout := MAP_LAYOUT.new()
+const RURAL_PATHS = preload("res://game/rural_paths.gd")
+var rural_paths := RURAL_PATHS.new()
+var road_mask: Image
 const GROUND_COVER = preload("res://game/ground_cover.gd")
 const TERRAIN = preload("res://game/terrain.gd")
 var terrain := TERRAIN.new()
@@ -322,7 +325,7 @@ func start_match(replica: bool) -> void:
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
 		# Do not add new structures to a legacy world with player-built bases.
-		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,3)
+		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,4)
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
@@ -441,19 +444,23 @@ func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 				if rect.grow(clearance).has_point(v): return false
 	return true
 
+# Only natural generation uses this exclusion; roads remain buildable and walkable.
+func landscape_open(p: Vector3, clearance: float=1.3) -> bool:
+	return not rural_paths.near(Vector2(p.x,p.z),clearance) and is_open(p,clearance)
+
 func open_position(clearance: float = 1.3, require_flat: bool=false) -> Vector3:
 	for attempt in range(240):
 		var p := Vector3(randf_range(-MAP_EDGE+5,MAP_EDGE-5),0,randf_range(-MAP_EDGE+5,MAP_EDGE-5))
-		if p.length()<8 or not is_open(p,clearance): continue
+		if p.length()<8 or not landscape_open(p,clearance): continue
 		if spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
 	# Search open terrain if random sampling is exhausted.
 	for i in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,2):
 		for p in [Vector3(i,0,0),Vector3(0,0,i)]:
-			if p.length()>=8 and is_open(p,clearance) and spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
+			if p.length()>=8 and landscape_open(p,clearance) and spawn_is_clear(p,clearance) and spawn_surface_ok(p,require_flat): return terrain.grounded(p)
 	for x in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,3):
 		for z in range(-int(MAP_EDGE)+6,int(MAP_EDGE)-5,3):
 			var candidate := Vector3(x,0,z)
-			if candidate.length()>=8 and is_open(candidate,clearance) and spawn_is_clear(candidate,clearance) and spawn_surface_ok(candidate,require_flat):
+			if candidate.length()>=8 and landscape_open(candidate,clearance) and spawn_is_clear(candidate,clearance) and spawn_surface_ok(candidate,require_flat):
 				return terrain.grounded(candidate)
 	return terrain.grounded(Vector3(0,0,7))
 
@@ -562,7 +569,14 @@ func make_world() -> void:
 		collider(self,Vector3(0,10,v),Vector3(MAP_EDGE*2+2,24,1))
 	print("Dead Harvest map seed: ",map_seed)
 	layout.generate(map_seed)
-	if is_instance_valid(survival): survival.make_exploration()
+	if is_instance_valid(survival):
+		survival.make_exploration()
+		if survival.exploration_layout>=4:
+			rural_paths.plan(terrain,survival.settlement.sites)
+			if not network.dedicated and not rural_paths.routes.is_empty():
+				road_mask=rural_paths.make_mask()
+				terrain_material.set_shader_parameter("road_mask",ImageTexture.create_from_image(road_mask))
+				terrain_material.set_shader_parameter("roads_enabled",true)
 	if not network.dedicated: make_map_texture()
 	for lot in layout.lots:
 		var r: Rect2=lot.rect
@@ -572,17 +586,17 @@ func make_world() -> void:
 			"meadow":
 				for i in range(8):
 					var p := lot_point(r,1.0)
-					if p.length()>7.0 and is_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.28,0.65))
+					if p.length()>7.0 and landscape_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.28,0.65))
 				for i in range(2):
 					var p := lot_point(r,2.0)
-					if p.length()>7.0 and is_open(p,1.5): make_rock(p,layout.rng.randf_range(0.7,1.3))
+					if p.length()>7.0 and landscape_open(p,1.5): make_rock(p,layout.rng.randf_range(0.7,1.3))
 
 	# Decorative cover is built after all collision obstacles, never on the server.
 	if not network.dedicated:
 		ground_cover=Node3D.new()
 		ground_cover.name="GroundCover"
 		add_child(ground_cover)
-		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,is_open)
+		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open)
 		GRAPHICS.apply_cover(ground_cover,graphics_quality)
 
 func make_daylight() -> void:
@@ -809,7 +823,7 @@ func make_woods(r: Rect2, dense: bool) -> void:
 	for attempt in range(count*8):
 		if placed.size() >= count: break
 		var p := lot_point(r,1.5)
-		var clear := p.length()>7.0 and is_open(p,1.0)
+		var clear := p.length()>7.0 and landscape_open(p,1.0)
 		for old in placed:
 			if Vector2(old.x-p.x,old.z-p.z).length()<3.4: clear=false
 		if not clear: continue
@@ -818,11 +832,11 @@ func make_woods(r: Rect2, dense: bool) -> void:
 		make_tree(p,h,layout.rng.randf()<0.55)
 	for i in range(3 if dense else 1):
 		var p := lot_point(r,1.2)
-		if p.length()>7.0 and is_open(p,1.3): make_rock(p,layout.rng.randf_range(0.6,1.05))
+		if p.length()>7.0 and landscape_open(p,1.3): make_rock(p,layout.rng.randf_range(0.6,1.05))
 	# Small visual-only shrubs create varied forest floor without blocking movement.
 	for i in range(12 if dense else 3):
 		var p := lot_point(r,0.7)
-		if is_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.32,0.7))
+		if landscape_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.32,0.7))
 
 func make_shrub(p: Vector3, radius: float) -> void:
 	var shrub := MeshInstance3D.new()
@@ -2114,6 +2128,9 @@ func make_map_texture() -> void:
 			var depth := terrain.water_depth(point.x,point.y)
 			if depth>0.0: color=Color("459aaa").lerp(Color("256784"),clampf(depth/0.86,0,1))
 			elif h<0.0: color=Color("b8b08b")
+			elif road_mask!=null:
+				var road := road_mask.get_pixel(x*4+2,z*4+2).r
+				color=color.lerp(Color("a98b61"),road)
 			if h>0.5 and fposmod(h,2.0)<0.20: color=color.darkened(0.18)
 			image.set_pixel(x,z,color)
 	map_texture=ImageTexture.create_from_image(image)

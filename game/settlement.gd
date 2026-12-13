@@ -3,6 +3,7 @@ extends RefCounted
 const LEGACY_LAYOUT := 1
 const EXPANDED_LAYOUT := 2
 const RURAL_LAYOUT := 3
+const TRACK_LAYOUT := 4
 const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada"]
 const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6}]
 const SITE_XP := [25,25,25,30,35,40,30,35,30]

@@ -1,3 +1,7 @@
+# Dead Harvest 0.62 — Caminhos rurais
+
+**0.62:** caminhos de terra procedurais em mundos novos (layout 4), com rotas secas entre locais alcançáveis, vegetação afastada do corredor e marcação no minimapa. Os layouts 1–3 mantêm a geração anterior. Sem pontes nem alteração do relevo. Ver `CHANGELOG_0.62.md`. Testes no Godot pendentes.
+
 # Dead Harvest 0.61 — Exploração rural
 
 **0.61:** até nove locais em mundos novos: galpão agrícola, posto de vigilância e mercearia saqueada. Layout 3 preserva o prefixo do layout 2; salvamentos antigos mantêm seus locais originais. Recompensas específicas, XP e marcadores existentes. Ver `CHANGELOG_0.61.md`. Testes no Godot pendentes.

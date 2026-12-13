@@ -859,6 +859,8 @@ func make_player() -> void:
 	player.set_script(PLAYER)
 	player.world=self
 	player.floor_snap_length=0.45
+	player.floor_stop_on_slope=true
+	player.floor_constant_speed=true
 	player.collision_layer=4
 	player.collision_mask=1 | 2 | 8
 	var shape := CapsuleShape3D.new()

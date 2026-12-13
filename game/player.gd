@@ -8,6 +8,10 @@ var aim_rig: Node3D
 var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
 const MOTION = preload("res://game/weapon_motion.gd")
+const MOVEMENT = preload("res://game/player_movement.gd")
+var locomotion := MOVEMENT.new()
+var sprinting: bool = false
+var locomotion_epoch: int = -1
 var recoil := 0.0
 var switch_left := 0.0
 var motion_phase := 0.0
@@ -47,8 +51,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not is_instance_valid(car):
 			var sensitivity := SETTINGS.mouse_factor(world.local_settings,aim_blend)
-			rotate_y(-event.relative.x*sensitivity)
-			camera.rotation.x = clampf(camera.rotation.x-event.relative.y*sensitivity,-1.45,1.45)
+			rotate_y(-event.screen_relative.x*sensitivity)
+			camera.rotation.x = clampf(camera.rotation.x-event.screen_relative.y*sensitivity,-1.45,1.45)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if world.rules.survival_mode and is_instance_valid(world.inventory) and event.keycode>=KEY_1 and event.keycode<=KEY_8 and not event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed:
 			world.inventory.activate_slot(int(event.keycode)-int(KEY_1))
@@ -201,6 +205,8 @@ func swing_tool() -> void:
 	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3.ZERO,0.185)
 
 func reset_driving_camera() -> void:
+	locomotion.reset(Input.is_physical_key_pressed(KEY_SPACE))
+	sprinting=false
 	vehicle_transition=true
 	drive_speed=0.0
 	steer=0.0
@@ -271,19 +277,33 @@ func _physics_process(dt: float) -> void:
 	var x := ((1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)) if captured else 0.0
 	var z := ((1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0)) if captured else 0.0
 	var driving := is_instance_valid(car)
+	var jump_down: bool = Input.is_physical_key_pressed(KEY_SPACE)
+	if locomotion_epoch != pose_epoch:
+		locomotion.reset(jump_down)
+		locomotion_epoch = pose_epoch
 	if driving:
+		locomotion.reset(jump_down)
+		sprinting = false
 		world.drive_vehicle(self,x,z,dt,"local")
 		if is_instance_valid(car):
 			viewmodel.hide()
 			drive_camera(dt)
 	else:
 		var d := transform.basis * Vector3(x,0,z).normalized()
-		var speed: float=world.rules.walk_speed("local")*world.terrain.movement_factor(global_position,0.9)
-		velocity.x=move_toward(velocity.x,d.x*speed,dt*28)
-		velocity.z=move_toward(velocity.z,d.z*speed,dt*28)
-		if is_on_floor() and captured and Input.is_physical_key_pressed(KEY_SPACE): velocity.y=6
-		if not is_on_floor(): velocity.y-=dt*20
-		elif velocity.y<0: velocity.y=0
+		var grounded: bool = is_on_floor()
+		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
+		sprinting = captured and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not bool(world.data.get("reloading",false))
+		if bool(world.rules.survival_mode):
+			speed = MOVEMENT.pace(speed, aim_blend, sprinting)
+		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded,dt,captured)
+		velocity.x = planar.x
+		velocity.z = planar.y
+		if locomotion.jump_requested(jump_down, grounded, captured, dt):
+			velocity.y = MOVEMENT.JUMP_SPEED
+		elif not grounded:
+			velocity.y = maxf(-MOVEMENT.TERMINAL_SPEED,velocity.y - dt * MOVEMENT.GRAVITY)
+		elif velocity.y < 0.0:
+			velocity.y = 0.0
 		move_and_slide()
 		viewmodel.visible=not build_mode
 	attack_timer=maxf(0,attack_timer-dt)

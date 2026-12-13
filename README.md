@@ -1,4 +1,4 @@
-# Dead Harvest 0.22 — Diário de sobrevivência
+# Dead Harvest 0.23 — Movimentação em primeira pessoa
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -21,7 +21,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 
@@ -133,3 +133,12 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Registro persistente dos IDs concluídos, eliminações desde a atualização e tempo contínuo vivo. Morrer reinicia apenas a contagem de tempo vivo; conquistas concluídas permanecem.
 - Salvamentos v9 são aceitos, e novos salvamentos usam v10. Metas verificáveis com o estado atual de um mundo antigo podem ser reconhecidas automaticamente; não se inventa um histórico de eliminações ou tempo vivo. O mundo continua ativo na mochila.
 - Teste escrito: `godot --headless --path . -s tests/objectives_022_test.gd`. Não foi possível executar Godot neste ambiente. Recompensas e limiares são provisórios.
+
+
+## Mudanças 0.23 — Movimentação
+
+- Shift + W: corrida (35% acima da velocidade de caminhada), disponível a pé na sobrevivência offline. Sem corrida ao construir, mirar, atacar ou recarregar. A habilidade de agilidade e o efeito do terreno continuam aplicados. Sem adicionar barra de fôlego nesta etapa.
+- A mira reduz suavemente a velocidade de deslocamento em até 28%. Aceleração e frenagem vetoriais, direção diagonal normalizada, controle aéreo mais moderado e aderência a rampas.
+- Espaço pula uma vez por pressionamento. Tolerância de 100 ms depois de sair do chão e memória de 120 ms antes de aterrissar. Abrir menus, entrar em veículos ou renascer cancela comandos pendentes.
+- Movimento do mouse usa deslocamento de tela, independente da escala da janela. Nenhuma alteração no salvamento ou nos modelos.
+- Teste escrito: `godot --headless --path . -s tests/movement_023_test.gd`. Ainda sem Godot disponível: teste de execução, colisões e sensação dos controles pendentes. Valores de movimento provisórios.

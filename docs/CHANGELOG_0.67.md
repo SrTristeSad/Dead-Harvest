@@ -18,3 +18,5 @@
 - Novo teste de carregamento/compilação de todos os scripts, após importar os recursos do projeto.
 - Auditoria estática dos 66 scripts de jogo e dos caminhos literais de preload/load, sem referências ausentes identificadas. Godot indisponível no ambiente de edição; execução e compilação reais pendentes.
 - Sem mudanças nos layouts, assets, estrutura de inventário ou formato 21 de salvamento.
+
+- A primeira execução real no Godot 4.6.2 pelo GitHub Actions detectou um teste de cidade obsoleto (`TOWN` e `SHOPS`). O teste histórico foi atualizado para validar locais de exploração offline; 164 dos 165 scripts haviam carregado sem falha. Nova execução necessária para validar a correção e os testes de regressão.

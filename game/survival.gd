@@ -42,10 +42,13 @@ var homestead = HOMESTEAD.new()
 const SOCIAL = preload("res://game/social.gd")
 var social = SOCIAL.new()
 var social_id := ""
+const FURNITURE = preload("res://game/furniture.gd")
+var furniture = FURNITURE.new()
 
 func _ready() -> void:
 	homestead.survival=self
 	social.survival=self
+	furniture.survival=self
 var town_layout := true
 var recovered_sites: Array[int]=[]
 var farm_reward_claimed := false
@@ -124,7 +127,7 @@ func status_text() -> String:
 	if harvested>0: goal="M: venda colheita na cidade (amarelo)"
 	if sold>=6 and not farm_reward_claimed: goal="M: receba o contrato de colheita"
 	if farm_reward_claimed: goal="Explore locais laranja e fortifique sua base" if town_layout else "Fortifique sua base"
-	return "Fome %d%% | Sede %d%%\n$ %d | %s: %d sementes (O troca) | Colheita %d\nPeixes %d | Ovos %d | N: fabricar | P: pescar | Y: galinhas\n%s" % [roundi(hunger),roundi(thirst),money,CROPS[selected_crop].name,seed_count(selected_crop),crops+crop_count("carrot")+crop_count("tomato"),homestead.fish,homestead.eggs,goal]
+	return "F2: bau | F3: cama | F4: desmontar\nFome %d%% | Sede %d%%\n$ %d | %s: %d sementes (O troca) | Colheita %d\nPeixes %d | Ovos %d | N: fabricar | P: pescar | Y: galinhas\n%s" % [roundi(hunger),roundi(thirst),money,CROPS[selected_crop].name,seed_count(selected_crop),crops+crop_count("carrot")+crop_count("tomato"),homestead.fish,homestead.eggs,goal]
 
 func request(command: String) -> void:
 	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or world.player.build_mode or is_instance_valid(world.player.car):
@@ -310,7 +313,7 @@ func open_market(crafting: bool=false) -> void:
 	column.add_child(market_status)
 	var rows: Array=[]
 	if active_shop=="craft":
-		rows.append_array([["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"],["Fabricar municao (ferro)","ammo"]])
+		rows.append_array([["Cozinhar 2 hortaliças (fogueira)","cook_greens"],["Cozinhar 2 tomates (fogueira)","cook_tomato"],["Vara de pesca - 6 madeira + 2 ferro","rod"],["Cozinhar 1 peixe (fogueira)","cook_fish"],["Cozinhar 1 ovo (fogueira)","cook_egg"],["Fabricar municao (ferro)","ammo"]])
 	if active_shop in ["farm","all"]:
 		rows.append_array([["Comprar galinha - $22 (Y instala)","chicken"],["Vender ovos - $7 cada","eggs"],["Vender peixes - $6 cada","fish"]])
 		for kind in CROP_ORDER:
@@ -441,6 +444,9 @@ func tick(dt: float) -> void:
 			"chicken": homestead.tend()
 			"social": open_social()
 			"home": social.set_home()
+			"chest": furniture.use("chest")
+			"bed": furniture.use("bed")
+			"dismantle": furniture.dismantle()
 			"save": save_world()
 	homestead.tick(dt)
 	if town_layout: social.tick(dt)
@@ -499,7 +505,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and raw.get("version",0) in [2,3,4,5,6,7] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and raw.get("version",0) in [2,3,4,5,6,7,8] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -527,7 +533,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":7,"social":social.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
+	var record := {"version":8,"furniture":furniture.record(),"social":social.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"town_layout":town_layout,"recovered_sites":recovered_sites,"farm_reward_claimed":farm_reward_claimed,"exploration_reward_claimed":exploration_reward_claimed,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"money":money,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"sold":sold,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -576,6 +582,7 @@ func restore(record: Dictionary) -> void:
 	for item in record.plots: add_plot(item[0],float(item[1]),str(item[2]) if item.size()>2 else "greens")
 	for at in record.camps: add_camp(at)
 	homestead.restore(record.get("homestead",{}))
+	furniture.restore(record.get("furniture",{}))
 	social.restore(record.get("social",{}))
 	for at in record.ores: world.spawn_iron(at)
 	for item in record.cars:

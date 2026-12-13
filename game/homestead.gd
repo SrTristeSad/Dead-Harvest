@@ -66,6 +66,13 @@ func craft(kind: String) -> String:
 			p.iron-=2
 			rod=true
 			return "Vara fabricada. P na margem para pescar."
+		"cook_greens", "cook_tomato":
+			if not near_camp(): return "Cozinhe perto de uma fogueira"
+			var crop := "greens" if kind=="cook_greens" else "tomato"
+			if survival.crop_count(crop)<2: return "Precisa de 2 vegetais"
+			survival.add_crop(crop,-2)
+			p.food+=1
+			return "Refeicao preparada. F para comer."
 		"cook_fish", "cook_egg":
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
 			if kind=="cook_fish":

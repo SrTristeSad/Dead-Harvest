@@ -212,6 +212,9 @@ func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 		if rect.grow(clearance).has_point(v): return false
 	for rect in spawn_exclusions:
 		if rect.grow(clearance).has_point(v): return false
+	if is_instance_valid(survival):
+		for rect in survival.furniture.bounds():
+			if rect.grow(clearance).has_point(v): return false
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			for rect in piece.nav_rects():
@@ -897,7 +900,7 @@ func hurt_player(amount: int, killer: String = "") -> void:
 		rules.players["local"].clip=RULES.WEAPONS[old.weapon].capacity
 		rules.players["local"].hp=rules.max_health("local")
 		if is_instance_valid(survival): survival.on_death()
-		player.position=spawn
+		player.position=survival.furniture.respawn(spawn) if is_instance_valid(survival) else spawn
 		player.pose_epoch+=1
 		player.tool_mode=false
 		player.build_mode=false
@@ -1659,6 +1662,7 @@ func hurt_competitor(id: String, amount: int, killer: String = "") -> void:
 func rebuild_navigation() -> void:
 	navigation_dirty=false
 	var obstacles: Array=building_bounds.duplicate()
+	if is_instance_valid(survival): obstacles.append_array(survival.furniture.bounds())
 	for deposit in deposits:
 		if is_instance_valid(deposit): obstacles.append(Rect2(Vector2(deposit.position.x-0.65,deposit.position.z-0.65),Vector2(1.3,1.3)))
 	for piece in build_pieces:
@@ -1738,6 +1742,9 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		for plot in survival.plots:
 			if area.grow(0.65).has_point(Vector2(plot.pos.x,plot.pos.z)): return "Plantacao ocupa o terreno"
 		if level==0:
+			if kind!=3:
+				for rect in survival.furniture.bounds():
+					if area.grow(0.06).intersects(rect): return "Movel ocupa o terreno"
 			for pen in survival.homestead.pens:
 				if area.grow(0.65).has_point(Vector2(pen.pos.x,pen.pos.z)): return "Galinha ocupa o terreno"
 	if area.grow(1.2).has_point(Vector2(spawn.x,spawn.z)): return "Proteção do nascimento"

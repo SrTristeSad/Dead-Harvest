@@ -1,4 +1,4 @@
-# Dead Harvest 0.07 — Sobrevivência rural
+# Dead Harvest 0.08 — Sobrevivência rural
 
 Jogo 3D em primeira pessoa, offline, derivado de Urban IO 0.33. Abra project.godot no Godot 4.6, execute com F5 ou use JOGAR.bat no Windows. A importação inicial dos modelos FBX acontece pelo editor. Não é preciso servidor.
 
@@ -69,3 +69,11 @@ Essas referências orientam as escolhas; não comprovam retenção do nosso jogo
 - Salvamento v7 registra posição real e preferência de ajuda dos NPCs, além dos campos anteriores; carrega v2-v6 com valores padrão. Rotas e ameaças são recalculadas após abrir o mundo. Faça backup antes de atualizar. Morte permanente, reposição profissional e memorial permanecem.
 - Modelos humanos e zumbis continuam provisórios. Navegação planar pode ficar bloqueada por terreno irregular, veículos estacionados ou construções fechadas; não é uma simulação completa de abrigo. As rotas são recalculadas, mas não há garantia de encontrar saída. Testes de locomoção, colisão e balanceamento exigem Godot 4.6.
 - Teste de estado: `godot --headless --path . --script tests/resident_007_test.gd`. Não executado neste ambiente (Godot indisponível). Verificação estática do pacote realizada.
+
+
+## Novidades 0.08 — casa e armazenamento
+- F2 mirando no solo plano ou no centro de um piso térreo: constrói baú (12 madeira); F2 mirando no baú abre estoque independente da mochila. Guarda/retira madeira, ferro, comida e munição em lotes de 5 ou tudo; capacidade de 240 unidades por baú. O estoque não entra no saque da morte. O mundo continua ativo durante a interface.
+- F3 mirando no solo/piso: cama (16 madeira), ponto de renascimento ativo; F3 mirando em uma cama existente alterna o ponto. Ao morrer, procura uma posição livre junto à cama, com teste de colisão, e retorna ao ponto inicial caso não encontre. Não pula a noite.
+- F4 mirando em uma cama ou baú vazio desmonta e devolve metade da madeira. Limite total de 12 móveis. O jogador deve esvaziar o baú antes de desmontar. Móveis usam geometria provisória, têm colisão e bloqueiam a navegação; ainda não têm HP ou ataque direto de zumbis. Posicionamento só térreo.
+- N: cozinhar 2 hortaliças ou 2 tomates numa fogueira para obter 1 comida.
+- Salvamento v8 registra os móveis, estoque e cama ativa; aceita v2-v7. Faça backup antes de atualizar. Teste `godot --headless --path . --script tests/furniture_008_test.gd` cobre limites/transferências e retorno inicial, mas não foi executado neste ambiente sem Godot. Colisões, interface e retorno junto à cama ainda exigem teste jogável.

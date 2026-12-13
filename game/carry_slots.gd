@@ -241,18 +241,51 @@ static func remove_equipment(p: Dictionary, index: int) -> Dictionary:
 
 static func receive_equipment(p: Dictionary, item: Dictionary) -> bool:
 	var kind: String=str(item.get("kind",""))
-	if kind not in ["axe","pick","gun"] or not room(p): return false
+	if kind not in ["axe","pick","rod","gun"] or not room(p): return false
 	if kind=="gun":
 		var gun: String=str(item.get("model",""))
 		if gun not in ["pistol","rifle","heavy"] or gun in p.get("owned_weapons",[]): return false
 		p.owned_weapons.append(gun)
 	else:
 		var tier: int=int(item.get("tier",-1))
-		if tier<0 or tier>3: return false
+		if tier<0 or tier>3 or (kind=="rod" and tier!=0): return false
 		var uid: int=maxi(1,int(p.get("next_tool_id",1)))
 		while ("item:%d" % uid) in catalog(p): uid+=1
 		p.next_tool_id=uid+1
 		p.tools.append({"id":uid,"kind":kind,"tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])})
 		p.tool_tier=maxi(int(p.get("tool_tier",0)),tier)
 	sync(p)
+	return true
+
+
+# One-time conversion of the legacy ownership flag. Preserve an old rod even
+# if all slots are occupied; sync places it in compatibility overflow.
+static func migrate_rod(p: Dictionary, owned: bool) -> void:
+	if p.get("rod_slots",false): return
+	p.rod_slots=true
+	if not owned: return
+	for item in p.get("tools",[]):
+		if item.get("kind","")=="rod": return
+	var uid: int=maxi(1,int(p.get("next_tool_id",1)))
+	while ("item:%d" % uid) in catalog(p): uid+=1
+	p.next_tool_id=uid+1
+	p.tools.append({"id":uid,"kind":"rod","tier":0,"wear":0})
+
+static func selected_rod(p: Dictionary) -> int:
+	var slots: Array=p.get("carry_slots",[])
+	var index: int=int(p.get("carry_selected",0))
+	if index<0 or index>=mini(slots.size(),quick_count(p)): return -1
+	var key: String=str(slots[index])
+	if not key.begins_with("item:"): return -1
+	var uid: int=int(key.trim_prefix("item:"))
+	for item in p.get("tools",[]):
+		if int(item.id)==uid and item.get("kind","")=="rod": return uid
+	return -1
+
+static func craft_rod(p: Dictionary) -> bool:
+	if not p.get("alive",false) or int(p.get("wood",0))<6 or int(p.get("iron",0))<2: return false
+	var trial: Dictionary=p.duplicate(true)
+	if not try_change(trial,{"wood":-6,"iron":-2}): return false
+	if not receive_equipment(trial,{"kind":"rod","tier":0,"wear":0}): return false
+	p.merge(trial,true)
 	return true

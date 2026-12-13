@@ -1032,7 +1032,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
-	if player.empty_hand: return
+	if player.empty_hand or (rules.survival_mode and RULES.CARRY.selected_rod(rules.living("local"))>=0): return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
@@ -1201,7 +1201,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		var previous_holder: String = rules.holder
 		var old: Dictionary=rules.players["local"].duplicate(true)
 		rules.join("local")
-		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id","farm_slots","homestead_slots"]:
+		for key in ["xp","level","evolution_stage","perks","weapon","tool_tier","owned_weapons","blueprints","mag_upgrades","skills","skill_points","tool_wear","armor_tier","armor_wear","tools","next_tool_id","active_tool","item_hotbar","backpack","carry_slots","carry_overflow","carry_selected","carry_stacks","next_stack_id","farm_slots","homestead_slots","rod_slots"]:
 			if old.has(key): rules.players["local"][key]=old[key]
 		# Crafted gear survives death; ammunition is not replenished.
 		rules.players["local"].clip=0
@@ -1611,7 +1611,16 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		player.viewmodel.remove_child(child)
 		child.queue_free()
 	var tool_grip: Vector3=Vector3.ZERO
-	if key.begins_with("pick_") or key.begins_with("axe_"):
+	if key=="rod_0":
+		var rod:=Node3D.new()
+		player.viewmodel.add_child(rod)
+		rod.rotation_degrees=Vector3(-35,0,-12)
+		tool_grip=rod.transform*Vector3(0,-0.08,0)
+		box(rod,Vector3(0,-0.08,0),Vector3(0.065,0.28,0.065),Color("51483b"))
+		box(rod,Vector3(0,0.42,0),Vector3(0.033,0.80,0.033),Color("96744c"))
+		box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),Color("bca479"))
+		box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),Color("505b62"))
+	elif key.begins_with("pick_") or key.begins_with("axe_"):
 		var tool:=Node3D.new()
 		player.viewmodel.add_child(tool)
 		tool.rotation_degrees=Vector3(8,0,-28)

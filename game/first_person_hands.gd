@@ -88,9 +88,9 @@ func link_arm(part: MeshInstance3D, cuff: MeshInstance3D, wrist: Vector3, rear: 
 
 func apply_pose(progress: float, reloading: bool, aim: float) -> void:
 	if not is_instance_valid(right_hand): return
-	var pick: bool = equipment_key.begins_with("pick_") or equipment_key.begins_with("axe_")
+	var pick: bool = equipment_key.begins_with("pick_") or equipment_key.begins_with("axe_") or equipment_key=="rod_0"
 	var right: Vector3 = tool_grip if pick else Vector3(0.015,-0.065,0.035)
-	var left: Vector3 = support_position(equipment_key,progress,reloading)
+	var left: Vector3 = tool_grip+Vector3(-0.06,0.10,-0.06) if equipment_key=="rod_0" else support_position(equipment_key,progress,reloading)
 	right_hand.position=right
 	right_hand.rotation=Vector3(0.15,0.0,-0.30 if pick else 0.0)
 	left_hand.position=left

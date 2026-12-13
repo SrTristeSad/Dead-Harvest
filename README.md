@@ -1,3 +1,13 @@
+# Dead Harvest 0.36 — Vara de pesca individual
+
+- N abre a fabricação: 6 madeira + 2 ferro por vara. Pode fabricar várias; os materiais só são consumidos se houver espaço para o resultado.
+- Tab: coloque a vara na barra rápida. Selecione-a e use P perto da água; P recolhe na fisgada ou cancela enquanto espera. Trocar de vara, guardá-la ou afastar-se interrompe a pesca.
+- Vara ocupa um espaço, pode ser guardada, descartada e recuperada. Possui ícone e modelo procedural em primeira pessoa, sem desgaste por enquanto. Não serve para atacar, cortar ou minerar.
+- Salvamento 18 lê formatos 9–18. A propriedade antiga da vara é convertida uma vez, inclusive em reserva de compatibilidade se o inventário estiver cheio. Equipamentos continuam preservados na morte. Faça backup antes de atualizar; versões anteriores não reconhecem o formato 18.
+- Teste `tests/rod_slots_036_test.gd` cobre fabricação, capacidade, seleção, armazenamento, descarte e migração. Godot indisponível neste ambiente; execução e visual pendentes.
+
+## Histórico 0.35
+
 # Dead Harvest 0.35 — Arraste entre inventários
 
 - F2 (baú) e F1 (porta-malas): arraste uma pilha ou equipamento para qualquer área da grade oposta, inclusive quando vazia. Clique continua disponível.

@@ -23,6 +23,8 @@ static func ground_contents(raw: Dictionary) -> Dictionary:
 		if kind in ["axe","pick"] and int(item.get("tier",-1)) in [0,1,2,3]:
 			var tier: int=int(item.tier)
 			result.equipment={"kind":kind,"tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])}
+		elif kind=="rod":
+			result.equipment={"kind":"rod","tier":0,"wear":0}
 		elif kind=="gun" and str(item.get("model","")) in ["pistol","rifle","heavy"]:
 			result.equipment={"kind":"gun","model":str(item.model)}
 	return result
@@ -50,6 +52,7 @@ static func describe(crate: Dictionary) -> String:
 	var item: Dictionary=crate.get("equipment",{})
 	if not item.is_empty():
 		if item.kind=="gun": parts.append(str({"pistol":"Pistola","rifle":"Rifle","heavy":"Arma pesada"}.get(item.model,"Arma")))
+		elif item.kind=="rod": parts.append("Vara de pesca")
 		else:
 			var tier: int=clampi(int(item.tier),0,3)
 			var name: String=("Machado" if item.kind=="axe" else "Picareta")+" de "+["madeira","pedra","ferro","aço"][tier]

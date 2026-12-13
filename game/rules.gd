@@ -124,6 +124,7 @@ func tool_tier(id: String) -> int:
 
 # Each tool is a separate instance. Legacy tier remains the highest unlocked grade.
 static func item_name(item: Dictionary) -> String:
+	if item.get("kind","")=="rod": return "Vara de pesca"
 	return ("Machado" if item.get("kind", "pick")=="axe" else "Picareta")+" de "+["madeira","pedra","ferro","aço"][clampi(int(item.get("tier",0)),0,3)]
 
 func ensure_tools(id: String) -> void:
@@ -193,7 +194,7 @@ func effective_tool_tier(id: String) -> int:
 func usable_tool(id: String) -> bool:
 	if not survival_mode: return true
 	var item: Dictionary=active_tool(id)
-	return not item.is_empty() and (int(item.tier)==0 or tool_remaining(id)>0)
+	return not item.is_empty() and item.get("kind","")!="rod" and (int(item.tier)==0 or tool_remaining(id)>0)
 
 func tool_matches(id: String, material: String) -> bool:
 	if not survival_mode: return true
@@ -266,7 +267,7 @@ func equipment_status(id: String) -> String:
 	var item: Dictionary=active_tool(id)
 	var tier: int=int(item.get("tier",0))
 	var armor: int=armor_tier(id)
-	var condition: String="reserva básica" if tier==0 else "%d/%d" % [tool_remaining(id),TOOL_LIFE[tier]]
+	var condition: String="P: pescar" if item.get("kind","")=="rod" else ("reserva básica" if tier==0 else "%d/%d" % [tool_remaining(id),TOOL_LIFE[tier]])
 	return "%s: %s | %s %d/%d" % [item_name(item),condition,ARMOR_NAMES[armor],armor_remaining(id),ARMOR_LIFE[armor]]
 
 func tool_damage(id: String) -> int:

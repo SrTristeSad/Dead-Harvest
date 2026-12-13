@@ -13,6 +13,7 @@ var pens: Array[Dictionary] = []
 var fishing := 0.0
 var bite := 0.0
 var fishing_at := Vector3.ZERO
+var fishing_rod := -1
 var clock := 0.0
 
 func state() -> Dictionary:
@@ -49,8 +50,31 @@ func near_water() -> bool:
 			if w.terrain.water_depth(v.x,v.y)>0.12: return true
 	return false
 
+func rod_owned() -> bool:
+	var p: Dictionary=state() if is_instance_valid(survival) else {}
+	if not p.get("rod_slots",false): return rod
+	for item in p.get("tools",[]):
+		if item.get("kind","")=="rod": return true
+	return false
+
+func equipped_rod() -> int:
+	var p := state()
+	if p.is_empty(): return -1
+	if not p.get("rod_slots",false): return 0 if rod else -1
+	var uid: int=RULES.CARRY.selected_rod(p)
+	if uid<0 or int(p.get("active_tool",-1))!=uid: return -1
+	var player=survival.world.player
+	if not player.tool_mode or player.empty_hand or player.build_mode or is_instance_valid(player.car): return -1
+	return uid
+
 func start_fishing() -> void:
 	var w = survival.world
+	var uid: int=equipped_rod()
+	if uid<0 or ((fishing>0.0 or bite>0.0) and uid!=fishing_rod):
+		fishing=0.0
+		bite=0.0
+		w.message("Equipe uma vara de pesca na barra rápida (N: fabricar)")
+		return
 	if bite>0.0:
 		bite=0.0
 		if w.player.global_position.distance_to(fishing_at)<=0.9:
@@ -66,12 +90,10 @@ func start_fishing() -> void:
 		w.message("Pescaria cancelada")
 		fishing=0.0
 		return
-	if not rod:
-		w.message("N: fabricar vara de pesca")
-		return
 	if not near_water():
 		w.message("Aproxime-se da margem do rio ou lago")
 		return
+	fishing_rod=uid
 	fishing_at=w.player.global_position
 	fishing=randf_range(FISH_TIME-2.0,FISH_TIME+2.0)
 	w.message("Pescando... aguarde a fisgada e pressione P")
@@ -86,6 +108,11 @@ func craft(kind: String) -> String:
 	if p.is_empty(): return "Jogador indisponivel"
 	match kind:
 		"rod":
+			if p.get("rod_slots",false):
+				if int(p.wood)<6 or int(p.iron)<2: return "Vara: 6 madeira e 2 ferro"
+				if not RULES.CARRY.craft_rod(p): return "Sem espaço para a vara de pesca"
+				survival.world.rules.gain(p,8,0)
+				return "Vara fabricada. Equipe na barra rápida e use P na margem."
 			if rod: return "Voce ja possui uma vara"
 			if int(p.wood)<6 or int(p.iron)<2: return "Vara: 6 madeira e 2 ferro"
 			p.wood-=6
@@ -205,7 +232,7 @@ func tend() -> void:
 func tick(dt: float) -> void:
 	var w = survival.world
 	if fishing>0.0 or bite>0.0:
-		if w.player.global_position.distance_to(fishing_at)>0.9 or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or w.player.build_mode or is_instance_valid(w.player.car):
+		if equipped_rod()!=fishing_rod or w.player.global_position.distance_to(fishing_at)>0.9 or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or w.player.build_mode or is_instance_valid(w.player.car):
 			fishing=0.0
 			bite=0.0
 			w.message("Pescaria interrompida")
@@ -243,7 +270,7 @@ func tick(dt: float) -> void:
 func record() -> Dictionary:
 	var saved: Array=[]
 	for pen in pens: saved.append([pen.pos,pen.fed,pen.stock,pen.hp])
-	return {"rod":rod,"fish":product_count("fish"),"eggs":product_count("eggs"),"chickens":chickens,"pens":saved}
+	return {"rod":rod_owned(),"fish":product_count("fish"),"eggs":product_count("eggs"),"chickens":chickens,"pens":saved}
 
 func restore(data: Dictionary) -> void:
 	rod=bool(data.get("rod",false))

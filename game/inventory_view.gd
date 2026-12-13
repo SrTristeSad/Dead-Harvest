@@ -349,7 +349,7 @@ func refresh_carry(own: Dictionary) -> void:
 		slots[i].visible=i<count
 		quick_titles[i].text=action_name(key) if not key.is_empty() else "Vazio"
 		var item: Dictionary=item_for(key)
-		var icon: String="axe" if item.get("kind", "")=="axe" else ("tool" if not item.is_empty() else "weapon")
+		var icon: String=str({"axe":"axe","pick":"tool","rod":"rod"}.get(item.get("kind",""),"weapon"))
 		var stack: Dictionary=CARRY.stack(own,key)
 		if not stack.is_empty():
 			for card in RESOURCE_CARDS:
@@ -468,7 +468,7 @@ func update_view() -> void:
 		v.fish=survival.homestead.product_count("fish")
 		v.eggs=survival.homestead.product_count("eggs")
 		v.chickens=int(survival.homestead.chickens)
-		v.rod=bool(survival.homestead.rod)
+		v.rod=survival.homestead.rod_owned()
 		v.crop=str(survival.selected_crop)
 		v.crop_name=str(survival.CROPS[v.crop].name)
 		for crop in ["greens","carrot","tomato"]:
@@ -488,7 +488,7 @@ func update_view() -> void:
 		slots[i].add_theme_stylebox_override("panel",style(i==v.carry_selected and not p.build_mode and not is_instance_valid(p.car)))
 		if not item.is_empty():
 			var tier: int=int(item.tier)
-			quick_values[i].text="Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]]
+			quick_values[i].text="P: pescar" if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]])
 		elif not CARRY.stack(own,action).is_empty():
 			quick_values[i].text=str(CARRY.stack(own,action).count)
 		elif action.begins_with("gun:"):

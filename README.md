@@ -1,4 +1,4 @@
-# Dead Harvest 0.17 — Melhorias e habilidades
+# Dead Harvest 0.18 — Exploracao ampliada
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -91,3 +91,12 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - F7: Recarga reduz o tempo base em 10% por grau; Manutencao reduz o custo de reparos de ferramenta e armadura em 1 unidade por grau (minimo 1). Tres graus por habilidade. Nove habilidades e 28 niveis, com limiares anteriores preservados; XP acumulado acima do antigo limite e convertido em niveis e pontos ao carregar.
 - Mochila e barra rapida usam a capacidade efetiva do carregador. Corrigido o renascimento para manter projetos descobertos e melhorias.
 - Nenhum asset novo, sem modelo visual separado para melhorias. Teste novo: `godot --headless --path . -s tests/upgrades_017_test.gd`. Testes Godot ainda nao executados.
+
+
+## Mudancas 0.18
+
+- Mundos novos usam o layout 2: ate seis pontos abandonados, incluindo posto de socorro (comida e madeira), pedreira (pedra, minerio e carvao) e estacao eletrica (cobre e carvao). Geometria e decoracao diferentes, aproveitando os modelos existentes; sem comercio ou NPCs.
+- T recolhe a caixa, que e unica e persistente; locais novos rendem 30, 35 ou 40 XP de descoberta, alem do XP de coleta de caixa ja existente. Locais antigos continuam com 25 XP de descoberta e seus projetos. HUD mostra o total de locais explorados.
+- Geracao deterministica, com exclusoes de vegetacao e construcoes, separacao e verificacao de solo plano/seco. Quantidade depende da semente; nao promete seis locais em todas as sementes.
+- Salvamentos antigos mantem layout 1, sem colocar construcoes novas sobre bases existentes. O campo exploration_layout e salvo para mundos novos e antigos. Novo jogo para ver os novos locais.
+- Teste escrito: `godot --headless --path . --script res://tests/exploration_018_test.gd`. Sem Godot instalado neste ambiente; nao foi executado.

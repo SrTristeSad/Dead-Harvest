@@ -56,6 +56,7 @@ var ammo_button: Button
 var equipment_buttons: Dictionary={}
 var magazine_buttons: Dictionary={}
 var recovered_sites: Array[int]=[]
+var exploration_layout: int=SETTLEMENT.EXPANDED_LAYOUT
 var active_shop := ""
 var world
 var plots: Array[Dictionary] = []
@@ -76,7 +77,7 @@ var last_night := -1
 
 func make_exploration() -> void:
 	settlement.world=world
-	settlement.plan_sites(world.map_seed)
+	settlement.plan_sites(world.map_seed,exploration_layout)
 
 func spawn_exploration_loot() -> void:
 	settlement.spawn_site_loot()
@@ -91,8 +92,9 @@ func on_site_recovered(id: int) -> String:
 	if state.is_empty(): return ""
 	recovered_sites.append(id)
 	var learned: Array[String]=BLUEPRINTS.learn(state,site_blueprints(id))
-	world.rules.gain(state,25,0)
-	var feedback := " | Local explorado: +25 XP"
+	var xp: int=SETTLEMENT.xp_for(id)
+	world.rules.gain(state,xp,0)
+	var feedback := " | %s: +%d XP" % [SETTLEMENT.SITE_NAMES[id],xp]
 	if not learned.is_empty(): feedback+=" | Projetos: "+BLUEPRINTS.describe(learned)
 	return feedback
 
@@ -100,7 +102,7 @@ func blueprint_status(state: Dictionary) -> String:
 	var known: Array[String]=[]
 	for key in BLUEPRINTS.ORDER:
 		if BLUEPRINTS.known(state,key): known.append(str(key))
-	return "Projetos %d/%d: %s" % [known.size(),BLUEPRINTS.ORDER.size(),BLUEPRINTS.describe(known) if not known.is_empty() else "Explore os locais laranja do mapa"]
+	return "Locais explorados %d/%d | Projetos %d/%d: %s" % [recovered_sites.size(),settlement.sites.size(),known.size(),BLUEPRINTS.ORDER.size(),BLUEPRINTS.describe(known) if not known.is_empty() else "Explore os locais laranja do mapa"]
 
 func status_text() -> String:
 	var p: Dictionary=world.rules.players.get("local",{})
@@ -579,7 +581,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":9,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":9,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")

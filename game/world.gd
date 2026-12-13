@@ -194,6 +194,8 @@ func start_match(replica: bool) -> void:
 	var saved: Dictionary=survival.read_save() if resume_requested else {}
 	if not saved.is_empty():
 		map_seed=int(saved.seed)
+		# Do not add new structures to a legacy world with player-built bases.
+		survival.exploration_layout=clampi(int(saved.get("exploration_layout",1)),1,2)
 	make_hud()
 	if not network.dedicated: rules.join("local")
 	if saved.is_empty():
@@ -1354,7 +1356,9 @@ func update_interaction_hint(dt: float) -> void:
 	if is_instance_valid(nearby):
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
-			interaction_hint.text+=" | Projeto de fabricacao"
+			var site_id: int=int(nearby.get_meta("site_id"))
+			var keys: Array[String]=survival.site_blueprints(site_id)
+			if not keys.is_empty(): interaction_hint.text+=" | Projeto de fabricacao"
 		return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z

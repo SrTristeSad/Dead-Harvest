@@ -1,7 +1,20 @@
 extends RefCounted
 ## Abandoned exploration sites; no live town or commerce.
-const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado"]
-const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4}]
+const LEGACY_LAYOUT := 1
+const EXPANDED_LAYOUT := 2
+const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica"]
+const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6}]
+const SITE_XP := [25,25,25,30,35,40]
+
+static func site_limit(layout_version: int) -> int:
+	return SITE_NAMES.size() if layout_version>=EXPANDED_LAYOUT else 3
+
+static func reward_for(id: int) -> Dictionary:
+	if id<0 or id>=SITE_LOOT.size(): return {}
+	return SITE_LOOT[id].duplicate()
+
+static func xp_for(id: int) -> int:
+	return int(SITE_XP[id]) if id>=0 and id<SITE_XP.size() else 0
 var sites: Array[Dictionary]=[]
 var world
 
@@ -28,31 +41,66 @@ func cabin(parent: Node3D, tint: Color) -> void:
 	world.box(parent,Vector3(0,2.92,0),Vector3(6.4,0.24,5.4),Color("484e4a"),true)
 	world.box(parent,Vector3(0,0.04,0),Vector3(6,0.08,5),Color("928e7e"))
 
-func plan_sites(seed_value: int) -> void:
-	sites.clear()
+# Separate deterministic planning from rendering so it can be tested headlessly.
+static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array[Dictionary]:
+	var result: Array[Dictionary]=[]
 	var rng := RandomNumberGenerator.new()
 	rng.seed=seed_value ^ 712657
-	for attempt in range(1600):
-		if sites.size()>=SITE_NAMES.size(): break
+	var limit := site_limit(layout_version)
+	var attempts := 4000 if layout_version>=EXPANDED_LAYOUT else 1600
+	for attempt in range(attempts):
+		if result.size()>=limit: break
 		var at := Vector3(snappedf(rng.randf_range(-100,100),2),0,snappedf(rng.randf_range(-100,100),2))
-		if at.length()<38 or not world.terrain.dry_area(Vector2(at.x,at.z),7): continue
+		if at.length()<38 or not terrain.dry_area(Vector2(at.x,at.z),7): continue
 		var area := Rect2(at.x-5,at.z-5,10,10)
-		if not world.terrain.flat_area(area): continue
+		if not terrain.flat_area(area): continue
 		var spaced := true
-		for site in sites:
-			if at.distance_to(site.at)<35: spaced=false
+		var spacing := 35.0 if result.size()<3 else 27.0
+		for site in result:
+			if at.distance_to(site.at)<spacing: spaced=false
 		if not spaced: continue
-		var index := sites.size()
-		sites.append({"id":index,"at":at,"name":SITE_NAMES[index]})
-		world.spawn_exclusions.append(area)
-		var node := Node3D.new()
-		world.add_child(node)
-		node.position=at
+		var index := result.size()
+		result.append({"id":index,"at":at,"name":SITE_NAMES[index],"area":area})
+	return result
+
+func render_site(node: Node3D, index: int) -> void:
+	if index<3:
+		# Preserve legacy shapes, placements and asset choices exactly.
 		cabin(node,Color("6e6c61"))
 		world.model(node,"res://assets/survival/"+["GasCan.fbx","Radio.fbx","Tent.fbx"][index],Vector3(-1.8,0,-1),0.65 if index<2 else 1.8)
-		label_at(node,Vector3(0,3.25,2.5),SITE_NAMES[index],Color("e5b18a"))
+	elif index==3:
+		cabin(node,Color("a1a99f"))
+		world.model(node,"res://assets/furniture/bedSingle.glb",Vector3(-1.7,0,-0.8),0.8)
+		world.model(node,"res://assets/survival/FirstAidKit_Hard.fbx",Vector3(1.7,0,-1.2),0.45)
+		world.box(node,Vector3(0,2.63,2.62),Vector3(1.1,0.22,0.08),Color("b04645"))
+		world.box(node,Vector3(0,2.63,2.62),Vector3(0.22,0.68,0.09),Color("b04645"))
+	elif index==4:
+		# Open quarry, with the cache accessible from the front.
+		part(node,Vector3(0,0.55,-2.6),Vector3(6.0,1.1,0.75),Color("686969"))
+		for x in [-2.6,2.6]:
+			part(node,Vector3(x,0.36,-0.6),Vector3(1.3,0.72,2.2),Color("77736b"))
+		world.model(node,"res://assets/survival/Shovel.fbx",Vector3(-1.1,0,-1.4),0.9)
+		world.model(node,"res://assets/survival/WoodLog.fbx",Vector3(1.5,0,-1.5),0.38)
+	elif index==5:
+		# Partially open electrical shelter and salvage equipment.
+		part(node,Vector3(0,1.3,-2.5),Vector3(6,2.6,0.25),Color("555b58"))
+		part(node,Vector3(-2.9,1.3,-0.8),Vector3(0.25,2.6,3.4),Color("555b58"))
+		part(node,Vector3(2.9,1.3,-0.8),Vector3(0.25,2.6,3.4),Color("555b58"))
+		world.box(node,Vector3(0,2.72,-0.8),Vector3(6.3,0.2,3.6),Color("3d4546"),true)
+		world.model(node,"res://assets/survival/Battery_Big.fbx",Vector3(-1.7,0,-1.4),0.85)
+		world.model(node,"res://assets/survival/PropaneTank.fbx",Vector3(1.7,0,-1.4),0.95)
+	label_at(node,Vector3(0,3.25,2.5),SITE_NAMES[index],Color("e5b18a"))
+
+func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
+	sites=choose_sites(world.terrain,seed_value,layout_version)
+	for site in sites:
+		world.spawn_exclusions.append(site.area)
+		var node := Node3D.new()
+		world.add_child(node)
+		node.position=site.at
+		render_site(node,int(site.id))
 
 func spawn_site_loot() -> void:
 	for site in sites:
-		var crate: Node3D=world.spawn_loot_crate(site.at+Vector3(0,0,0.5),SITE_LOOT[int(site.id)],0.0,true)
+		var crate: Node3D=world.spawn_loot_crate(site.at+Vector3(0,0,0.5),reward_for(int(site.id)),0.0,true)
 		crate.set_meta("site_id",int(site.id))

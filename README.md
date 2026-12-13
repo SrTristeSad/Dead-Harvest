@@ -1,3 +1,9 @@
+# Dead Harvest 0.49 — Áudio dos zumbis
+
+**0.49:** rosnados, alerta, ataque, dano e morte têm efeitos sintéticos originais em 3D. Oito fontes reutilizáveis limitam o custo de hordas; eventos críticos têm prioridade sobre rosnados. Cada tipo de zumbi tem uma variação de tom. O volume geral controla esses sons. Nenhuma alteração de IA, combate ou salvamentos. A avaliação auditiva e os testes no Godot permanecem pendentes. Ver `CHANGELOG_0.49.md`.
+
+## Histórico 0.48
+
 # Dead Harvest 0.48 — Áudio ambiental
 
 **0.48:** vento, chuva e insetos noturnos em camadas contínuas; passos dependem da distância real percorrida, com efeito diferente na água. A pesca tem som de lançamento e aviso de fisgada. Configurações incluem volume ambiente independente, aplicado às três camadas (passos e pesca usam volume geral). Os sete WAVs são originais, sintetizados offline por `tools/generate_ambient_audio.py` (NumPy, necessário apenas para regenerar os sons). Nenhuma alteração de dano, pesca, receitas ou salvamento. Áudio não é instanciado no modo headless. A qualidade sonora e os loops ainda precisam de teste auditivo no Godot.

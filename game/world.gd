@@ -14,6 +14,8 @@ var reticle
 const COMBAT_FX = preload("res://game/combat_fx.gd")
 const AMBIENT_AUDIO = preload("res://game/ambient_audio.gd")
 var ambient_audio
+const ZOMBIE_AUDIO = preload("res://game/zombie_audio.gd")
+var zombie_audio
 var ambient_sun_energy := 0.0
 var live_fx: Array[Node3D] = []
 var network
@@ -323,6 +325,8 @@ func start_match(replica: bool) -> void:
 	if not network.dedicated and DisplayServer.get_name()!="headless":
 		ambient_audio=AMBIENT_AUDIO.new()
 		add_child(ambient_audio)
+		zombie_audio=ZOMBIE_AUDIO.new()
+		add_child(zombie_audio)
 	if network.dedicated:
 		player.set_physics_process(false)
 		player.set_process_unhandled_input(false)
@@ -922,6 +926,10 @@ func make_player() -> void:
 	player.viewmodel=vm
 	add_child(player)
 	player.position=spawn
+func zombie_sound(event: String, kind: String, at: Vector3) -> void:
+	if is_instance_valid(zombie_audio) and is_instance_valid(player):
+		zombie_audio.emit_sound(event,kind,at,player.global_position)
+
 func choose_zombie_type(raid_slot: int = -1) -> String:
 	if not rules.survival_mode: return "common"
 	var level: int=int(rules.players.get("local",{}).get("level",1))

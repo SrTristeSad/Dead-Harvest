@@ -637,7 +637,7 @@ func read_save() -> Dictionary:
 		var f := FileAccess.open(path,FileAccess.READ)
 		if f==null: continue
 		var raw: Variant=f.get_var(false)
-		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13] and raw.has("seed") and raw.has("player"): return raw
+		if raw is Dictionary and int(raw.get("version",0)) in [9,10,11,12,13,14] and raw.has("seed") and raw.has("player"): return raw
 	return {}
 
 func save_world(notify: bool=true) -> bool:
@@ -667,7 +667,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":13,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":14,"objectives":objectives.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":saplings,"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")

@@ -173,3 +173,52 @@ static func recover_overflow(p: Dictionary, key: String, target: int) -> bool:
 	p.carry_slots[target]=key
 	sync(p)
 	return true
+
+# Ground equipment contains its own condition, not a reference to a player slot.
+# Weapons are still unique by model. Unload their magazine into the same crate.
+static func remove_equipment(p: Dictionary, index: int) -> Dictionary:
+	sync(p)
+	if index<0 or index>=p.carry_slots.size(): return {}
+	var key: String=p.carry_slots[index]
+	var result: Dictionary={}
+	if key.begins_with("item:"):
+		var uid: int=int(key.trim_prefix("item:"))
+		for item in p.tools:
+			if int(item.id)!=uid: continue
+			result.equipment={"kind":str(item.kind),"tier":int(item.tier),"wear":int(item.wear)}
+			p.tools.erase(item)
+			if int(p.get("active_tool",-1))==uid:
+				p.active_tool=-1
+				p.tool_wear=0
+			break
+	elif key.begins_with("gun:"):
+		var gun: String=key.trim_prefix("gun:")
+		if gun not in p.owned_weapons: return {}
+		result.equipment={"kind":"gun","model":gun}
+		p.owned_weapons.erase(gun)
+		if str(p.get("weapon",""))==gun:
+			if int(p.get("clip",0))>0: result.ammo=int(p.clip)
+			p.clip=0
+			p.reload_at=0.0
+	if result.is_empty(): return {}
+	p.carry_slots[index]=""
+	sync(p)
+	return result
+
+static func receive_equipment(p: Dictionary, item: Dictionary) -> bool:
+	var kind: String=str(item.get("kind",""))
+	if kind not in ["axe","pick","gun"] or not room(p): return false
+	if kind=="gun":
+		var gun: String=str(item.get("model",""))
+		if gun not in ["pistol","rifle","heavy"] or gun in p.get("owned_weapons",[]): return false
+		p.owned_weapons.append(gun)
+	else:
+		var tier: int=int(item.get("tier",-1))
+		if tier<0 or tier>3: return false
+		var uid: int=maxi(1,int(p.get("next_tool_id",1)))
+		while ("item:%d" % uid) in catalog(p): uid+=1
+		p.next_tool_id=uid+1
+		p.tools.append({"id":uid,"kind":kind,"tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])})
+		p.tool_tier=maxi(int(p.get("tool_tier",0)),tier)
+	sync(p)
+	return true

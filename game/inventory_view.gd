@@ -189,7 +189,7 @@ func _ready() -> void:
 	var stack_actions := HBoxContainer.new()
 	body.add_child(stack_actions)
 	add_button(stack_actions,"split_stack","Dividir pilha",split_selected)
-	add_button(stack_actions,"drop_stack","Largar pilha",drop_selected)
+	add_button(stack_actions,"drop_stack","Largar item",drop_selected)
 	tool_list=VBoxContainer.new()
 	body.add_child(tool_list)
 	label(body,"RECURSOS — totais e itens ainda em migração",14)
@@ -247,7 +247,7 @@ func _ready() -> void:
 		b.pressed.connect(select_piece.bind(i))
 		piece_buttons.append(b)
 	hint=label(body,"",14)
-	layout_note=label(outer,"Equipamentos ocupam espaços reais; materiais ainda usam as reservas anteriores.",13)
+	layout_note=label(outer,"Itens ocupam espaços reais; algumas reservas antigas ainda são compatíveis.",13)
 	buttons.pick.hide()
 	buttons.gun.hide()
 	for card in slots: card.hide()
@@ -316,12 +316,12 @@ func split_selected() -> void:
 func drop_selected() -> void:
 	if not opened or not last_view.get("can_equip",false) or not valid_slot(move_from): return
 	var own := carry_state()
-	var record: Dictionary=CARRY.stack(own,slot_key(move_from))
-	if record.is_empty() or not record.kind in LOOT.KEYS: return
+	var key: String=slot_key(move_from)
+	if key.is_empty(): return
 	if world.loot_crates.size()>=LOOT.MAX_CRATES:
 		world.message("Limite de caixas no mundo. Recolha alguma antes de largar itens.")
 		return
-	var items: Dictionary=CARRY.remove_stack(own,move_from)
+	var items: Dictionary=CARRY.remove_equipment(own,move_from) if key.begins_with("item:") or key.begins_with("gun:") else CARRY.remove_stack(own,move_from)
 	if items.is_empty(): return
 	var at: Vector3=world.terrain.grounded(world.player.position-world.player.global_transform.basis.z*1.2)
 	world.spawn_loot_crate(at,items,0.0)
@@ -377,7 +377,7 @@ func refresh_carry(own: Dictionary) -> void:
 		child.queue_free()
 	var chosen: Dictionary=CARRY.stack(own,slot_key(move_from))
 	buttons.split_stack.disabled=int(chosen.get("count",0))<2 or not ("" in current)
-	buttons.drop_stack.disabled=chosen.is_empty() or not chosen.get("kind","") in LOOT.KEYS
+	buttons.drop_stack.disabled=slot_key(move_from).is_empty()
 	if not own.resource_overflow.is_empty():
 		var parts := PackedStringArray()
 		for kind in own.resource_overflow:

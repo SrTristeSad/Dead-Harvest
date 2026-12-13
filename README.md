@@ -1,4 +1,13 @@
-# Dead Harvest 0.29 — Pilhas e capacidade de coleta
+# Dead Harvest 0.30 — Descarte de equipamentos
+
+## Atualização 0.30
+
+- Tab: selecione uma posição e clique em Largar item. Machados, picaretas, armas e pilhas de munição podem ser descartados, além dos materiais anteriores. Recolha com T perto da caixa.
+- Ferramentas preservam grau e desgaste; a recuperação atribui um ID local novo. Armas são descarregadas na mesma caixa, sem duplicar balas. As armas continuam únicas por modelo; duplicatas ficam na caixa. Melhorias de carregador continuam associadas ao modelo no perfil.
+- Caixas manuais persistem no salvamento e não dão XP ao recolher. A capacidade é verificada antes da recuperação, e a munição que não couber fica no chão. Caixas persistentes não são removidas pelo limite de caixas de morte.
+- Salvamento 14 aceita versões 9–14. Sementes, produtos agrícolas e armazenamento ainda usam sistemas legados. O teste `tests/drop_030_test.gd` foi adicionado, mas não executado: Godot indisponível no ambiente.
+
+## Histórico 0.29
 
 ## Atualização 0.29
 

@@ -2329,7 +2329,7 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	var crate := Node3D.new()
 	add_child(crate)
 	crate.global_position=at
-	crate.set_meta("loot",LOOT.contents(items))
+	crate.set_meta("loot",LOOT.ground_contents(items) if rules.survival_mode else LOOT.contents(items))
 	crate.set_meta("expiry",expiry)
 	crate.set_meta("supply",supply)
 	loot_crates.append(crate)
@@ -2337,7 +2337,7 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 		if model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
 			box(crate,Vector3(0,0.23,0),Vector3(0.65,0.46,0.50),Color("a17c46"))
 		var label := Label3D.new()
-		label.text="SUPRIMENTOS" if supply else "RECURSOS"
+		label.text="SUPRIMENTOS" if supply else ("ITENS" if items.has("equipment") else "RECURSOS")
 		label.position=Vector3(0,0.78,0)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size=28
@@ -2367,7 +2367,7 @@ func drop_death_loot(id: String, at: Vector3) -> void:
 	if loot_crates.size()>=LOOT.MAX_CRATES:
 		# Oldest death crate first; finite supply caches are not displaced.
 		for crate in loot_crates:
-			if not bool(crate.get_meta("supply")):
+			if not bool(crate.get_meta("supply")) and float(crate.get_meta("expiry"))>0:
 				discard_loot(crate)
 				break
 	var point := terrain.grounded(Vector3(clampf(at.x,-MAP_EDGE+1,MAP_EDGE-1),0,clampf(at.z,-MAP_EDGE+1,MAP_EDGE-1)))
@@ -2422,18 +2422,25 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	var state: Dictionary=rules.living(id)
 	var taken: Dictionary={}
 	var remaining: Dictionary=items.duplicate(true)
+	if rules.survival_mode and items.has("equipment") and RULES.CARRY.receive_equipment(state,items.equipment):
+		taken.equipment=items.equipment
+		remaining.erase("equipment")
 	for key in items:
+		if key=="equipment": continue
 		var amount: int=mini(int(items[key]),RULES.CARRY.space_for(state,str(key))) if rules.survival_mode else int(items[key])
 		if amount<=0: continue
 		state[key]=int(state.get(key,0))+amount
 		taken[key]=amount
 		remaining[key]-=amount
 		if int(remaining[key])==0: remaining.erase(key)
-	if taken.is_empty(): return "Sem espaço para recolher"
+	if taken.is_empty():
+		if items.has("equipment") and items.equipment.kind=="gun" and items.equipment.model in state.get("owned_weapons",[]): return "Você já possui esta arma"
+		return "Sem espaço para recolher"
+	if rules.survival_mode and id=="local" and is_instance_valid(inventory): inventory.apply_selected()
 	if not remaining.is_empty():
 		crate.set_meta("loot",remaining)
 		return "+ " + LOOT.describe(taken)+" | restante na caixa"
-	if rules.survival_mode: rules.gain(state,5,0)
+	if rules.survival_mode and (bool(crate.get_meta("supply")) or float(crate.get_meta("expiry"))>0): rules.gain(state,5,0)
 	# Remove synchronously from the authority list before another request runs.
 	var site_feedback: String=""
 	if is_instance_valid(survival) and crate.has_meta("site_id"):

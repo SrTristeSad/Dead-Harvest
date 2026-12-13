@@ -82,7 +82,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"fuel":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 

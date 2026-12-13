@@ -3,12 +3,15 @@ extends RefCounted
 const CAPACITY := 240
 const LIMIT := 24
 const POWER = preload("res://game/power.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre"}
+const VEHICLES = preload("res://game/vehicle_survival.gd")
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
 var selected_chest := -1
+var selected_car: Node3D
+var refuel_button: Button
 var rows: Dictionary={}
 var summary: Label
 var furnace_panel_status: Label
@@ -20,12 +23,12 @@ static func total(stock: Dictionary) -> int:
 	for key in KEYS: n+=maxi(0,int(stock.get(key,0)))
 	return n
 
-static func transfer(pack: Dictionary, stock: Dictionary, key: String, amount: int, deposit: bool) -> int:
+static func transfer(pack: Dictionary, stock: Dictionary, key: String, amount: int, deposit: bool, capacity: int=CAPACITY) -> int:
 	if key not in KEYS or amount<=0 or not pack.get("alive",false): return 0
 	var source := pack if deposit else stock
 	var dest := stock if deposit else pack
 	var moved := mini(amount,maxi(0,int(source.get(key,0))))
-	if deposit: moved=mini(moved,maxi(0,CAPACITY-total(stock)))
+	if deposit: moved=mini(moved,maxi(0,capacity-total(stock)))
 	if moved<=0: return 0
 	source[key]=int(source.get(key,0))-moved
 	dest[key]=int(dest.get(key,0))+moved
@@ -387,11 +390,41 @@ func respawn(fallback: Vector3) -> Vector3:
 		if space.intersect_shape(query,1).is_empty(): return query.transform.origin
 	return fallback
 
+func nearby_car() -> Node3D:
+	var w=survival.world
+	if not is_instance_valid(w.player) or is_instance_valid(w.player.car): return null
+	var best: float=4.5
+	var chosen: Node3D
+	for car in w.cars:
+		if not is_instance_valid(car) or not str(car.get_meta("driver","")).is_empty(): continue
+		var dist: float=w.player.global_position.distance_to(car.global_position)
+		if dist<best:
+			best=dist
+			chosen=car
+	return chosen
+
+func vehicle_access() -> bool:
+	var w=survival.world
+	return is_instance_valid(selected_car) and is_instance_valid(w.player) and not is_instance_valid(w.player.car) and str(selected_car.get_meta("driver","")).is_empty() and w.player.global_position.distance_to(selected_car.global_position)<4.5 and not w.rules.living("local").is_empty()
+
+func open_vehicle() -> void:
+	if survival.market_open: return
+	selected_car=nearby_car()
+	if not vehicle_access():
+		survival.world.message("Aproxime-se de um veiculo estacionado.")
+		return
+	selected_chest=-1
+	open_storage(true)
+
 func open(index: int) -> void:
 	if survival.market_open: return
+	selected_car=null
 	selected_chest=index
+	open_storage(false)
+
+func open_storage(vehicle: bool) -> void:
 	survival.market_open=true
-	survival.active_shop="storage"
+	survival.active_shop="vehicle_storage" if vehicle else "storage"
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	var layer := CanvasLayer.new()
 	layer.layer=30
@@ -408,18 +441,31 @@ func open(index: int) -> void:
 	panel.custom_minimum_size=Vector2(640,0)
 	center.add_child(panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation",12)
+	col.add_theme_constant_override("separation",6)
 	panel.add_child(col)
 	var title := Label.new()
-	title.text="BAU DE ARMAZENAMENTO"
+	title.text="PORTA-MALAS DO VEICULO" if vehicle else "BAU DE ARMAZENAMENTO"
 	title.add_theme_font_size_override("font_size",26)
 	col.add_child(title)
 	summary=Label.new()
 	col.add_child(summary)
+	if vehicle:
+		refuel_button=Button.new()
+		refuel_button.text="Abastecer (+25% por galao da mochila)"
+		refuel_button.pressed.connect(refuel_vehicle)
+		col.add_child(refuel_button)
+	else: refuel_button=null
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size=Vector2(0,400)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var items := VBoxContainer.new()
+	items.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(items)
 	rows.clear()
 	for key in KEYS:
 		var row := HBoxContainer.new()
-		col.add_child(row)
+		items.add_child(row)
 		var label := Label.new()
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		row.add_child(label)
@@ -436,18 +482,41 @@ func open(index: int) -> void:
 	update_ui()
 
 func update_ui() -> void:
-	if selected_chest<0 or selected_chest>=pieces.size() or not is_instance_valid(summary): return
-	var stock: Dictionary=pieces[selected_chest].stock
+	if not is_instance_valid(summary): return
+	var vehicle: bool=survival.active_shop=="vehicle_storage"
+	if vehicle and not vehicle_access(): return
+	if not vehicle and (selected_chest<0 or selected_chest>=pieces.size()): return
+	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else CAPACITY
 	var pack: Dictionary=survival.world.rules.living("local")
-	summary.text="Capacidade: %d / %d unidades | O mundo continua ativo" % [total(stock),CAPACITY]
+	summary.text="Capacidade: %d / %d unidades | O mundo continua ativo" % [total(stock),capacity]
+	if vehicle:
+		var fuel: float=float(selected_car.get_meta("fuel",0.0))
+		summary.text+="\nTanque: %d%%" % ceili(fuel)
+		refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
 	for key in KEYS:
-		rows[key].text="%s: mochila %d | bau %d" % [LABELS[key],int(pack.get(key,0)),int(stock.get(key,0))]
+		rows[key].text="%s: mochila %d | guardado %d" % [LABELS[key],int(pack.get(key,0)),int(stock.get(key,0))]
+
+func refuel_vehicle() -> void:
+	if not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	var pack: Dictionary=survival.world.rules.living("local")
+	selected_car.set_meta("fuel",VEHICLES.refuel(pack,float(selected_car.get_meta("fuel",0.0))))
+	update_ui()
+	survival.world.refresh()
 
 func move_items(key: String, amount: int, deposit: bool) -> void:
-	if not survival.market_open or survival.active_shop!="storage" or selected_chest<0 or selected_chest>=pieces.size(): return
-	var chest: Dictionary=pieces[selected_chest]
-	if survival.world.player.position.distance_to(chest.at)>5.5: return
-	transfer(survival.world.rules.living("local"),chest.stock,key,amount,deposit)
+	if not survival.market_open: return
+	var pack: Dictionary=survival.world.rules.living("local")
+	if survival.active_shop=="vehicle_storage":
+		if not vehicle_access(): return
+		var stock: Dictionary=selected_car.get_meta("cargo")
+		transfer(pack,stock,key,amount,deposit,VEHICLES.capacity(int(selected_car.get_meta("car_index",0))))
+	elif survival.active_shop=="storage":
+		if selected_chest<0 or selected_chest>=pieces.size(): return
+		var chest: Dictionary=pieces[selected_chest]
+		if survival.world.player.position.distance_to(chest.at)>5.5: return
+		transfer(pack,chest.stock,key,amount,deposit)
+	else: return
 	update_ui()
 	survival.world.refresh()
 

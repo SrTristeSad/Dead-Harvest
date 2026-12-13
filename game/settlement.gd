@@ -11,7 +11,9 @@ static func site_limit(layout_version: int) -> int:
 
 static func reward_for(id: int) -> Dictionary:
 	if id<0 or id>=SITE_LOOT.size(): return {}
-	return SITE_LOOT[id].duplicate()
+	var reward: Dictionary=SITE_LOOT[id].duplicate()
+	if id in [0,1,5]: reward.fuel=3
+	return reward
 
 static func xp_for(id: int) -> int:
 	return int(SITE_XP[id]) if id>=0 and id<SITE_XP.size() else 0

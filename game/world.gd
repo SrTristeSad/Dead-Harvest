@@ -157,6 +157,7 @@ const IRON_COUNT := 48
 const CAR_COUNT := 9
 const RUNOVER_SPEED := 5.0
 const VEHICLE_GROUND = preload("res://game/vehicle_ground.gd")
+const VEHICLE_SURVIVAL = preload("res://game/vehicle_survival.gd")
 const ZOMBIE_RESPAWN := 35.0
 var pending: Array = []
 var data: Dictionary = {}
@@ -262,6 +263,8 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 		car.set_meta("half_wheelbase",maxf(0.6,half_wheelbase))
 	car.set_meta("driver", "")
 	car.set_meta("car_index",car_index)
+	car.set_meta("fuel",VEHICLE_SURVIVAL.INITIAL_FUEL)
+	car.set_meta("cargo",{})
 	car.set_meta("steering",0.0)
 	car.set_meta("speed",0.0)
 	car.set_meta("size",size)
@@ -1138,7 +1141,13 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	var water_factor: float=terrain.movement_factor(actor.global_position,car_size.y/2.0,true)
 	var origin: Vector3=actor.global_position-Vector3(0,car_size.y/2.0,0)
 	var terrain_contact := vehicle_contact(car,origin,actor.rotation.y+PI)
-	var target_speed := VEHICLE_GROUND.speed_target(-z,float(terrain_contact.grade),water_factor)
+	var throttle: float=-z
+	if rules.survival_mode:
+		var fuel: float=float(car.get_meta("fuel",0.0))
+		if fuel<=0.0: throttle=0.0
+		car.set_meta("fuel",VEHICLE_SURVIVAL.fuel_after(fuel,throttle,dt))
+		if fuel>0.0 and float(car.get_meta("fuel"))<=0.0 and actor==player: message("Sem combustivel! Saia e abasteca com F1.")
+	var target_speed := VEHICLE_GROUND.speed_target(throttle,float(terrain_contact.grade),water_factor)
 	var braking: bool=absf(target_speed)>0.01 and actor.drive_speed*target_speed<0.0
 	var acceleration := 24.0 if braking else (17.0 if absf(z)>0.01 else 9.0)
 	actor.drive_speed=move_toward(actor.drive_speed, target_speed,dt*acceleration)
@@ -1285,7 +1294,7 @@ func toggle_vehicle(actor, id: String) -> String:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
 		actor.hide()
-	return "WASD dirige | E sai"
+	return "WASD dirige | E sai | F1 carga e combustivel (a pe)" if rules.survival_mode else "WASD dirige | E sai"
 
 func toggle_car() -> void:
 	message(toggle_vehicle(player,"local"))
@@ -1353,6 +1362,11 @@ func update_interaction_hint(dt: float) -> void:
 			interaction_hint.text=tip
 			return
 	var nearby := nearest_loot(player)
+	if is_instance_valid(survival) and not is_instance_valid(nearby):
+		var nearby_car: Node3D=survival.furniture.nearby_car()
+		if is_instance_valid(nearby_car):
+			interaction_hint.text="E entrar | F1 carga/abastecer | Tanque %d%%" % ceili(float(nearby_car.get_meta("fuel",0.0)))
+			return
 	if is_instance_valid(nearby):
 		interaction_hint.text="T • Recolher | " + LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
@@ -1652,6 +1666,7 @@ func refresh() -> void:
 	if player!=null and is_instance_valid(player.car):
 		weapon_text="DIRIGINDO"
 		ammo_text="%d km/h | E: sair" % roundi(absf(player.drive_speed)*3.6)
+		if rules.survival_mode: ammo_text+=" | Tanque %d%%" % ceili(float(player.car.get_meta("fuel",0.0)))
 	if player!=null:
 		if is_instance_valid(player.car):
 			if NIGHT_LIGHT.headlights_on(daylight_elapsed,true): ammo_text+=" | FAROIS"
@@ -2179,7 +2194,9 @@ func spawn_supply_crates() -> void:
 		for crate in loot_crates:
 			if Vector2(crate.global_position.x-point.x,crate.global_position.z-point.z).length()<12.0: spaced=false
 		if not spaced: continue
-		spawn_loot_crate(terrain.grounded(point),{"iron":8,"wood":12,"food":1},0.0,true)
+		var items := {"iron":8,"wood":12,"food":1}
+		if rules.survival_mode: items.fuel=2
+		spawn_loot_crate(terrain.grounded(point),items,0.0,true)
 
 func nearest_loot(actor: CharacterBody3D) -> Node3D:
 	if not is_instance_valid(actor) or is_instance_valid(actor.get("car")): return null

@@ -1,4 +1,4 @@
-# Dead Harvest 0.18 — Exploracao ampliada
+# Dead Harvest 0.19 — Veiculos de expedicao
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -21,7 +21,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes, N fabricação, P pescar, Y galinhas, Tab mochila, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, mouse olhar, espaço pular, 1 ferramenta, 2 arma, clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G portão, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 
@@ -100,3 +100,12 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Geracao deterministica, com exclusoes de vegetacao e construcoes, separacao e verificacao de solo plano/seco. Quantidade depende da semente; nao promete seis locais em todas as sementes.
 - Salvamentos antigos mantem layout 1, sem colocar construcoes novas sobre bases existentes. O campo exploration_layout e salvo para mundos novos e antigos. Novo jogo para ver os novos locais.
 - Teste escrito: `godot --headless --path . --script res://tests/exploration_018_test.gd`. Sem Godot instalado neste ambiente; nao foi executado.
+
+## Mudancas 0.19 — Veiculos de expedicao
+
+- F1 a pe, a menos de 4,5 m de um carro estacionado: abre carga e abastecimento. E entra/sai como antes. O mundo continua ativo durante a interface.
+- Sedan: 120 unidades de carga, esportivo: 100, caminhonete: 360. Contagem abstrata por unidade; compartimentos independentes. A mochila continua sem limite de peso nesta versao.
+- Tanques com 40% iniciais, consumo de 0,4 ponto percentual por segundo com acelerador totalmente acionado, inclusive marcha a re. Sem consumo em repouso; sem combustivel o carro desacelera ate parar.
+- Combustivel encontrado nas caixas de suprimentos e em determinados locais abandonados. Cada galao abstrato recupera 25% do tanque, sem desperdicio (so abastece com tanque ate 75%). Pode guardar galoes nos baus ou veiculos. Combustivel ainda e finito.
+- Salvamento registra carga, combustivel e posicao de cada carro. Saves antigos recebem 40% no tanque e combustivel nas caixas de suprimento ainda existentes, sem recriar caixas ja recolhidas. Mantem a regra antiga de carregar a pe no ponto inicial quando o jogo foi salvo dentro de um carro.
+- Teste: `godot --headless --path . -s tests/vehicles_019_test.gd`. Escrito, nao executado: Godot indisponivel neste ambiente. Valores provisorios, sem teste de jogabilidade.

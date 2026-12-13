@@ -109,7 +109,7 @@ func status_text() -> String:
 	var goal := "Colete madeira e pedra com 1, depois N"
 	if int(p.get("tool_tier",0))>=1: goal="Minere e funda ferro na fornalha (F9); bancada (F8)"
 	if world.rules.gun_owned("local"): goal=blueprint_status(p)
-	return "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]
+	return "Combustivel: %d galoes | F1 veiculo\n" % int(p.get("fuel",0)) + "Fome %d%% | Sede %d%% | Pedra %d\nMadeira %d | Ferro %d | Minerio %d | Pontos %d (F7)\n%s: %d sementes (O troca) | I planta/colhe\nPeixes %d | Ovos %d | M procurar sementes\n%s" % [roundi(hunger),roundi(thirst),int(p.get("stone",0)),int(p.get("wood",0)),int(p.get("iron",0)),int(p.get("raw_iron",0)),int(p.get("skill_points",0)),CROPS[selected_crop].name,seed_count(selected_crop),homestead.fish,homestead.eggs,goal]
 
 func forage() -> void:
 	var at := ground_target()
@@ -443,6 +443,9 @@ func on_death() -> void:
 	thirst=80.0
 
 func tick(dt: float) -> void:
+	if market_open and active_shop=="vehicle_storage" and not furniture.vehicle_access():
+		close_market()
+		world.message("Veiculo fora de alcance.")
 	if market_open and active_shop=="bench" and not bench_access():
 		close_market()
 		world.message("Bancada fora de alcance.")
@@ -466,6 +469,7 @@ func tick(dt: float) -> void:
 			"fish": homestead.start_fishing()
 			"chicken": homestead.tend()
 			"chest": furniture.use("chest")
+			"vehicle_storage": furniture.open_vehicle()
 			"bed": furniture.use("bed")
 			"dismantle": furniture.dismantle()
 			"save": save_world()
@@ -568,7 +572,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(node): camp_records.append(node.position)
 	var cars: Array=[]
 	for car in world.cars:
-		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0)])
+		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true)])
 	var ores: Array=[]
 	for ore in world.deposits:
 		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
@@ -581,7 +585,7 @@ func save_world(notify: bool=true) -> bool:
 		at=world.spawn
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
-	var record := {"version":9,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
+	var record := {"version":9,"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"forage_cells":forage_cells,"furniture":furniture.record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":extra_seeds,"extra_crops":extra_crops,"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seeds,"crops":crops,"hunger":hunger,"thirst":thirst,"harvested":harvested,"last_night":last_night}
 	var f := FileAccess.open(TEMP,FileAccess.WRITE)
 	if f==null:
 		world.message("Falha ao salvar")
@@ -607,7 +611,7 @@ func restore(record: Dictionary) -> void:
 	if not restored_player.get("mag_upgrades",[]) is Array: restored_player.mag_upgrades=[]
 	else: restored_player.mag_upgrades=restored_player.get("mag_upgrades",[])
 	world.rules.gain(restored_player,0,0)
-	for key in ["raw_iron","coal","steel","raw_copper","copper","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
+	for key in ["raw_iron","coal","steel","raw_copper","copper","fuel","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)
 	seeds=int(record.seeds)
@@ -641,8 +645,13 @@ func restore(record: Dictionary) -> void:
 	for item in record.cars:
 		var car: Node3D=world.spawn_car(item[0],int(item[2]))
 		car.rotation.y=float(item[1])
+		if item.size()>3: car.set_meta("fuel",clampf(float(item[3]),0.0,100.0))
+		if item.size()>4 and item[4] is Dictionary: car.set_meta("cargo",item[4].duplicate(true))
+		world.update_vehicle_suspension(car,0.0,true)
 	for item in record.loot:
-		var crate: Node3D=world.spawn_loot_crate(item[0],item[1],float(item[2]),bool(item[3]))
+		var items: Dictionary=item[1].duplicate(true)
+		if not record.get("vehicles_019",false) and bool(item[3]): items.fuel=2
+		var crate: Node3D=world.spawn_loot_crate(item[0],items,float(item[2]),bool(item[3]))
 		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))
 	if not record.get("minerals_011",false): world.spawn_coal_deposits()
 	if not record.get("minerals_013",false): world.spawn_copper_deposits()

@@ -9,6 +9,10 @@ var motion_rig: Node3D
 const SETTINGS = preload("res://game/local_settings.gd")
 const MOTION = preload("res://game/weapon_motion.gd")
 const MOVEMENT = preload("res://game/player_movement.gd")
+const AIM = preload("res://game/aim_motion.gd")
+var aim_offset: Vector3 = Vector3(-VIEWMODEL_REST.x,0.12,-0.08)
+var camera_kick: float = 0.0
+var camera_kick_epoch: int = -1
 var locomotion := MOVEMENT.new()
 var sprinting: bool = false
 var locomotion_epoch: int = -1
@@ -32,6 +36,7 @@ var current_model := ""
 var attack_timer := 0.0
 var tap_serial := 0
 var preview_tap := false
+var suppress_attack_until_release: bool = false
 var preview_age := 10.0
 const RULES = preload("res://game/rules.gd")
 var car: Node3D
@@ -140,6 +145,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else: world.car_requested = true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		suppress_attack_until_release=true
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and build_mode:
 		world.submit_build()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and world.client_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
@@ -153,10 +159,19 @@ func reset_weapon_pose() -> void:
 
 func kick_weapon() -> void:
 	if tool_mode or build_mode or is_instance_valid(car): return
-	recoil=MOTION.kick_amount(str(world.data.get("weapon","pistol")),recoil)
+	var key: String = str(world.data.get("weapon","pistol"))
+	recoil=MOTION.kick_amount(key,recoil)
+	if not bool(world.client_mode) and bool(world.rules.survival_mode):
+		set_camera_kick(AIM.camera_impulse(key,camera_kick,aim_blend))
+
+func set_camera_kick(amount: float) -> void:
+	var base: float = clampf(camera.rotation.x-camera_kick,-1.45,1.45)
+	camera.rotation.x=clampf(base+amount,-1.45,1.45)
+	camera_kick=camera.rotation.x-base
 
 func begin_equip() -> void:
 	reset_weapon_pose()
+	set_camera_kick(0.0)
 	recoil=0.0
 	switch_left=MOTION.SWITCH_TIME
 	motion_rig.position=Vector3(0,-0.34,0)
@@ -212,6 +227,7 @@ func reset_driving_camera() -> void:
 	steer=0.0
 	camera.position=WALK_CAMERA
 	camera.rotation=Vector3.ZERO
+	camera_kick=0.0
 	aim_blend=0.0
 	camera.fov=HIP_FOV
 	aim_rig.position=Vector3.ZERO
@@ -240,14 +256,26 @@ func drive_camera(dt: float) -> void:
 	if camera.global_position.distance_to(focus)>0.05: camera.look_at(focus)
 
 func update_aim(dt: float) -> void:
-	var active: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not is_instance_valid(car) and not bool(world.data.get("reloading",false)) and switch_left<=0.0
-	aim_blend=move_toward(aim_blend,1.0 if active else 0.0,dt*7.0)
+	var driving: bool = is_instance_valid(car)
+	var active: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	if not bool(world.client_mode) and bool(world.rules.survival_mode):
+		active=active and bool(world.rules.gun_owned("local"))
+		if driving:
+			camera_kick=0.0
+		elif camera_kick_epoch!=pose_epoch or tool_mode or build_mode:
+			set_camera_kick(0.0)
+		else:
+			set_camera_kick(AIM.recover(camera_kick,dt))
+		camera_kick_epoch=pose_epoch
+	aim_blend=0.0 if driving else AIM.blend(aim_blend,active,dt)
 	camera.fov=lerpf(HIP_FOV,AIM_FOV,aim_blend)
 	# Separate pivot: recoil/swing tweens never override aim alignment.
-	aim_rig.position=Vector3.ZERO.lerp(Vector3(-VIEWMODEL_REST.x,0.12,-0.08),aim_blend)
+	aim_rig.position=Vector3.ZERO.lerp(aim_offset,aim_blend)
 
 func _physics_process(dt: float) -> void:
 	update_aim(dt)
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): suppress_attack_until_release=false
+	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: suppress_attack_until_release=true
 	if world.client_mode:
 		world.network.send_input(dt)
 		preview_age+=dt
@@ -307,6 +335,6 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		viewmodel.visible=not build_mode
 	attack_timer=maxf(0,attack_timer-dt)
-	if not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and attack_timer<=0:
+	if not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06

@@ -4,6 +4,7 @@ var survival
 var resume_requested := false
 const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
+const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const REMOTE = preload("res://game/network_avatar.gd")
@@ -1537,6 +1538,10 @@ func update_feedback(dt: float) -> void:
 	if hit_time>0:
 		hit_time-=dt
 		if hit_time<=0: hit_marker.hide()
+		else:
+			var tint: Color = hit_marker.modulate
+			tint.a=clampf(hit_time/0.09,0.0,1.0)
+			hit_marker.modulate=tint
 	if notice_time>0:
 		notice_time-=dt
 		if notice_time<=0: notice.text=""
@@ -1570,7 +1575,10 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		var lengths := {"pistol":0.42,"rifle":0.87,"heavy":0.58,"legendary":0.78}
 		var grips := {"pistol":Vector2(0.075,0.10),"rifle":Vector2(0.09,0.18),"heavy":Vector2(0.10,0.13),"legendary":Vector2(0.10,0.23)}
 		var grip: Vector2=grips.get(key,Vector2(0.075,0.10))
-		model(player.viewmodel,"res://assets/blaster/"+paths.get(key,"blaster-a")+".glb",Vector3(0,-grip.x,-grip.y),0.25,float(lengths.get(key,0.42)))
+		var weapon_model: Node3D = model(player.viewmodel,"res://assets/blaster/"+paths.get(key,"blaster-a")+".glb",Vector3(0,-grip.x,-grip.y),0.25,float(lengths.get(key,0.42)))
+		if is_instance_valid(weapon_model):
+			var dimensions: Vector3 = weapon_model.get_meta("model_size",Vector3(0,0.25,0))
+			player.aim_offset=AIM_MOTION.aligned_offset(PLAYER.VIEWMODEL_REST,weapon_model.position.y+dimensions.y)
 func message(s: String) -> void:
 	notice.text=s
 	notice_time=2.8

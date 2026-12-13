@@ -1,4 +1,4 @@
-# Dead Harvest 0.23 — Movimentação em primeira pessoa
+# Dead Harvest 0.24 — Mira e resposta dos disparos
 
 A reserva de munição é compartilhada entre as armas. A receita fictícia de jogo foi unificada: 5 unidades de ferro rendem 24 balas, com 3 XP. A munição só pode ser fabricada ao interagir com uma bancada física: aproxime-se, mire nela e pressione F8. C e Tab não fabricam; N abre apenas o menu básico. R recarrega. Pode fabricar antes de possuir arma. Mantém o mesmo arquivo de salvamento da 0.09. Teste de regras: `godot --headless --path . -s tests/ammo_091_test.gd`.
 
@@ -142,3 +142,10 @@ Não há executável Godot disponível neste ambiente e a rede do container não
 - Espaço pula uma vez por pressionamento. Tolerância de 100 ms depois de sair do chão e memória de 120 ms antes de aterrissar. Abrir menus, entrar em veículos ou renascer cancela comandos pendentes.
 - Movimento do mouse usa deslocamento de tela, independente da escala da janela. Nenhuma alteração no salvamento ou nos modelos.
 - Teste escrito: `godot --headless --path . -s tests/movement_023_test.gd`. Ainda sem Godot disponível: teste de execução, colisões e sensação dos controles pendentes. Valores de movimento provisórios.
+
+## Mudanças 0.24 — Mira e resposta dos disparos
+
+- Transição exponencial de mira (botão direito), com retorno mais rápido; sem mira armada quando não existe arma fabricada. Alinhamento aproximado pela altura de cada modelo, sem calibragem de miras metálicas individuais.
+- Recuo de câmera moderado, limitado e com recuperação, somente no disparo confirmado da sobrevivência local. Menor ao mirar. O raio de ataque permanece orientado pela câmera, sem dispersão adicional ou mudanças de dano, cadência e munição.
+- Bloqueia ataque enquanto equipa na sobrevivência offline e o clique usado apenas para recapturar o cursor. Marcador de acerto desaparece suavemente. Modelos, sons e animações originais preservados.
+- Nenhuma mudança no formato de salvamento. Teste escrito: `godot --headless --path . -s tests/aim_024_test.gd`. Não executado neste ambiente; alinhamento e sensação do recuo precisam de teste real no Godot.

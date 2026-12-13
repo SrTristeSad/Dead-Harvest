@@ -52,6 +52,15 @@ func run() -> void:
 	world.sync_hint_panel()
 	check(not world.interaction_panel.visible,"interaction panel clears")
 	check(world.resource_nodes.size() > 0 and world.deposits.size() > 0, "resource sources generated")
+	var nature_instances: int=0
+	var mesh_ids: Dictionary={}
+	for item in world.resource_nodes.values():
+		for mesh_node in item.node.find_children("*","MeshInstance3D",true,false):
+			if mesh_node.mesh in world.nature_meshes.meshes.values():
+				nature_instances+=1
+				mesh_ids[mesh_node.mesh.get_instance_id()]=true
+	check(nature_instances>50 and mesh_ids.size()<=8 and nature_instances>mesh_ids.size(),"natural resource meshes reused in actual world")
+	check(world.nature_meshes.meshes.size()<=8,"bounded shared mesh catalogue")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"new resource layout enabled")
 	var mineral_totals: Dictionary={"ore":0,"coal":0,"copper":0}
 	var starter_totals: Dictionary={"wood":0,"stone":0}

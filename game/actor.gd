@@ -5,6 +5,7 @@ const COMBAT = preload("res://game/combat_zones.gd")
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const PERCEPTION = preload("res://game/zombie_perception.gd")
 const ANIMATION_MOTION = preload("res://game/zombie_motion.gd")
+const ACTIVITY = preload("res://game/zombie_activity.gd")
 var zombie_kind: String = "common"
 var attack_damage: int = 9
 var barrier_damage: int = 9
@@ -54,6 +55,9 @@ var seen_now: bool=false
 var direct_route_clear: bool=false
 var search_elapsed: float=0.0
 var path_revision: int=-1
+var distant_idle: bool=false
+var activity := ACTIVITY.new()
+var perception_scans: int=0
 
 func leash_radius() -> float:
 	return 60.0 if boss else 34.0
@@ -130,6 +134,7 @@ func can_see_target(n: Node3D) -> bool:
 	return valid_prey(n) and world.clear_shot(self,n)
 
 func remember_position(point: Vector3) -> void:
+	wake_activity()
 	last_seen=point
 	memory=memory_limit()
 	search_elapsed=0.0
@@ -150,6 +155,7 @@ func attack_contact(n: Node3D,reach: float) -> bool:
 
 func find_prey() -> void:
 	if not can_acquire(): return
+	perception_scans+=1
 	var previous: Node3D=prey if is_instance_valid(prey) else null
 	var was_visible: bool=seen_now
 	seen_now=false
@@ -194,7 +200,7 @@ func path_direction(goal: Vector3, dt: float) -> Vector3:
 		path_revision=nav.revision
 		path_goal=goal
 		path_index = 0
-		repath = 0.65 + randf_range(0.0, 0.2)
+		repath = (ACTIVITY.IDLE_REPATH if distant_idle else 0.65) + randf_range(0.0, 0.2)
 	while path_index < path.size() and flat_delta(path[path_index]).length() < 0.38:
 		path_index += 1
 	if path_index < path.size():
@@ -215,16 +221,39 @@ func update_voice(dt: float) -> void:
 		if windup<=0.0 and recovery<=0.0 and stagger<=0.0:
 			voice_event("idle")
 
+func wake_activity() -> void:
+	if not distant_idle: return
+	distant_idle=false
+	target_scan=0.0
+	repath=0.0
+	activity.wake(animation)
+
+func update_activity() -> void:
+	# Never economize active encounters, bosses or network/legacy simulation.
+	var engaged: bool=boss or returning_home or memory>0.0 or chase_elapsed>0.0 or seen_now or is_instance_valid(prey) or is_instance_valid(raid_target) or is_instance_valid(barrier_target) or windup>0.0 or recovery>0.0 or stagger>0.0
+	var solo: bool=world.rules.survival_mode and not world.client_mode and not world.network.dedicated and world.remote_players.is_empty()
+	if engaged or not solo or not is_instance_valid(world.player):
+		wake_activity()
+		return
+	var offset: Vector3=world.player.global_position-global_position
+	var far: bool=ACTIVITY.far_idle(distant_idle,Vector2(offset.x,offset.z).length_squared(),sight_range,false)
+	if far: distant_idle=true
+	else: wake_activity()
+
 func _physics_process(dt: float) -> void:
 	if dead:
 		return
+	update_activity()
 	update_voice(dt)
 	# The cooldown starts after arriving home, rather than expiring on the way.
 	if not returning_home: disengage_cooldown=maxf(0.0,disengage_cooldown-dt)
-	target_scan-=dt
-	if target_scan<=0.0 and windup<=0.0:
-		find_prey()
-		target_scan=0.20+randf_range(0.0,0.12)
+	if distant_idle:
+		target_scan=0.0
+	else:
+		target_scan-=dt
+		if target_scan<=0.0 and windup<=0.0:
+			find_prey()
+			target_scan=0.20+randf_range(0.0,0.12)
 	var target: Vector3=last_seen
 	var delta := flat_delta(target)
 	var distance := delta.length()
@@ -327,6 +356,7 @@ func _physics_process(dt: float) -> void:
 	move_and_slide()
 	var measured_speed: float=flat_delta(old_position).length()/maxf(dt,0.001)
 	animation_motion.locomotion(zombie_kind,measured_speed,speed,body_height,dt,windup>0.0 or recovery>0.0 or stagger>0.0)
+	activity.step(animation,distant_idle,dt)
 	# Re-route if a visible target is behind a window, a corner or a physical obstacle.
 	if direction.length_squared()>0.04 and flat_delta(old_position).length()<surface_speed*dt*0.25:
 		stuck_time+=dt
@@ -369,6 +399,7 @@ func pick_hit(point: Vector3, attacker: String = "local") -> bool:
 func hit(amount: int, attacker: String = "local") -> void:
 	if dead or amount <= 0:
 		return
+	wake_activity()
 	hp = maxi(0, hp - amount)
 	if hp_bar != null:
 		hp_bar.scale.x = maxf(0.001, float(hp) / max_hp)

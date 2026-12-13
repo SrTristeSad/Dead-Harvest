@@ -90,6 +90,8 @@ var resource_remaining: Dictionary = {}
 const REGROWTH = preload("res://game/resource_regrowth.gd")
 const RESOURCE_DISTRIBUTION = preload("res://game/resource_distribution.gd")
 var resource_layout: int=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT
+const NATURE_MESHES = preload("res://game/nature_mesh_cache.gd")
+var nature_meshes := NATURE_MESHES.new()
 var dormant_resources: Dictionary = {}
 var planted_trees: Dictionary = {}
 var sapling_markers: Dictionary = {}
@@ -914,12 +916,8 @@ func make_woods(r: Rect2, dense: bool) -> void:
 
 func make_shrub(p: Vector3, radius: float) -> void:
 	var shrub := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius=radius
-	mesh.height=radius*1.15
-	mesh.radial_segments=7
-	mesh.rings=3
-	shrub.mesh=mesh
+	shrub.mesh=nature_meshes.mesh_for("shrub")
+	shrub.scale=Vector3.ONE*radius
 	shrub.material_override=color_mat(Color("49633a").lightened(layout.rng.randf_range(0.0,0.18)))
 	add_child(shrub)
 	shrub.position=p+Vector3(0,radius*0.36,0)
@@ -929,17 +927,14 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 	add_child(root)
 	root.position=p
 	var trunk := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius=0.15
-	cylinder.bottom_radius=0.27
-	cylinder.height=height*0.73
-	cylinder.radial_segments=7
-	trunk.mesh=cylinder
-	trunk.material_override=color_mat(Color("795a3e"))
+	var trunk_height: float=height*0.73
+	trunk.mesh=nature_meshes.mesh_for("trunk")
+	trunk.scale=Vector3(1,trunk_height/0.73,1)
+	trunk.material_override=nature_meshes.material_for(Color("795a3e"))
 	root.add_child(trunk)
-	trunk.position=Vector3(0,cylinder.height/2,0)
-	var center := p+Vector3(0,cylinder.height/2,0)
-	var trunk_size := Vector3(0.54,cylinder.height,0.54)
+	trunk.position=Vector3(0,trunk_height/2,0)
+	var center := p+Vector3(0,trunk_height/2,0)
+	var trunk_size := Vector3(0.54,trunk_height,0.54)
 	var tree_body := collider(root,center-p,trunk_size)
 	tree_body.set_meta("wood_source",true)
 	mark_solid(center,trunk_size)
@@ -950,25 +945,17 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 	if pine:
 		for i in range(3):
 			var crown := MeshInstance3D.new()
-			var cone := CylinderMesh.new()
-			cone.top_radius=0.0
-			cone.bottom_radius=height*(0.32-i*0.065)
-			cone.height=height*0.47
-			cone.radial_segments=8
-			crown.mesh=cone
-			crown.material_override=color_mat(tint.lightened(i*0.06))
+			crown.mesh=nature_meshes.mesh_for("pine%d" % i)
+			crown.scale=Vector3.ONE*height
+			crown.material_override=nature_meshes.material_for(tint.lightened(i*0.06))
 			root.add_child(crown)
 			crown.position=Vector3(0,height*(0.48+i*0.16),0)
 	else:
 		for offset in [Vector3.ZERO,Vector3(0.72,-0.25,0.1),Vector3(-0.55,-0.2,-0.4)]:
 			var crown := MeshInstance3D.new()
-			var sphere := SphereMesh.new()
-			sphere.radius=height*0.24
-			sphere.height=height*0.50
-			sphere.radial_segments=8
-			sphere.rings=4
-			crown.mesh=sphere
-			crown.material_override=color_mat(tint)
+			crown.mesh=nature_meshes.mesh_for("crown")
+			crown.scale=Vector3.ONE*height
+			crown.material_override=nature_meshes.material_for(tint)
 			root.add_child(crown)
 			crown.position=Vector3(0,height*0.79,0)+offset
 
@@ -977,13 +964,9 @@ func make_rock(p: Vector3, scale_value: float) -> void:
 	add_child(root)
 	root.position=p
 	var mesh := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius=scale_value*0.68
-	sphere.height=scale_value
-	sphere.radial_segments=6
-	sphere.rings=3
-	mesh.mesh=sphere
-	mesh.material_override=color_mat(Color("89918a"))
+	mesh.mesh=nature_meshes.mesh_for("stone")
+	mesh.scale=Vector3.ONE*scale_value
+	mesh.material_override=nature_meshes.material_for(Color("89918a"))
 	root.add_child(mesh)
 	mesh.position=Vector3(0,scale_value*0.37,0)
 	var size := Vector3(scale_value,scale_value*0.7,scale_value)
@@ -1154,13 +1137,8 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	var ore_rng := RandomNumberGenerator.new()
 	ore_rng.seed=hash(Vector2i(roundi(p.x*100),roundi(p.z*100)))
 	var rock := MeshInstance3D.new()
-	var shape := SphereMesh.new()
-	shape.radius=0.56
-	shape.height=0.72
-	shape.radial_segments=7
-	shape.rings=3
-	rock.mesh=shape
-	rock.material_override=color_mat(Color("302e2b") if kind=="coal" else Color("4d535b"))
+	rock.mesh=nature_meshes.mesh_for("mineral")
+	rock.material_override=nature_meshes.material_for(Color("302e2b") if kind=="coal" else Color("4d535b"))
 	n.add_child(rock)
 	rock.position=Vector3(0,0.36,0)
 	rock.rotation.y=ore_rng.randf_range(0,TAU)

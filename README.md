@@ -1,3 +1,9 @@
+# Dead Harvest 0.75 — Atividade dos zumbis e cenário
+
+**0.75:** zumbis comuns distantes e ociosos usam menos buscas de alvo e rotas de caminhada, com animações atualizadas cerca de 12 vezes por segundo. Aproximação do jogador, ruídos, dano e investigação restauram o ritmo normal; chefes, perseguições, retornos e ataques permanecem ativos. Física e colisões continuam em todos os ticks. Árvores, arbustos, pedras e bases de depósitos reutilizam oito malhas primitivas e materiais fixos de paleta; escala individual preserva a geometria original. Sem alteração de terreno, inventário, atributos, saves ou qualidade geométrica próxima.
+
+[Notas da versão 0.75](docs/CHANGELOG_0.75.md)
+
 # Dead Harvest 0.74 — Otimização da apresentação
 
 **0.74:** reduz o trabalho repetido na interface. Minimap atualizado aproximadamente 12 vezes por segundo, separado da simulação física. Mira redesenhada apenas quando seu estado visual muda; mira e disparos mantêm a precisão original. Reconciliação do inventário usa comparação exata dos campos relevantes e cópia profunda após mudanças; a rotina original continua responsável por todos os dados. Estilos reutilizados e detalhes do inventário atualizados somente quando abertos. Não há redução da frequência de física, combate ou IA.

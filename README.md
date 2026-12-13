@@ -2,6 +2,8 @@
 
 **0.79:** baús e porta-malas com busca por nome, filtros de categoria, ordenação, barra de capacidade e transferência de quantidade exata. Botões guardam todos os recursos ou retiram recursos filtrados, respeitando capacidade física e unidades do recipiente. Equipamentos continuam individuais e mantêm desgaste e munição carregada. Arrastar itens e formato de salvamento preservados.
 
+**Validação Godot 4.6.2:** 193 scripts verificados, zero falhas; 37 testes de regressão, 20 verificações de organização do armazenamento e 110 verificações de mundo aprovadas. [Execução confirmada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49181681400). Aparência e interação manual com mouse no Windows ainda pendentes.
+
 [Notas da versão 0.79](docs/CHANGELOG_0.79.md)
 
 # Dead Harvest 0.78 — Construção e encaixes

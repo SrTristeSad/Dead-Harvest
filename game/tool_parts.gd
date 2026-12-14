@@ -30,7 +30,11 @@ const FURNITURE_ASSEMBLY := {
 	"chest":{"part_plank":6},
 	"bed":{"part_plank":8},
 	"trough_feed":{"part_plank":4},
-	"trough_water":{"part_plank":3,"iron":2}
+	"trough_water":{"part_plank":3,"iron":2},
+	"table":{"part_plank":5},
+	"chair":{"part_plank":3},
+	"shelf":{"part_plank":7},
+	"sofa":{"part_plank":6,"hide":4}
 }
 
 static func raw_cost(key: String) -> Dictionary:

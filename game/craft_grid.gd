@@ -51,6 +51,8 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
 		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water"))
 	]
+	for kind in FURNITURE.DECOR_COSTS:
+		result.append(row("place_"+str(kind),str(FURNITURE.LABELS["furniture_"+kind]),"furniture_"+str(kind),"base",FURNITURE.recipe_cost(kind)))
 	for key in RULES.GEAR:
 		var r: Dictionary=RULES.GEAR[key]
 		var costs: Dictionary={}
@@ -66,7 +68,7 @@ static func catalogue() -> Array[Dictionary]:
 		result.append(row("assemble_"+str(key),"Montar "+str(info.name).to_lower(),"axe" if info.kind=="axe" else "tool","parts",TOOL_PARTS.ASSEMBLY[key],bool(info.bench)))
 	for kind in TOOL_PARTS.FURNITURE_ASSEMBLY:
 		var title: String=str(FURNITURE.LABELS["furniture_"+kind]).to_lower()
-		var icon: String=str({"bench":"bench","chest":"chest","bed":"bed","trough_feed":"farm","trough_water":"water"}[kind])
+		var icon: String=str({"bench":"bench","chest":"chest","bed":"bed","trough_feed":"farm","trough_water":"water"}.get(kind,"furniture_"+str(kind)))
 		result.append(row("assemble_furniture_"+str(kind),"Montar "+title,icon,"parts",TOOL_PARTS.FURNITURE_ASSEMBLY[kind]))
 	for tier in range(CARRY.RODS.PROFILES.size()):
 		var rod: Dictionary=CARRY.RODS.profile(tier)

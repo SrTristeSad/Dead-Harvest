@@ -1,6 +1,8 @@
 extends RefCounted
 ## Local furniture and durable storage. No world simulation while offline.
 const CAPACITY := 240
+const SHELF_CAPACITY := 120
+const DECOR_COSTS := {"table":{"wood":10},"chair":{"wood":6},"shelf":{"wood":14},"sofa":{"wood":12,"hide":4}}
 const LIMIT := 24
 const POWER = preload("res://game/power.gd")
 const NEEDS = preload("res://game/wildlife_needs.gd")
@@ -14,8 +16,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -215,7 +217,11 @@ func interaction_hint(hit: Dictionary) -> String:
 		var title: String="Cocho" if item.kind=="trough_feed" else "Bebedouro"
 		return "%s | %d/%d porções\nBotão direito: abastecer • Shift + botão direito: retirar" % [title,total(item.stock),NEEDS.CAPACITY] if distance<=3.5 else "Aproxime-se: "+title
 	var names := {"chest":"Baú","bed":"Cama","bench":"Bancada de trabalho","furnace":"Fornalha","generator":"Gerador","lamp":"Luminária","sprinkler":"Irrigador"}
-	var name: String=str(names.get(item.kind,"Móvel"))
+	var name: String=str(names.get(item.kind,LABELS.get("furniture_"+str(item.kind),"Móvel")))
+	if FURNITURE_ART.ORIGINALS.has(item.kind):
+		if distance>3.5: return "Aproxime-se: "+name
+		if item.kind=="shelf": return "%s • %d/%d unidades\nBotão direito: abrir estante | F4 desmontar" % [name,total(item.stock),SHELF_CAPACITY]
+		return name+" | Decoração • F4 desmontar"
 	if (item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5) or (item.kind=="chest" and distance>5.5):
 		return "Aproxime-se: "+name
 	var labels := {"chest":"abrir baú","bed":"definir renascimento","bench":"usar bancada","furnace":"usar fornalha","generator":"abastecer gerador","lamp":"ligar/desligar","sprinkler":"ligar/desligar"}
@@ -291,6 +297,7 @@ func placement_hit() -> Dictionary:
 	return w.get_world_3d().direct_space_state.intersect_ray(query)
 
 func piece_size(kind: String) -> Vector3:
+	if FURNITURE_ART.ORIGINALS.has(kind): return FURNITURE_ART.SIZES[kind]
 	match kind:
 		"chest": return Vector3(1.1,0.65,0.8)
 		"bench": return Vector3(1.4,1.0,0.8)
@@ -310,7 +317,9 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	var size: Vector3=piece_size(kind)
 	var body: StaticBody3D=w.collider(node,Vector3(0,size.y/2,0),size)
 	body.set_meta("furniture_index",pieces.size())
-	if kind=="chest":
+	if FURNITURE_ART.ORIGINALS.has(kind):
+		FURNITURE_ART.attach(node,kind)
+	elif kind=="chest":
 		FURNITURE_ART.attach(node,kind)
 	elif kind=="bench":
 		FURNITURE_ART.attach(node,kind)
@@ -366,6 +375,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	label.pixel_size=0.004
 	label.font_size=32
 	label.text="BAU | F2" if kind=="chest" else ("BANCADA | F8" if kind=="bench" else ("FORNALHA | F9" if kind=="furnace" else "CAMA | F3"))
+	if FURNITURE_ART.ORIGINALS.has(kind): label.text=str(LABELS["furniture_"+kind]).to_upper()
 	if kind=="generator": label.text="GERADOR | F11"
 	if kind=="lamp": label.text="LUMINARIA | F12"
 	if kind=="sprinkler": label.text="IRRIGADOR | SHIFT+F12"
@@ -392,7 +402,8 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 		w.message("Aproxime-se do móvel")
 		return
 	match kind:
-		"chest": open(index)
+		"chest","shelf": open(index)
+		"table","chair","sofa": w.message(str(LABELS["furniture_"+kind])+" | Móvel decorativo. F4 desmonta.")
 		"trough_feed","trough_water": use_trough(item,alternate)
 		"generator","lamp","sprinkler": use_power(index)
 		"bench":
@@ -423,6 +434,7 @@ func use(kind: String) -> void:
 		w.message(survival.fabricate("place_"+kind))
 
 static func recipe_cost(kind: String) -> Dictionary:
+	if DECOR_COSTS.has(kind): return DECOR_COSTS[kind].duplicate()
 	if POWER.COSTS.has(kind): return POWER.COSTS[kind].duplicate()
 	match kind:
 		"chest","bench": return {"wood":12}
@@ -673,8 +685,9 @@ func dismantle() -> void:
 	if item.kind=="furnace": pack.stone=int(pack.get("stone",0))+10
 	elif item.kind in ["generator","lamp","sprinkler"]:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
-	elif item.kind in ["trough_feed","trough_water"]:
+	elif item.kind in ["trough_feed","trough_water"] or DECOR_COSTS.has(item.kind):
 		for key in recipe_cost(item.kind): pack[key]=int(pack.get(key,0))+floori(float(recipe_cost(item.kind)[key])/2.0)
+		if pack.has("carry_slots"): CARRY.sync(pack)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
 	w.structure_sound("break",item.at)
 	if w.interaction_highlight.focused==item.node: w.interaction_highlight.clear()
@@ -731,7 +744,7 @@ func open_vehicle() -> void:
 	open_storage(true)
 
 func open(index: int) -> void:
-	if survival.market_open or index<0 or index>=pieces.size() or pieces[index].kind!="chest": return
+	if survival.market_open or index<0 or index>=pieces.size() or not is_storage_kind(str(pieces[index].kind)): return
 	selected_car=null
 	selected_chest=index
 	selected_chest_node=pieces[index].node
@@ -744,9 +757,9 @@ func chest_access() -> bool:
 	if not is_instance_valid(selected_chest_node) or not is_instance_valid(w.player) or is_instance_valid(w.player.car) or w.rules.living("local").is_empty(): return false
 	# Resolve by node, not array position: dismantling another piece can shift indices.
 	for i in range(pieces.size()):
-		if pieces[i].node==selected_chest_node and pieces[i].kind=="chest":
+		if pieces[i].node==selected_chest_node and is_storage_kind(str(pieces[i].kind)):
 			selected_chest=i
-			return w.player.global_position.distance_to(pieces[i].at)<=5.5
+			return w.player.global_position.distance_to(pieces[i].at)<=(3.5 if pieces[i].kind=="shelf" else 5.5)
 	return false
 
 func open_storage(vehicle: bool) -> void:
@@ -775,7 +788,7 @@ func open_storage(vehicle: bool) -> void:
 	var header := HBoxContainer.new()
 	col.add_child(header)
 	var title := Label.new()
-	title.text="PORTA-MALAS" if vehicle else "BAÚ"
+	title.text="PORTA-MALAS" if vehicle else ("ESTANTE" if pieces[selected_chest].kind=="shelf" else "BAÚ")
 	title.add_theme_font_size_override("font_size",24)
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -938,7 +951,7 @@ func update_ui() -> void:
 	if vehicle and not vehicle_access(): return
 	if not vehicle and (survival.active_shop!="storage" or not chest_access()): return
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
-	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else CAPACITY
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
 	var pack: Dictionary=survival.world.rules.living("local")
 	CARRY.sync(pack)
 	var occupied: int=pack.carry_slots.size()-pack.carry_slots.count("")
@@ -972,7 +985,7 @@ func move_resources(deposit: bool) -> void:
 	var vehicle: bool=survival.active_shop=="vehicle_storage"
 	var pack: Dictionary=survival.world.rules.living("local")
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
-	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else CAPACITY
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
 	var keys: Array[String]=[]
 	if deposit:
 		for key in KEYS: keys.append(key)
@@ -1019,7 +1032,7 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 	if not vehicle and (survival.active_shop!="storage" or not chest_access()): return
 	var pack: Dictionary=survival.world.rules.living("local")
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
-	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else CAPACITY
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
 	CARRY.sync(pack)
 	var current: Array[Dictionary]=player_cards(pack) if deposit else visible_stock(stock_cards(stock))
 	if card not in current or card.kind=="empty":
@@ -1057,7 +1070,7 @@ func record() -> Dictionary:
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
-		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water"] and pieces.size()<LIMIT:
+		if item.size()>=3 and (item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water"] or DECOR_COSTS.has(item[0])) and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2],posmod(int(item[8]),4) if item.size()>8 else 0)
 			if item[0]=="trough_water" and item.size()>9: pieces.back().rain_fill=clampf(float(item[9]),0.0,0.999999)
 			if item[0]=="furnace" and item.size()>=5:
@@ -1134,3 +1147,9 @@ static func craft_item(pack: Dictionary,kind: String,drop: Callable=Callable(),a
 	if not drop.is_valid() or not bool(drop.call({output:1})): return "Sem espaço no inventário ou no chão"
 	CARRY.try_change(pack,changes)
 	return "Fabricado: "+str(LABELS[output])+" | no chão"
+
+static func is_storage_kind(kind: String) -> bool:
+	return kind in ["chest","shelf"]
+
+static func storage_capacity(kind: String) -> int:
+	return SHELF_CAPACITY if kind=="shelf" else (CAPACITY if kind=="chest" else 0)

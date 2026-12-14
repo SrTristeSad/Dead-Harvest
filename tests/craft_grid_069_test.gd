@@ -143,7 +143,7 @@ func _initialize() -> void:
 		for i in range(int(materials.wood)>>1):
 			assert(rules.craft_component("carpenter_"+str(kind),"part_plank").contains("inventário"))
 		assert(FURNITURE.craft_item(carpenter,str(kind),Callable(),true).contains("inventário"))
-		assert(int(carpenter.get("furniture_"+str(kind),0))==1 and carpenter.part_plank==0 and carpenter.wood==0 and int(carpenter.get("iron",0))==0)
+		assert(int(carpenter.get("furniture_"+str(kind),0))==1 and carpenter.part_plank==0 and carpenter.wood==0 and int(carpenter.get("iron",0))==0 and int(carpenter.get("hide",0))==0)
 		assert(FURNITURE.craft_item(carpenter,str(kind),Callable(),true).contains("insuficientes"))
 	var timing=preload("res://game/workbench_timing.gd")
 	assert(timing.duration({"wood":2},1)>=0.85 and timing.duration({"wood":2},100)<=1.65)

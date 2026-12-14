@@ -6,8 +6,20 @@ const SIZES := {
 	"bed":Vector3(0.95,0.48,1.8),"furnace":Vector3(1.1,1.2,1.1),
 	"generator":Vector3(1.2,0.9,0.85),"lamp":Vector3(0.38,2.2,0.38),
 	"sprinkler":Vector3(0.48,0.85,0.48),"trough_feed":Vector3(1.65,0.65,0.85),
-	"trough_water":Vector3(1.65,0.65,0.85)
+	"trough_water":Vector3(1.65,0.65,0.85),
+	"table":Vector3(1.5,0.85,0.95),
+	"chair":Vector3(0.58,0.95,0.62),
+	"shelf":Vector3(0.92,1.65,0.46),
+	"sofa":Vector3(1.85,0.95,0.86)
 }
+# Original furniture kit already bundled in the repository.
+const ORIGINALS := {
+	"table":"res://assets/furniture/table.glb",
+	"chair":"res://assets/furniture/chair.glb",
+	"shelf":"res://assets/furniture/bookcaseOpen.glb",
+	"sofa":"res://assets/furniture/loungeSofa.glb"
+}
+static var original_cache: Dictionary={}
 const WOOD := Color("8f6946")
 const DARK := Color("62472f")
 const EDGE := Color("b58a5c")
@@ -37,6 +49,9 @@ static func add_part(parent: Node3D,at: Vector3,size: Vector3,tint: Color,factor
 
 static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3=Vector3.ZERO,ghost: Material=null) -> void:
 	if not SIZES.has(kind): return
+	if ORIGINALS.has(kind):
+		attach_original(parent,kind,factor,offset,ghost)
+		return
 	var parts: Array=[]
 	match kind:
 		"bench":
@@ -114,3 +129,57 @@ static func decorate_workbench(parent: Node3D) -> void:
 	var handle: MeshInstance3D=add_part(detail,Vector3(0.20,1.027,0.19),Vector3(0.045,0.26,0.045),EDGE,1.0,Vector3.ZERO,null,true)
 	handle.rotation.z=PI/2.0
 	add_part(detail,Vector3(0.32,1.045,0.19),Vector3(0.09,0.09,0.16),DARK,1.0,Vector3.ZERO)
+
+# Copy only the render meshes and their local transforms. The original assets
+# remain untouched, and no imported colliders or scripts enter the game.
+static func collect_original(node: Node,pose: Transform3D,records: Array) -> void:
+	var local_pose: Transform3D=pose
+	if node is Node3D: local_pose=pose*node.transform
+	if node is MeshInstance3D and node.mesh!=null:
+		var materials: Array[Material]=[]
+		for i in range(node.mesh.get_surface_count()): materials.append(node.get_active_material(i))
+		records.append({"mesh":node.mesh,"pose":local_pose,"materials":materials})
+	for child in node.get_children(): collect_original(child,local_pose,records)
+
+static func original_record(kind: String) -> Dictionary:
+	if original_cache.has(kind): return original_cache[kind]
+	if not ORIGINALS.has(kind): return {}
+	var scene: PackedScene=load(ORIGINALS[kind]) as PackedScene
+	if scene==null: return {}
+	var source: Node=scene.instantiate()
+	var records: Array=[]
+	collect_original(source,Transform3D.IDENTITY,records)
+	source.free()
+	if records.is_empty(): return {}
+	var bounds: AABB=records[0].pose*records[0].mesh.get_aabb()
+	for entry in records: bounds=bounds.merge(entry.pose*entry.mesh.get_aabb())
+	if not bounds.size.is_finite() or bounds.size.x<=0.001 or bounds.size.y<=0.001 or bounds.size.z<=0.001: return {}
+	var envelope: Vector3=SIZES[kind]
+	var fit: float=minf(envelope.x/bounds.size.x,minf(envelope.y/bounds.size.y,envelope.z/bounds.size.z))
+	var center: Vector3=bounds.get_center()
+	var result: Dictionary={"meshes":records,"size":bounds.size*fit,"fit":fit,"origin":Vector3(center.x,bounds.position.y,center.z)}
+	original_cache[kind]=result
+	return result
+
+static func attach_original(parent: Node3D,kind: String,factor: float,offset: Vector3,ghost: Material=null) -> void:
+	var record: Dictionary=original_record(kind)
+	if record.is_empty(): return
+	var root:=Node3D.new()
+	root.name="OriginalFurniture"
+	root.set_meta("source_model",ORIGINALS[kind])
+	root.set_meta("model_size",record.size*factor)
+	parent.add_child(root)
+	root.position=offset
+	var fit: float=float(record.fit)*factor
+	var frame:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*fit),-Vector3(record.origin)*fit)
+	for entry in record.meshes:
+		var display:=MeshInstance3D.new()
+		display.mesh=entry.mesh
+		root.add_child(display)
+		display.transform=frame*entry.pose
+		if ghost!=null:
+			display.material_override=ghost
+			display.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			for i in range(entry.materials.size()):
+				if entry.materials[i]!=null: display.set_surface_override_material(i,entry.materials[i])

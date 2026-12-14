@@ -495,6 +495,20 @@ func run() -> void:
 	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
 	var saved_furniture_payload: Dictionary={"furniture_bench":1}
 	world.spawn_loot_crate(Vector3(1.2,0,0.4),saved_furniture_payload,0.0)
+	var decor=world.survival.furniture
+	var shelf_at: Vector3=world.player.global_position+Vector3(1.5,-0.9,0)
+	decor.add_piece("shelf",shelf_at,{"wood":120},2)
+	decor.open(3)
+	check(world.survival.active_shop=="storage" and decor.capacity_bar.max_value==120 and decor.capacity_bar.value==120,"original shelf opens a functional smaller storage")
+	var wood_before_full_shelf: int=int(player_state.wood)
+	decor.move_resources(true)
+	check(player_state.wood==wood_before_full_shelf and decor.total(decor.pieces[3].stock)==120,"full shelf refuses excess deposit")
+	world.survival.close_market()
+	decor.add_piece("table",Vector3(20,0.2,20),{},1)
+	decor.add_piece("chair",Vector3(22,0.2,20),{},3)
+	decor.add_piece("sofa",Vector3(24,0.2,20),{},2)
+	for index in range(3,7):
+		check(is_instance_valid(decor.pieces[index].node.get_node_or_null("OriginalFurniture")),"installed decor uses original mesh")
 	player_state.furniture_bed=1
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
@@ -549,7 +563,10 @@ func run() -> void:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
 	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "selected pickaxe restored through physical inventory")
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
-	check(world.survival.furniture.pieces.size() == 3, "station and chest count restored")
+	check(world.survival.furniture.pieces.size() == 7, "station, storage and decorative furniture count restored")
+	check(world.survival.furniture.pieces[3].kind=="shelf" and world.survival.furniture.pieces[3].stock.wood==120 and world.survival.furniture.pieces[3].turn==2,"shelf contents and orientation restored")
+	for index in range(3,7):
+		check(is_instance_valid(world.survival.furniture.pieces[index].node.get_node_or_null("OriginalFurniture")),"restored decor retains original model")
 	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")
 	check(world.survival.furniture.pieces[0].turn==1 and is_equal_approx(world.survival.furniture.pieces[0].node.rotation.y,PI/2.0),"rotated bench restored")
 	check(world.survival.furniture.pieces[1].stock.ammo == 9 and world.survival.furniture.pieces[1].stock.steel == 2, "chest contents restored")

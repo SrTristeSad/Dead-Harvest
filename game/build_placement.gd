@@ -7,17 +7,17 @@ const VALID_COLOR := Color(0.18,0.95,0.70,0.96)
 const INVALID_COLOR := Color(1.0,0.28,0.20,0.96)
 
 static func is_edge(kind: int) -> bool:
-	return kind in [0,1] or kind>=5
+	return BUILD.is_edge(kind)
 
 static func slab_height(kind: int,level: int) -> int:
-	return level+(1 if kind==3 else 0)
+	return level+(1 if BUILD.is_roof(kind) else 0)
 
 # When aiming at a slab at the selected level, honor its explicit cell.
 # The chosen Q rotation is preserved, including the hinge direction.
 # Aiming near the opposite parallel edge chooses its equivalent adjacent cell.
 static func snap_on_slab(point: Vector3,kind: int,turn: int,level: int,slab_cell: Vector2i,source_kind: int,source_level: int) -> Vector2i:
 	var surface: int=slab_height(source_kind,source_level)
-	if kind in [2,3] and slab_height(kind,level)==surface:
+	if (kind==2 or BUILD.is_roof(kind)) and slab_height(kind,level)==surface:
 		return BUILD.slab_extension(point,slab_cell)
 	if is_edge(kind) and level==surface:
 		var normal: Vector2i=BUILD.edge(Vector2i.ZERO,turn)
@@ -40,7 +40,7 @@ static func material_text(kind: int,state: Dictionary,material: int=0) -> String
 	return " | ".join(parts)
 
 static func support_text(kind: int,level: int,walls: int,has_slab: bool) -> String:
-	if kind==3 or (kind==2 and level>0):
+	if BUILD.is_roof(kind) or (kind==2 and level>0):
 		return "Apoio: %d/2 paredes próprias" % mini(walls,2)
 	if level>0: return "Apoio: piso presente" if has_slab else "Apoio: precisa de piso neste andar"
 	return ""
@@ -77,3 +77,13 @@ static func guide_lines(cell: Vector2i,kind: int,turn: int,level: int) -> Packed
 		var side: Vector3=direction.cross(Vector3.UP)*0.35
 		result.append_array(PackedVector3Array([tail,tip,tip,tip-direction*0.45+side,tip,tip-direction*0.45-side]))
 	return result
+
+# Aim at a wall top to choose the supported room on either side.
+# Prefer a room with enough supports and an empty ceiling slot.
+static func roof_candidates(source_cell: Vector2i,source_turn: int) -> Array[Vector2i]:
+	return [source_cell,BUILD.edge(source_cell,source_turn)-source_cell]
+
+static func roof_snap_score(point: Vector3,cell: Vector2i,wall_count: int,occupied: bool) -> float:
+	var center: Vector3=BUILD.center(cell)
+	var distance: float=Vector2(point.x-center.x,point.z-center.z).length()
+	return float(wall_count)*10.0-distance-(100.0 if occupied else 0.0)

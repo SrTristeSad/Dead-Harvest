@@ -1,6 +1,12 @@
+# Dead Harvest 0.89.1 — Integração visual refinada
+
+**0.89.1:** pivôs de rodas normalizados, mochila da prévia vinculada ao equipamento real e validação obrigatória dos 13 modelos quando o pacote está instalado. O ZIP de assets 0.89 continua compatível. Código publicado; teste visual com os modelos instalados pendente.
+
+[Notas da versão 0.89.1](docs/CHANGELOG_0.89.1.md)
+
 # Dead Harvest 0.89 — Atualização visual
 
-**0.89:** integração opcional de oito infectados modulares, três veículos RGS Dev e prévia 3D do sobrevivente no inventário. Os binários CC0 preparados estão em um pacote externo; extraia-o na raiz do projeto (`assets/visual_upgrade/`). O jogo mantém os modelos antigos quando o pacote não está instalado ou falha na compatibilidade. Teste visual dos novos modelos pendente.
+**0.89:** integração opcional de oito infectados modulares, três veículos RGS Dev e prévia 3D do sobrevivente no inventário. Os binários CC0 preparados estão em um pacote externo; extraia-o na raiz do projeto (`assets/visual_upgrade/`). O jogo mantém os modelos antigos quando o pacote não está instalado ou falha na compatibilidade. [Validação automática do código 0.89 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49194323944). Teste visual dos novos modelos pendente.
 
 [Instalação e notas da versão 0.89](docs/CHANGELOG_0.89.md)
 

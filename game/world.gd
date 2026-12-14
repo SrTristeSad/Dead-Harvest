@@ -2521,7 +2521,9 @@ func refresh() -> void:
 		if is_instance_valid(player.car):
 			var car_size: Vector3=player.car.get_meta("size")
 			foot_offset=car_size.y/2.0
-		if terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
+		if player.swimming:
+			ammo_text+=" | NADANDO"
+		elif terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
 			ammo_text+=" | AGUA: velocidade reduzida"
 	var detailed: bool=rules.survival_mode and is_instance_valid(survival) and is_instance_valid(survival_hud)
 	health_bar.visible=not detailed
@@ -2550,6 +2552,8 @@ func refresh() -> void:
 				equipment={"name":RULES.item_name(item),"detail":"P: pescar" if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
 			elif not player.empty_hand and bool(data.gun_owned):
 				equipment={"name":str(INVENTORY.WEAPON_NAMES.get(data.weapon,data.weapon)),"detail":ammo_text}
+			if player.swimming and not str(equipment.detail).contains("NADANDO"):
+				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"NADANDO"
 			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
 				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
 		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)
@@ -2570,7 +2574,7 @@ func make_map_texture() -> void:
 			var h := terrain.height_at(point.x,point.y)
 			color=color.lightened(clampf(h/30.0,0,0.35))
 			var depth := terrain.water_depth(point.x,point.y)
-			if depth>0.0: color=Color("459aaa").lerp(Color("256784"),clampf(depth/0.86,0,1))
+			if depth>0.0: color=Color("459aaa").lerp(Color("256784"),clampf(depth/4.0,0,1))
 			elif h<0.0: color=Color("b8b08b")
 			elif road_mask!=null:
 				var road := road_mask.get_pixel(x*4+2,z*4+2).r

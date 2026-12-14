@@ -12,6 +12,11 @@ const ZOMBIES := {
 }
 const CARS := ["sedan","hatchback","pickup"]
 const REQUIRED := ["Idle","Walk","Run","Run_Arms","Idle_Attack","Punch","HitReact","Death"]
+const PAINTS := [Color("687c80"),Color("8b8065"),Color("586b52"),Color("815b4d"),Color("a4a69b"),Color("555b60")]
+# RGS source materials are named explicitly; never repaint glass or light lenses.
+const BODY_PAINT := ["body grey","body dark yellow","body dark green"]
+var car_materials: Dictionary={}
+
 
 static func zombie_path(kind: String, at: Vector3) -> String:
 	var choices: Array=ZOMBIES.get(kind,ZOMBIES.common)
@@ -121,3 +126,86 @@ static func show_survivor_pack(art: Node3D,pack_tier: int) -> int:
 			mesh.visible=pack_tier>0
 			count+=1
 	return count
+
+# Stable list order is recorded in the existing car save array. Color does
+# not change when a car is moved, saved or restored; no RNG or schema change.
+static func paint_index(ordinal: int,car_index: int) -> int:
+	return posmod(ordinal+car_index*2,PAINTS.size())
+
+func finish_car(art: Node3D,variant: int) -> int:
+	if not is_instance_valid(art): return 0
+	var changed: int=0
+	var shade: int=posmod(variant,PAINTS.size())
+	for child in art.find_children("*","MeshInstance3D",true,false):
+		var mesh: MeshInstance3D=child
+		if mesh.mesh==null: continue
+		for i in range(mesh.mesh.get_surface_count()):
+			var source: Material=mesh.get_active_material(i)
+			if not source is StandardMaterial3D: continue
+			var original: StandardMaterial3D=source
+			var name: String=original.resource_name.to_lower().replace("_"," ").strip_edges()
+			var paint: bool=name in BODY_PAINT
+			if not paint and name not in ["body white","body black","wheels","tires"]: continue
+			var key: String="%d:%d" % [original.get_instance_id(),shade if paint else -1]
+			if not car_materials.has(key):
+				var finish: StandardMaterial3D=original.duplicate()
+				if paint:
+					finish.albedo_color=PAINTS[shade]
+					finish.roughness=0.82
+					finish.metallic=0.16
+				else:
+					var dust: Color=Color("827661")
+					finish.albedo_color=original.albedo_color.lerp(dust,0.10 if name=="body white" else 0.13)
+					finish.roughness=0.90
+				car_materials[key]=finish
+			mesh.set_surface_override_material(i,car_materials[key])
+			changed+=1
+	return changed
+
+static func expected_asset_paths() -> Array[String]:
+	var result: Array[String]=[]
+	for kind in ZOMBIES:
+		for file in ZOMBIES[kind]:
+			var path: String=CHAR_ROOT+str(file)+".glb"
+			if path not in result: result.append(path)
+	for i in range(CARS.size()): result.append(car_path(i))
+	result.append(SURVIVOR)
+	result.append(CHAR_ROOT+"survivor_f.glb")
+	return result
+
+# Explicit offline validation only, never hash large models every frame.
+# Accept both the original 0.89 and compact 0.89.2 manifests.
+static func manifest_errors() -> PackedStringArray:
+	var errors := PackedStringArray()
+	var manifest_path: String="res://assets/visual_upgrade/manifest.json"
+	if not FileAccess.file_exists(manifest_path):
+		errors.append("Manifesto ausente")
+		return errors
+	var records: Variant=JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+	if not records is Array:
+		errors.append("Manifesto inválido")
+		return errors
+	var expected: Array[String]=expected_asset_paths()
+	var seen: Array[String]=[]
+	for record in records:
+		if not record is Dictionary:
+			errors.append("Entrada inválida")
+			continue
+		var path: String="res://"+str(record.get("file",""))
+		if path not in expected or path in seen:
+			errors.append("Arquivo inesperado ou duplicado: "+path)
+			continue
+		seen.append(path)
+		if not FileAccess.file_exists(path):
+			errors.append("Arquivo ausente: "+path)
+			continue
+		var file := FileAccess.open(path,FileAccess.READ)
+		if file==null or file.get_length()!=int(record.get("bytes",-1)):
+			errors.append("Tamanho incorreto: "+path)
+			continue
+		file.close()
+		if FileAccess.get_sha256(path)!=str(record.get("sha256","")):
+			errors.append("SHA-256 incorreto: "+path)
+	for path in expected:
+		if path not in seen: errors.append("Sem registro: "+path)
+	return errors

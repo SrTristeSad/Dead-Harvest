@@ -1699,9 +1699,14 @@ func mob_dead(a, killer: String) -> void:
 	else:
 		rules.zombie(killer, 0, int(a.reward_xp))
 		if not a.get_meta("raid",false) and not a.has_meta("exploration_event_id"): pending.append({"type":"mob","time":ZOMBIE_RESPAWN})
+		var cloth_dropped: bool=false
+		if rules.survival_mode and not client_mode:
+			var cloth_amount: int=int({"common":2,"runner":1,"hunter":2,"brute":3}.get(a.zombie_kind,0))
+			if cloth_amount>0:
+				cloth_dropped=drop_harvest_overflow(a.global_position,"cloth",cloth_amount)
 		if killer == "local":
 			if is_instance_valid(survival): survival.objectives.kills+=1
-			message("%s eliminado | +%d XP" % [a.type_label,a.reward_xp])
+			message("%s eliminado | +%d XP%s" % [a.type_label,a.reward_xp," | tecido no chão" if cloth_dropped else ""])
 	refresh()
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
 	if safe>0 or amount<=0: return

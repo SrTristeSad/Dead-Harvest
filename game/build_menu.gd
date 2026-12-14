@@ -1,0 +1,154 @@
+extends CanvasLayer
+const BUILD = preload("res://game/build_layout.gd")
+const UI = preload("res://game/ui_identity.gd")
+const GUIDE = preload("res://game/build_placement.gd")
+var world
+var opened: bool=false
+var panel: Control
+var material_buttons: Array[Button]=[]
+var level_buttons: Array[Button]=[]
+var piece_buttons: Array[Button]=[]
+var material: int=0
+var floor_level: int=0
+var auto_snap: CheckButton
+
+func setup(w) -> void:
+	world=w
+	layer=25
+	panel=Control.new()
+	UI.apply(panel)
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var backdrop := ColorRect.new()
+	backdrop.color=Color(0.02,0.035,0.025,0.70)
+	panel.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	panel.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size=Vector2(660,0)
+	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,12.0,8))
+	center.add_child(frame)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",7)
+	frame.add_child(column)
+	var heading := HBoxContainer.new()
+	column.add_child(heading)
+	var title := Label.new()
+	title.text="CONSTRUÇÃO"
+	title.add_theme_font_size_override("font_size",22)
+	title.add_theme_color_override("font_color",UI.ACCENT)
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	var cancel := Button.new()
+	cancel.text="Sair (Esc)"
+	cancel.pressed.connect(close.bind(true))
+	heading.add_child(cancel)
+	var materials := HBoxContainer.new()
+	column.add_child(materials)
+	for i in range(BUILD.MATERIAL_NAMES.size()):
+		var button := Button.new()
+		button.text=BUILD.MATERIAL_NAMES[i]
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y=34
+		button.toggle_mode=true
+		button.pressed.connect(select_material.bind(i))
+		materials.add_child(button)
+		material_buttons.append(button)
+	var levels := HBoxContainer.new()
+	column.add_child(levels)
+	for i in range(BUILD.MAX_LEVEL+1):
+		var button := Button.new()
+		button.text="Térreo" if i==0 else "Andar %d" % (i+1)
+		button.toggle_mode=true
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.pressed.connect(select_level.bind(i))
+		levels.add_child(button)
+		level_buttons.append(button)
+	var grid := GridContainer.new()
+	grid.columns=4
+	grid.add_theme_constant_override("h_separation",5)
+	grid.add_theme_constant_override("v_separation",5)
+	column.add_child(grid)
+	for i in range(BUILD.NAMES.size()):
+		var button := Button.new()
+		button.custom_minimum_size=Vector2(155,60)
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size",13)
+		button.pressed.connect(choose.bind(i))
+		grid.add_child(button)
+		piece_buttons.append(button)
+	auto_snap=CheckButton.new()
+	auto_snap.text="Encaixe automático nas bordas do piso"
+	auto_snap.button_pressed=true
+	column.add_child(auto_snap)
+	var tip := Label.new()
+	tip.text="Escolha a peça e mire • Clique esquerdo coloca • Botão direito troca peça • Q gira"
+	tip.add_theme_font_size_override("font_size",13)
+	column.add_child(tip)
+	panel.hide()
+
+func open() -> void:
+	if opened or not is_instance_valid(world.player) or is_instance_valid(world.player.car) or world.player.swimming or world.player.aquatic.underwater: return
+	if world.rules.living("local").is_empty(): return
+	var p=world.player
+	opened=true
+	material=clampi(p.build_material,0,2)
+	floor_level=p.build_level if p.build_mode else clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
+	auto_snap.set_pressed_no_signal(p.build_auto_snap)
+	p.preview_tap=false
+	world.hide_build_preview()
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	panel.show()
+	refresh()
+
+func close(cancel: bool=false) -> void:
+	if not opened: return
+	opened=false
+	panel.hide()
+	if is_instance_valid(world.player):
+		if cancel: world.player.build_mode=false
+		world.player.suppress_attack_until_release=true
+		world.player.suppress_support_until_release=true
+		world.player.right_interaction_consumed=true
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func select_material(value: int) -> void:
+	material=clampi(value,0,2)
+	refresh()
+
+func select_level(value: int) -> void:
+	floor_level=clampi(value,0,BUILD.MAX_LEVEL)
+	refresh()
+
+func refresh() -> void:
+	var state: Dictionary=world.rules.living("local")
+	for i in range(material_buttons.size()):
+		material_buttons[i].set_pressed_no_signal(i==material)
+	for i in range(level_buttons.size()):
+		level_buttons[i].set_pressed_no_signal(i==floor_level)
+	for i in range(piece_buttons.size()):
+		var m: int=BUILD.normalize_material(i,material)
+		var button: Button=piece_buttons[i]
+		button.text="%s\n%s" % [BUILD.NAMES[i],BUILD.cost_text(i,m)]
+		button.tooltip_text=GUIDE.material_text(i,state,m)
+		button.disabled=not BUILD.valid(Vector2i.ZERO,i,0,floor_level) or m!=material
+		var enough: bool=true
+		var cost: Dictionary=BUILD.material_costs(i,m)
+		for key in cost:
+			if int(state.get(key,0))<int(cost[key]): enough=false
+		button.modulate=Color.WHITE if enough else Color("d1b19a")
+		if not enough: button.tooltip_text+=" | Materiais insuficientes"
+
+func choose(kind: int) -> void:
+	if not opened or kind<0 or kind>=piece_buttons.size() or piece_buttons[kind].disabled: return
+	var p=world.player
+	p.build_mode=true
+	p.build_kind=kind
+	p.build_material=BUILD.normalize_material(kind,material)
+	p.build_level=floor_level
+	p.build_turn=posmod(roundi(p.rotation.y/(PI/2.0)),4)
+	p.build_auto_snap=auto_snap.button_pressed
+	close(false)
+	world.refresh()

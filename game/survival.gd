@@ -713,7 +713,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(node): camp_records.append(node.position)
 	var cars: Array=[]
 	for car in world.cars:
-		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true)])
+		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1))])
 	var ores: Array=[]
 	for ore in world.deposits:
 		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
@@ -784,7 +784,8 @@ func restore(record: Dictionary) -> void:
 	saplings=clampi(int(record.get("saplings",0)),0,REGROWTH.MAX_SAPLINGS)
 	world.restore_resources(record.get("resource_remaining",{}),record.get("dormant_resources",{}),record.get("planted_trees",{}))
 	for item in record.cars:
-		var car: Node3D=world.spawn_car(item[0],int(item[2]))
+		var car: Node3D=world.spawn_car(item[0],int(item[2]),int(item[6]) if item.size()>6 else -1)
+		if item.size()>5: car.set_meta("salvage_left",clampi(int(item[5]),1,world.VEHICLE_SURVIVAL.salvage_hits(int(item[2]))))
 		car.rotation.y=float(item[1])
 		if item.size()>3: car.set_meta("fuel",clampf(float(item[3]),0.0,100.0))
 		if item.size()>4 and item[4] is Dictionary: car.set_meta("cargo",FURNITURE.clean_stock(item[4]))

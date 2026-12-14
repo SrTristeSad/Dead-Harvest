@@ -1,6 +1,8 @@
 extends Node3D
 ## Offline wildlife population. No placeholder meshes when original assets are missing.
 const ACTOR = preload("res://game/wildlife_actor.gd")
+const WILDLIFE_AUDIO = preload("res://game/wildlife_audio.gd")
+var wildlife_audio: Node3D
 const INFECTED_ART = preload("res://game/wildlife_infected.gd")
 var infection_mottling: NoiseTexture2D
 const ROOT := "res://assets/wildlife/"
@@ -175,6 +177,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	animal.infection_changed.connect(_on_infection)
 	animal.attack_requested.connect(_on_attack.bind(animal))
 	animal.blood_trace.connect(add_blood_mark)
+	animal.wildlife_sound.connect(on_wildlife_sound)
 	animals.append(animal)
 	return animal
 
@@ -605,3 +608,10 @@ func tick_blood_marks(delta: float) -> void:
 		if float(entry.left)<=0.0 or not is_instance_valid(entry.node):
 			if is_instance_valid(entry.node): entry.node.queue_free()
 			blood_marks.remove_at(i)
+
+func on_wildlife_sound(event: String, animal: Node3D) -> void:
+	if not is_instance_valid(world) or not is_instance_valid(world.player): return
+	if not is_instance_valid(wildlife_audio):
+		wildlife_audio=WILDLIFE_AUDIO.new()
+		add_child(wildlife_audio)
+	wildlife_audio.call("emit_sound",event,str(animal.get("species")),bool(animal.get("infected")),animal.global_position,world.player.global_position)

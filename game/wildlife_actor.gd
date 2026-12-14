@@ -2,6 +2,9 @@ extends CharacterBody3D
 ## Reusable wildlife actor. Model scenes are injected by the spawner.
 signal attack_requested(target: Node3D, damage: int)
 signal died(animal: Node3D)
+signal wildlife_sound(event: String, animal: Node3D)
+const WILDLIFE_AUDIO = preload("res://game/wildlife_audio.gd")
+var step_distance: float=0.0
 signal blood_trace(point: Vector3, contaminated: bool)
 const TRACE_SECONDS := 24.0
 var trace_left: float = 0.0
@@ -234,6 +237,7 @@ func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false
 		following=false
 		guide_direction=Vector3.ZERO
 	hp=maxi(0,hp-amount)
+	wildlife_sound.emit("death" if hp==0 else "hurt",self)
 	if available(attacker):
 		trace_left=TRACE_SECONDS
 		trace_last=global_position
@@ -346,6 +350,7 @@ func _physics_process(delta: float) -> void:
 						rotation.y = atan2(-direction.x, -direction.z)
 					attack_clock = 1.4
 					play_clip("attack", true)
+					wildlife_sound.emit("attack",self)
 					attack_requested.emit(target, attack_damage)
 		POLICY.Intent.FOLLOW_MOTHER:
 			var offset: Vector3 = flat_offset(mother.global_position)
@@ -392,6 +397,13 @@ func _physics_process(delta: float) -> void:
 	tick_blood_trace(delta)
 	var displacement: Vector3=global_position-before
 	displacement.y=0.0
+	if is_on_floor():
+		step_distance+=displacement.length()
+		if step_distance>=WILDLIFE_AUDIO.footstep_spacing(body_height):
+			step_distance=0.0
+			var feet: Vector3=global_position-Vector3.UP*body_height*0.5
+			var wet: bool=terrain!=null and GROUND.speed_factor(terrain,feet)<0.95
+			wildlife_sound.emit("water" if wet else "step",self)
 	if motion.length_squared()>0.01 and displacement.length()<motion.length()*delta*0.2:
 		blocked_time+=delta
 		if blocked_time>0.65:

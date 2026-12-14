@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --path . --script tests/ground_cover_028_test.gd
 const COVER = preload("res://game/ground_cover.gd")
 const TERRAIN = preload("res://game/terrain.gd")
+const AQUATIC = preload("res://game/aquatic_movement.gd")
 const MAP = preload("res://game/map_layout.gd")
 var failures := 0
 var exclusion := Rect2(-60,-60,8,8)
@@ -47,6 +48,31 @@ func run() -> void:
 		check(absf(at.y-TERRAIN.SWIM_CENTER)<0.02,"buoyancy reaches surface stably")
 		print("Water seed ",seed_value,": lake ",lake_depth," m, river ",max_river," m")
 	terrain.generate(12345)
+	var swimming := AQUATIC.new()
+	var lake_position: Vector2=terrain.lake_center
+	var diver := Vector3(lake_position.x,TERRAIN.SWIM_CENTER,lake_position.y)
+	var vy: float=0.0
+	for frame in range(100):
+		vy=swimming.vertical(terrain,diver,vy,true,false,1.0/60.0)
+		diver.y+=vy/60.0
+	check(swimming.diving and diver.y<TERRAIN.WATER_Y-1.0,"Ctrl dive reaches depth below surface")
+	check(diver.y>=terrain.height_at(diver.x,diver.z)+0.90,"dive stops at bottom clearance")
+	for frame in range(40):
+		vy=swimming.vertical(terrain,diver,vy,false,false,1.0/60.0)
+		diver.y+=vy/60.0
+	check(absf(vy)<0.01 and swimming.diving,"release dive holds depth")
+	for frame in range(200):
+		vy=swimming.vertical(terrain,diver,vy,false,frame==0,1.0/60.0)
+		diver.y+=vy/60.0
+	check(not swimming.diving and absf(diver.y-TERRAIN.SWIM_CENTER)<0.03,"Space ascends and resumes floating")
+	check(AQUATIC.submerged(terrain,Vector3(diver.x,TERRAIN.WATER_Y-0.1,diver.z)),"underwater eye detected")
+	check(not AQUATIC.submerged(terrain,Vector3(diver.x,TERRAIN.WATER_Y+0.1,diver.z)),"air above surface")
+	check(swimming.update_breath(true,29.0)==0 and is_equal_approx(swimming.air,1.0),"breath lasts thirty seconds")
+	check(swimming.update_breath(true,1.0)==0 and swimming.air==0.0,"no premature drowning")
+	check(swimming.update_breath(true,2.2)==10,"five damage per second without air")
+	check(swimming.update_breath(false,1.0)==0 and swimming.air==12.0 and swimming.drown_clock==0.0,"air recovers above water")
+	swimming.restore(18.0)
+	check(swimming.air==18.0 and not swimming.underwater,"restore breath clears transient states")
 	var water: ArrayMesh=terrain.make_water_mesh()
 	var water_arrays: Array=water.surface_get_arrays(0)
 	var depth_uv: PackedVector2Array=water_arrays[Mesh.ARRAY_TEX_UV]

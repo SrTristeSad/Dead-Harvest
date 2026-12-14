@@ -172,6 +172,26 @@ func run() -> void:
 	var refund_iron: int=int(p.iron)
 	check(world.maintain_piece(world.player,"local",renovated,"dismantle_piece").contains("Desmontada"),"remove renovated wall")
 	check(p.iron==refund_iron+2,"half-condition metal refund")
+	# Doors preserve physical open/closed and lock state when their material changes.
+	var door=world.spawn_build_piece(cell,BUILD.DOOR,0,"local",0,0)
+	check(door.set_locked(true),"owned closed door can lock")
+	check(world.demolition_error(door).contains("Destranque"),"locked door cannot dismantle")
+	p.stone=40
+	check(world.maintain_piece(world.player,"local",door,"material_1").contains("Material alterado"),"closed door material change")
+	var stone_door=world.piece_at(BUILD.key(cell,BUILD.DOOR,0))
+	check(stone_door.locked and not stone_door.gate_open,"door lock preserved")
+	stone_door.set_locked(false)
+	stone_door.set_door_open(true)
+	check(world.maintain_piece(world.player,"local",stone_door,"material_0").contains("Material alterado"),"open door material change")
+	var wood_door=world.piece_at(BUILD.key(cell,BUILD.DOOR,0))
+	check(wood_door.gate_open and not wood_door.locked,"door opening preserved")
+	# Do not remove a flat floor while the player stands on it.
+	var floor_piece=world.spawn_build_piece(cell,2,0,"local",0)
+	var before_position: Vector3=world.player.global_position
+	world.player.global_position=center+Vector3.UP*1.08
+	check(world.demolition_error(floor_piece).contains("alguém"),"occupied floor cannot be removed")
+	world.player.global_position=before_position
+	world.discard_piece(floor_piece)
 	var menu=world.build_menu
 	menu.open()
 	check(menu.opened and world.gameplay_ui_open(),"construction palette owns mouse input")

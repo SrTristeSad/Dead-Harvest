@@ -97,5 +97,19 @@ func _initialize() -> void:
 	assert(ILLNESS.purify_water(water_pack,true).contains("inventário"))
 	assert(water_pack.water==0 and water_pack.clean_water==2)
 	assert(ILLNESS.purify_water(water_pack,true).contains("Sem água"))
+	var station=preload("res://game/water_station.gd")
+	var supply: Dictionary={"alive":true,"water":8,"coal":2,"cloth":2,"wood":2,"backpack":true,"carry_slots":[]}
+	CARRY.sync(supply)
+	var machine: Dictionary={"stock":{},"smelt_left":0.0,"smelt_output":0}
+	assert(station.start(supply,machine).contains("Filtrando"))
+	assert(supply.water==4 and supply.coal==1 and supply.cloth==1 and supply.wood==1)
+	assert(station.start(supply,machine).contains("andamento") and supply.water==4)
+	assert(not station.advance(machine,15.0) and machine.stock.is_empty())
+	assert(station.advance(machine,1.0) and machine.stock.clean_water==4)
+	assert(not station.advance(machine,100.0) and machine.stock.clean_water==4)
+	machine.stock.clean_water=24
+	assert(station.start(supply,machine).contains("Retire") and supply.water==4)
+	assert(station.valid_saved(["water_station",Vector3.ZERO,{"clean_water":20},8.0,4,"iron",0.0,true,0]))
+	assert(not station.valid_saved(["water_station",Vector3.ZERO,{"clean_water":24},8.0,4,"iron",0.0,true,0]))
 	print("Medical supplies: physical stacks, exact healing, capacity, original assets, finite site rewards")
 	quit()

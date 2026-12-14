@@ -109,6 +109,12 @@ func run() -> void:
 	var old_hp: int=int(world.rules.players["local"].hp)
 	var old_armor_wear: int=int(world.rules.players["local"].get("armor_wear",0))
 	world.safe=0.0
+	# Headless input has no captured mouse; automatic menu ascent may have
+	# reached the surface during the earlier frames. Pin the submerged pose
+	# for this isolated breath step and let the next real frames resurface.
+	world.player.global_position.y=world.TERRAIN.WATER_Y-1.45
+	world.player.velocity=Vector3.ZERO
+	check(world.player.camera.global_position.y<world.TERRAIN.WATER_Y-0.5,"drowning fixture camera actually submerged")
 	world.player.aquatic.air=0.0
 	world.player.aquatic.drown_clock=0.99
 	# Call the real player's breath step in isolation: concurrent zombie hits

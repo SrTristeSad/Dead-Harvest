@@ -32,7 +32,9 @@ static func reward_for(id: int) -> Dictionary:
 	match id:
 		2: reward.merge({"cloth":2,"bandage":1},true)
 		3: reward.merge({"cloth":6,"bandage":3,"medkit":1},true)
-		9,10: reward.cloth=2
+		9: reward.merge({"cloth":2,"bandage":1},true)
+		10: reward.merge({"cloth":3,"bandage":2},true)
+		12: reward.merge({"bandage":1,"medkit":1},true)
 	return reward
 
 static func xp_for(id: int) -> int:

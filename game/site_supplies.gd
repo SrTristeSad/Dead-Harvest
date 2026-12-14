@@ -5,7 +5,7 @@ const META := "site_cache_kind"
 const FIXTURE_META := "site_fixture_index"
 # Exactly one secondary cache is assigned to an existing authored fixture.
 # Indices refer to the stable ordering in site_interiors/rural_houses/community_sites.
-const FIXTURE_SLOTS := {0:0,1:0,2:1,3:2,8:2,9:3,10:2,11:0,12:0}
+const FIXTURE_SLOTS := {0:0,1:0,2:1,3:2,8:2,9:2,10:2,11:0,12:0}
 const MODELS := {
 	"materials":"res://assets/furniture/cardboardBoxClosed.glb",
 	"fuel":"res://assets/survival/GasCan.fbx",
@@ -33,10 +33,10 @@ const SECONDARY := [
 	["seeds",["seed_greens","seed_carrot","seed_tomato"]],
 	["fuel",["fuel"]],
 	["food",["food"]],
-	["food",["food","cloth"]],
-	["seeds",["seed_greens","seed_tomato","cloth"]],
+	["medical",["cloth","bandage","medkit"]],
+	["medical",["cloth","bandage","medkit"]],
 	["fuel",["fuel"]],
-	["food",["food"]]
+	["medical",["cloth","bandage","medkit"]]
 ]
 
 static func valid_kind(kind: String) -> bool:

@@ -8,6 +8,11 @@ const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
 const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
 const NEEDS = preload("res://game/wildlife_needs.gd")
+const GROUND = preload("res://game/wildlife_ground.gd")
+var terrain
+var escape_heading: Vector3 = Vector3.ZERO
+var escape_clock: float = 0.0
+var blocked_time: float = 0.0
 var satiety: float = 100.0
 var hydration: float = 100.0
 var deprivation: float = 0.0
@@ -239,6 +244,24 @@ func save_record() -> Dictionary:
 	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest,"growth_age":growth_age,"gestation":gestation,"breed_rest":breed_rest,"milk_rest":milk_rest,"trust":trust,"feed_rest":feed_rest,"satiety":satiety,"hydration":hydration,"deprivation":deprivation}
 
 
+func terrain_motion(motion: Vector3,delta: float) -> Vector3:
+	if terrain==null: return motion
+	var feet: Vector3=global_position-Vector3.UP*body_height*0.5
+	var radius: float=clampf(maxf(corpse_size.x,corpse_size.z)*0.32,0.16,0.70)
+	var limit: float=GROUND.depth_limit(body_height)
+	var risk: float=GROUND.risk_at(terrain,feet,radius,limit)
+	var factor: float=GROUND.speed_factor(terrain,feet)
+	if risk>GROUND.TOLERANCE:
+		escape_clock-=delta
+		# Refresh the longer shoreline search periodically, not on every physics frame.
+		if escape_clock<=0.0 or (escape_heading!=Vector3.ZERO and GROUND.risk_at(terrain,feet+escape_heading*0.6,radius,limit)>risk+0.025):
+			escape_heading=GROUND.escape_direction(terrain,feet,radius,limit)
+			escape_clock=0.6
+		return escape_heading*walk_speed*factor
+	escape_heading=Vector3.ZERO
+	escape_clock=0.0
+	return GROUND.steer(terrain,feet,motion,radius,limit,1.0 if wildlife_id%2==0 else -1.0)*factor
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		corpse_time -= delta
@@ -297,6 +320,8 @@ func _physics_process(delta: float) -> void:
 	if seeking_supply and not infected and not following and intent in [POLICY.Intent.IDLE,POLICY.Intent.FOLLOW_MOTHER]:
 		motion=supply_direction*walk_speed
 		moving_fast=false
+	motion=terrain_motion(motion,delta)
+	if escape_heading!=Vector3.ZERO: moving_fast=false
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
@@ -305,4 +330,15 @@ func _physics_process(delta: float) -> void:
 		play_clip("run" if moving_fast else "walk")
 	elif attack_clock <= 0.9:
 		play_clip("idle")
+	var before: Vector3=global_position
 	move_and_slide()
+	var displacement: Vector3=global_position-before
+	displacement.y=0.0
+	if motion.length_squared()>0.01 and displacement.length()<motion.length()*delta*0.2:
+		blocked_time+=delta
+		if blocked_time>0.65:
+			wander_clock=0.0
+			escape_clock=0.0
+			blocked_time=0.0
+	else:
+		blocked_time=0.0

@@ -132,6 +132,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	var animal = ACTOR.new()
 	animal.species = kind
 	animal.model_id = file_name
+	animal.terrain = world.terrain
 	animal.body_height = height
 	animal.infected = sick
 	animal.juvenile = young

@@ -220,7 +220,7 @@ func interaction_hint(hit: Dictionary) -> String:
 func placement_candidate(hit: Dictionary) -> Vector3:
 	if hit.is_empty() or float(hit.normal.y)<0.9: return Vector3.INF
 	var w=survival.world
-	var body: Node3D=hit.collider
+	var body: CollisionObject3D=hit.collider
 	if not is_instance_valid(body): return Vector3.INF
 	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3]
 	if not floor and body.name!="NaturalTerrain": return Vector3.INF
@@ -238,7 +238,7 @@ func placement(hit: Dictionary, kind: String,turn: int=0) -> Vector3:
 	var at: Vector3=placement_candidate(hit)
 	if at==Vector3.INF: return at
 	var w=survival.world
-	var body: Node3D=hit.collider
+	var body: CollisionObject3D=hit.collider
 	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3]
 	var size: Vector3=piece_size(kind)
 	var area: Rect2=footprint(at,size,turn)

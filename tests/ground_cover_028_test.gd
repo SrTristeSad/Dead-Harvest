@@ -19,7 +19,43 @@ func _initialize() -> void:
 
 func run() -> void:
 	var terrain := TERRAIN.new()
+	var legacy := TERRAIN.new()
+	for seed_value in [12345,26026,77,48193]:
+		terrain.generate(seed_value)
+		legacy.generate(seed_value,false,false)
+		var lake_depth: float=terrain.water_depth(terrain.lake_center.x,terrain.lake_center.y)
+		check(lake_depth>3.5 and lake_depth<=4.31,"deep lake basin")
+		var max_river: float=0.0
+		for z in range(-110,111,5):
+			max_river=maxf(max_river,terrain.water_depth(terrain.river_x(float(z)),float(z)))
+		check(max_river>2.0 and max_river<=3.05,"deep river channel")
+		for z in range(-118,119,3):
+			for x in range(-118,119,3):
+				var old: float=legacy.height_at(float(x)+0.37,float(z)+0.61)
+				var new_height: float=terrain.height_at(float(x)+0.37,float(z)+0.61)
+				check((old>=TERRAIN.WATER_Y)==(new_height>=TERRAIN.WATER_Y),"original shoreline preserved")
+				if old>=TERRAIN.WATER_Y: check(is_equal_approx(old,new_height),"dry land heights unchanged")
+		var lake: Vector2=terrain.lake_center
+		var at := Vector3(lake.x,terrain.height_at(lake.x,lake.y)+0.9,lake.y)
+		check(terrain.swimming(at),"submerged player activates swimming")
+		check(not terrain.swimming(Vector3(lake.x,2.0,lake.y)),"airborne player above water does not swim")
+		check(not terrain.swimming(Vector3.ZERO),"dry player does not swim")
+		var velocity: float=0.0
+		for frame in range(360):
+			velocity=terrain.swim_vertical_speed(at,velocity,1.0/60.0)
+			at.y+=velocity/60.0
+		check(absf(at.y-TERRAIN.SWIM_CENTER)<0.02,"buoyancy reaches surface stably")
+		print("Water seed ",seed_value,": lake ",lake_depth," m, river ",max_river," m")
 	terrain.generate(12345)
+	var water: ArrayMesh=terrain.make_water_mesh()
+	var water_arrays: Array=water.surface_get_arrays(0)
+	var depth_uv: PackedVector2Array=water_arrays[Mesh.ARRAY_TEX_UV]
+	check(depth_uv.size()==terrain.heights.size(),"water depth data matches terrain grid")
+	var index: int=0
+	for i in range(depth_uv.size()):
+		if depth_uv[i].x>depth_uv[index].x: index=i
+	check(is_equal_approx(depth_uv[index].x,TERRAIN.WATER_Y-terrain.heights[index]),"water shader receives physical depth")
+
 	var layout := MAP.new()
 	layout.generate(12345)
 	var rng_before := layout.rng.state

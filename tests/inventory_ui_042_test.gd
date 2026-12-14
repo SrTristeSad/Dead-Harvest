@@ -1,4 +1,5 @@
 extends SceneTree
+const UI = preload("res://game/ui_identity.gd")
 const INVENTORY = preload("res://game/inventory_view.gd")
 const RULES = preload("res://game/rules.gd")
 const CARRY = preload("res://game/carry_slots.gd")
@@ -19,6 +20,12 @@ func run() -> void:
 	var ui=INVENTORY.new()
 	ui.world=mock
 	root.add_child(ui)
+	assert(UI.theme()==UI.theme())
+	assert(ui.panel.theme==UI.theme())
+	assert(UI.theme().get_color("font_color","Button")==UI.TEXT)
+	assert(UI.theme().get_stylebox("focus","Button") is StyleBoxFlat)
+	assert(not UI.theme().get_stylebox("focus","Button").draw_center)
+	assert(ui.style(true).border_color==UI.ACCENT)
 	assert(ui.carry_buttons.size()==34)
 	assert(ui.slots.size()==8)
 	assert(not ui.totals_panel.visible and not ui.build_panel.visible)

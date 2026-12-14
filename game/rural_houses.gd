@@ -1,5 +1,6 @@
 extends RefCounted
 ## Residential ruins for exploration layout 7. No player-built furniture or extra save state.
+const FINISH = preload("res://game/site_finish.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
 const IDS := [9,10]
 const WIDTH := 8.4
@@ -61,21 +62,26 @@ static func render(world, parent: Node3D, site_id: int) -> void:
 		var at: Vector3=section.at
 		var size: Vector3=section.size
 		var material := Color("c3b8a3") if is_zero_approx(at.z) and size.x>1.0 else tint
-		world.box(parent,at,size,material,true)
+		FINISH.box(world,parent,at,size,material,FINISH.PLASTER,true)
 		if section.nav: world.mark_solid(parent.position+at,size)
 	# Keep the ground walkable; floor and threshold are thin visual finishes.
-	world.box(parent,Vector3(0,0.04,0),Vector3(WIDTH,0.08,DEPTH),Color("8a7964"))
-	world.box(parent,Vector3(0,0.04,4.4),Vector3(2.4,0.08,0.95),Color("77756c"))
+	FINISH.box(world,parent,Vector3(0,0.04,0),Vector3(WIDTH,0.08,DEPTH),Color("8a7964"),FINISH.WOOD)
+	FINISH.box(world,parent,Vector3(0,0.04,4.4),Vector3(2.4,0.08,0.95),Color("77756c"),FINISH.CONCRETE)
 	# Two sloping solid roof panels. Never rasterize overhead geometry into ground navigation.
 	for side in [-1.0,1.0]:
-		var panel: Node3D=world.box(parent,Vector3(side*2.15,3.52,0),Vector3(4.7,0.20,8.5),roof_tint,true)
+		var panel: Node3D=FINISH.box(world,parent,Vector3(side*2.15,3.52,0),Vector3(4.7,0.20,8.5),roof_tint,FINISH.ROOF,true)
 		panel.rotation.z=-side*deg_to_rad(18.0)
-	# Stepped gables close the visible front and rear under the roof.
+	# Continuous triangular gables and trim. All added geometry is visual only.
 	for z in [-3.8,3.8]:
-		for i in range(5):
-			var y: float=2.91+float(i)*0.26
-			var width: float=maxf(0.6,8.0-float(i)*1.48)
-			world.box(parent,Vector3(0,y,z),Vector3(width,0.27,THICK),tint)
+		FINISH.gable(parent,z,tint)
+		world.box(parent,Vector3(0,2.77,z+signf(z)*0.13),Vector3(8.4,0.11,0.12),Color("665b4b"))
+	for side in [-1.0,1.0]:
+		world.box(parent,Vector3(side*4.23,0.20,0),Vector3(0.12,0.40,7.6),Color("77756c"))
+		world.box(parent,Vector3(side*4.23,2.70,0),Vector3(0.12,0.14,7.6),roof_tint)
+		for z in [-3.8,3.8]:
+			world.box(parent,Vector3(side*4.15,1.4,z),Vector3(0.13,2.8,0.13),Color("c1b59d"))
+	# Ridge cap sits over the meeting point of the two existing roof panels.
+	world.box(parent,Vector3(0,4.29,0),Vector3(0.38,0.10,8.5),roof_tint)
 	# Distinct window frames, with no obstruction in the central entrance.
 	for side in [-1.0,1.0]:
 		world.box(parent,Vector3(side*2.5,0.95,3.95),Vector3(1.86,0.09,0.22),Color("d0c4af"))

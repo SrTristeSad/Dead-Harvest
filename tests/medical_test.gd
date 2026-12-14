@@ -133,5 +133,20 @@ func _initialize() -> void:
 	CARRY.sync(fuel_pack)
 	assert(station.start(fuel_pack,linked_station).contains("Filtrando") and linked_station.stock.water==0)
 	assert(station.advance(linked_station,16.0) and linked_station.stock.clean_water==4)
+	var pipe_pack: Dictionary={"alive":true,"iron":2,"copper":1,"backpack":true,"carry_slots":[]}
+	CARRY.sync(pipe_pack)
+	assert(network.craft_kit(pipe_pack).contains("inventário") and pipe_pack.pipe_kit==1)
+	var tank: Dictionary={"kind":"water_tank","at":Vector3(4,0,0),"stock":{}}
+	assert(network.connect_pipe(pipe_pack,collector,tank,func(_a,_b): return false).contains("obstáculo") and pipe_pack.pipe_kit==1)
+	assert(network.connect_pipe(pipe_pack,collector,tank).contains("instalada") and pipe_pack.pipe_kit==0)
+	assert(network.transfer_one(collector,tank) and tank.stock.water==1)
+	tank.pipe_open=false
+	assert(not network.transfer_one(collector,tank) and tank.stock.water==1)
+	assert(network.transfer_one(tank,sprinkler) and tank.stock.water==0)
+	assert(not network.can_connect(tank,{"kind":"water_tank","at":Vector3(5,0,0)}))
+	assert(network.valid_links([[Vector3.ZERO,tank.at,false,true]],[["rain_collector",Vector3.ZERO],["water_tank",tank.at]]))
+	assert(not network.valid_links([[tank.at,Vector3.ZERO,true,true]],[["rain_collector",Vector3.ZERO],["water_tank",tank.at]]))
+	assert(network.disconnect_pipe(pipe_pack,tank) and pipe_pack.pipe_kit==1)
+	assert(not network.disconnect_pipe(pipe_pack,tank) and pipe_pack.pipe_kit==1)
 	print("Medical supplies: physical stacks, exact healing, capacity, original assets, finite site rewards")
 	quit()

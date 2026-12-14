@@ -9,6 +9,7 @@ const SIZES := {
 	"trough_water":Vector3(1.65,0.65,0.85),
 	"rain_collector":Vector3(1.25,1.45,1.25),
 	"water_station":Vector3(1.65,1.65,0.9),
+	"water_tank":Vector3(1.65,1.95,1.65),
 	"table":Vector3(1.5,0.85,0.95),
 	"chair":Vector3(0.58,0.95,0.62),
 	"shelf":Vector3(0.92,1.65,0.46),
@@ -131,6 +132,14 @@ static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3
 			parts.append([Vector3(0.49,1.28,0),Vector3(0.10,0.40,0.10),METAL,true])
 			parts.append([Vector3(0.49,0.39,-0.38),Vector3(0.13,0.10,0.22),Color("bda36b")])
 			parts.append([Vector3(-0.49,0.30,-0.36),Vector3(0.29,0.21,0.05),Color("383b3a")])
+		"water_tank":
+			parts.append([Vector3(0,0.12,0),Vector3(1.62,0.24,1.62),DARK,true])
+			parts.append([Vector3(0,0.99,0),Vector3(1.48,1.50,1.48),Color("5b707a"),true])
+			for y in [0.38,0.84,1.30,1.70]: parts.append([Vector3(0,y,0),Vector3(1.54,0.075,1.54),METAL,true])
+			parts.append([Vector3(0,1.77,0),Vector3(1.52,0.12,1.52),Color("85979d"),true])
+			parts.append([Vector3(0,1.89,0),Vector3(0.42,0.12,0.42),METAL,true])
+			parts.append([Vector3(0,0.38,-0.77),Vector3(0.14,0.13,0.20),Color("bea16a")])
+			parts.append([Vector3(0,0.48,-0.83),Vector3(0.23,0.04,0.07),Color("a64e40")])
 		"rain_collector":
 			parts.append([Vector3(0,0.13,0),Vector3(0.95,0.26,0.95),DARK,true])
 			parts.append([Vector3(0,0.67,0),Vector3(0.95,0.85,0.95),Color("607681"),true])

@@ -8,6 +8,7 @@ const TOOL_PARTS = preload("res://game/tool_parts.gd")
 const WORKBENCH_TIMING = preload("res://game/workbench_timing.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const MEDICAL = preload("res://game/medical.gd")
+const WATER_NETWORK = preload("res://game/water_network.gd")
 const LABELS := {"water":"Água não tratada","clean_water":"Água potável","wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação e saúde"],["parts","Componentes"]]
 var survival
@@ -58,7 +59,9 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
 		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water")),
 		row("place_rain_collector","Coletor de chuva","rain_collector","base",FURNITURE.recipe_cost("rain_collector")),
-		row("place_water_station","Estação de tratamento","water_station","base",FURNITURE.recipe_cost("water_station"))
+		row("place_water_station","Estação de tratamento","water_station","base",FURNITURE.recipe_cost("water_station")),
+		row("place_water_tank","Reservatório de água","water_tank","base",FURNITURE.recipe_cost("water_tank")),
+		row("pipe_kit","Kit de tubulação","pipe_kit","base",WATER_NETWORK.KIT_COST)
 	]
 	for kind in FURNITURE.DECOR_COSTS:
 		result.append(row("place_"+str(kind),str(FURNITURE.LABELS["furniture_"+kind]),"furniture_"+str(kind),"base",FURNITURE.recipe_cost(kind)))
@@ -336,7 +339,9 @@ func refresh() -> void:
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
-	if selected=="place_sprinkler": lines.append("Exige energia e água. Uma porção irriga por 20 s. Conecta-se ao coletor próximo.")
+	if selected=="place_sprinkler": lines.append("Exige energia e água. Uma porção irriga por 20 s. Conecte um kit de tubulação.")
+	if selected=="pipe_kit": lines.append("Equipe. Clique na origem e depois no destino, até 6 m. Ctrl + botão direito no destino controla a válvula.")
+	if selected=="place_water_tank": lines.append("Armazena 72 porções de água bruta. Recebe do coletor e abastece outras máquinas.")
 	if selected=="place_water_station": lines.append("Filtra e ferve 4 porções em 16 s. Usa 1 carvão, 1 tecido e 1 madeira por lote. Reserva: 24 porções.")
 	if selected=="place_rain_collector": lines.append("Armazena 36 porções de água não tratada. Instale ao ar livre para captar chuva.")
 	if selected=="cook_water": lines.append("Transforma 1 porção de água não tratada em água potável para transportar.")

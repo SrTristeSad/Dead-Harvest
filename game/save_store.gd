@@ -113,12 +113,13 @@ static func valid_record(record: Variant) -> bool:
 			for key in item[2]:
 				if key!="water" or not item[2][key] is int or item[2][key]<0 or item[2][key]>WATER_NETWORK.SPRINKLER_CAPACITY: return false
 			if item.size()>=5 and (float(item[3])<0.0 or float(item[3])>WATER_NETWORK.WATER_SECONDS): return false
-		if item[0] in ["trough_feed","trough_water","rain_collector"]:
+		if item[0] in ["trough_feed","trough_water","rain_collector","water_tank"]:
 			var total: int=0
 			for key in item[2]:
 				if (key not in ["greens","carrot","tomato"] if item[0]=="trough_feed" else key!="water") or not item[2][key] is int or int(item[2][key])<0: return false
 				total+=int(item[2][key])
-			if total>(36 if item[0]=="rain_collector" else 12): return false
+			if total>(WATER_NETWORK.TANK_CAPACITY if item[0]=="water_tank" else (36 if item[0]=="rain_collector" else 12)): return false
+	if furniture.has("water_links") and not WATER_NETWORK.valid_links(furniture.water_links,furniture.get("pieces",[])): return false
 	var homestead: Dictionary=record.get("homestead",{})
 	if not homestead.get("pens",[]) is Array: return false
 	for item in homestead.get("pens",[]):

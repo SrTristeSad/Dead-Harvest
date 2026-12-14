@@ -534,6 +534,8 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 		result=MEDICAL.craft_medkit(p,at_bench,drop)
 	elif kind=="cook_water":
 		result=ILLNESS.purify_water(p,homestead.near_camp(),drop)
+	elif kind=="pipe_kit":
+		result=furniture.WATER_NETWORK.craft_kit(p,drop)
 	elif kind==PORTABLE_LIGHT.ID:
 		result=PORTABLE_LIGHT.craft(p,at_bench,drop)
 	elif RULES.TOOL_PARTS.PARTS.has(kind):
@@ -635,6 +637,7 @@ func on_death() -> void:
 	cancel_medical("",false)
 	stop_rest("",false)
 	furniture.cancel_placement()
+	furniture.pipe_origin=null
 	objectives.death()
 	homestead.cancel_fishing()
 	if market_open: close_market()

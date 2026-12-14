@@ -12,7 +12,7 @@ const COLORS := {
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
-	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("918f57"),"clean_water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"furniture_rain_collector":Color("697f85"),"furniture_water_station":Color("6b8585"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83"),"part_handle_heavy":Color("9b7147"),"part_axe_iron":Color("c6cbd0"),"part_pick_iron":Color("c6cbd0"),"part_axe_steel":Color("7293a7"),"part_pick_steel":Color("7293a7"),"part_plank":Color("a37b50"),"furniture_table":Color("a57b50"),"furniture_chair":Color("a57b50"),"furniture_shelf":Color("9a754b"),"furniture_sofa":Color("7c8a73"),"furniture_torch":Color("926c40"),"hand_lantern":Color("56636a"),"cloth":Color("b0a69a"),"bandage":Color("ded8c3"),"medkit":Color("8c4a43")}
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("918f57"),"clean_water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"furniture_rain_collector":Color("697f85"),"furniture_water_station":Color("6b8585"),"furniture_water_tank":Color("607681"),"pipe_kit":Color("7398a2"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83"),"part_handle_heavy":Color("9b7147"),"part_axe_iron":Color("c6cbd0"),"part_pick_iron":Color("c6cbd0"),"part_axe_steel":Color("7293a7"),"part_pick_steel":Color("7293a7"),"part_plank":Color("a37b50"),"furniture_table":Color("a57b50"),"furniture_chair":Color("a57b50"),"furniture_shelf":Color("9a754b"),"furniture_sofa":Color("7c8a73"),"furniture_torch":Color("926c40"),"hand_lantern":Color("56636a"),"cloth":Color("b0a69a"),"bandage":Color("ded8c3"),"medkit":Color("8c4a43")}
 
 func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -118,6 +118,13 @@ func configure(kind: String) -> void:
 		FURNITURE_ART.attach(self,furniture_kind,factor,Vector3(0,-0.05,-0.04))
 		return
 	match kind:
+		"pipe_kit":
+			for x in [-0.065,0.065]:
+				var pipe:=cylinder(Vector3(x,0.02,-0.04),0.034,0.29,tint)
+				pipe.rotation.x=PI/2.0
+				var collar:=cylinder(Vector3(x,0.02,0.085),0.043,0.04,tint.lightened(0.25))
+				collar.rotation.x=PI/2.0
+			block(Vector3(0,0.07,-0.04),Vector3(0.20,0.035,0.075),Color("ac5948"))
 		"wood":
 			var log:=cylinder(Vector3(0,0.025,-0.04),0.065,0.31,tint)
 			log.rotation.z=PI/2.0

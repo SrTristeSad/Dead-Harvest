@@ -209,10 +209,10 @@ func interaction_hint(hit: Dictionary) -> String:
 	var name: String=str(names.get(item.kind,"Móvel"))
 	if (item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5) or (item.kind=="chest" and distance>5.5):
 		return "Aproxime-se: "+name
-	var labels := {"chest":"F2 abrir baú","bed":"F3 definir renascimento","bench":"F8 usar bancada","furnace":"F9 usar fornalha","generator":"F11 abastecer gerador","lamp":"F12 ligar/desligar","sprinkler":"Shift+F12 ligar/desligar"}
+	var labels := {"chest":"abrir baú","bed":"definir renascimento","bench":"usar bancada","furnace":"usar fornalha","generator":"abastecer gerador","lamp":"ligar/desligar","sprinkler":"ligar/desligar"}
 	if item.kind=="chest": name+=" • %d itens" % total(item.stock)
 	if item.kind=="generator": name+=" • %ds de energia" % ceili(float(item.get("fuel_left",0.0)))
-	return name+"\n"+str(labels.get(item.kind,"Interagir"))+" | F4 desmontar"
+	return name+"\nE • "+str(labels.get(item.kind,"interagir"))+" | F4 desmontar"
 
 func placement(hit: Dictionary, kind: String) -> Vector3:
 	if hit.is_empty() or hit.normal.y<0.9: return Vector3.INF
@@ -320,6 +320,30 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":true,"label":label,"body":body,"bounds":Rect2(Vector2(at.x-size.x/2,at.z-size.z/2),Vector2(size.x,size.z))})
 	w.navigation_dirty=true
 
+# Contextual E only interacts with an existing piece; it never places furniture.
+func interact_existing(index: int) -> void:
+	var w=survival.world
+	if survival.market_open or w.rules.living("local").is_empty(): return
+	if index<0 or index>=pieces.size(): return
+	var item: Dictionary=pieces[index]
+	if not is_instance_valid(item.get("node")) or item.node.is_queued_for_deletion(): return
+	var kind: String=str(item.kind)
+	var reach: float=5.5 if kind in ["chest","bed"] else 3.5
+	if w.player.global_position.distance_to(item.at)>reach:
+		w.message("Aproxime-se do móvel")
+		return
+	match kind:
+		"chest": open(index)
+		"generator","lamp","sprinkler": use_power(index)
+		"bench":
+			if survival.near_bench(): survival.open_market(true,true)
+			else: w.message("Aproxime-se da bancada")
+		"furnace": open_furnace(index)
+		"bed":
+			active_bed=index
+			update_beds()
+			w.message("Ponto de renascimento definido. F5 salva o mundo.")
+
 func use(kind: String) -> void:
 	var w=survival.world
 	if survival.market_open or w.rules.living("local").is_empty(): return
@@ -327,32 +351,11 @@ func use(kind: String) -> void:
 	var index := aimed_index(hit)
 	if index>=0 and index<pieces.size():
 		if pieces[index].kind!=kind:
-			w.message("F2 bau | F3 cama | F8 bancada | F9 fornalha | F11 gerador | F12 luz | Shift+F12 irrigador")
+			w.message("Use E para interagir com o móvel na mira.")
 			return
-		if kind=="chest": open(index)
-		elif kind in ["generator","lamp","sprinkler"]:
-			use_power(index)
-		elif kind=="bench":
-			if w.player.global_position.distance_to(pieces[index].at)>=3.5 or not survival.near_bench():
-				w.message("Aproxime-se da bancada para usar F8.")
-				return
-			survival.open_market(true,true)
-		elif kind=="furnace":
-			open_furnace(index)
-		else:
-			active_bed=index
-			update_beds()
-			w.message("Ponto de renascimento definido. F5 salva o mundo.")
+		interact_existing(index)
 		return
 	place_piece(kind,hit)
-
-static func recipe_cost(kind: String) -> Dictionary:
-	if POWER.COSTS.has(kind): return POWER.COSTS[kind].duplicate()
-	match kind:
-		"chest","bench": return {"wood":12}
-		"bed": return {"wood":16}
-		"furnace": return {"stone":20}
-	return {}
 
 func recipe_error(kind: String) -> String:
 	var cost: Dictionary=recipe_cost(kind)

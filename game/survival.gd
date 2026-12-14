@@ -772,6 +772,7 @@ func save_world(notify: bool=true) -> bool:
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
 	var record := {"version":21,"resource_layout":world.resource_layout,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"starter_guide":starter_guide.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"site_doors":settlement.door_record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"air":world.player.aquatic.air,"harvested":harvested,"last_night":last_night}
+	record.zombie_corpses=world.zombie_corpse_records()
 	if is_instance_valid(world.wildlife):
 		record.wildlife=world.wildlife.call("record")
 	if is_instance_valid(world.fish_population):
@@ -856,6 +857,7 @@ func restore(record: Dictionary) -> void:
 		var crate: Node3D=world.spawn_loot_crate(at,items,float(item[2]),bool(item[3]),cache_kind,fixture)
 		if site_id>=0: crate.set_meta("site_id",site_id)
 		if item.size()>5 and int(item[5]) in exploration_events.activated: exploration_events.mark_crate(crate,int(item[5]))
+	world.restore_zombie_corpses(record.get("zombie_corpses",[]))
 	if not record.get("minerals_011",false): world.spawn_coal_deposits()
 	if not record.get("minerals_013",false): world.spawn_copper_deposits()
 

@@ -41,6 +41,12 @@ static func valid_record(record: Variant) -> bool:
 	if record.has("air") and (not number(record.air) or float(record.air)<0.0 or float(record.air)>30.0): return false
 	if record.has("wildlife") and not WILDLIFE_STATE.valid(record.wildlife): return false
 	if record.has("aquatic_fauna") and not FISH_POPULATION.valid_record(record.aquatic_fauna): return false
+	var corpses: Variant=record.get("zombie_corpses",[])
+	if not corpses is Array or corpses.size()>32: return false
+	for item in corpses:
+		if not item is Array or item.size()!=5 or not point(item[0]) or not number(item[1]): return false
+		if item[2] not in ["common","runner","hunter","brute"] or not item[3] is int or int(item[3])<0 or int(item[3])>3: return false
+		if not number(item[4]) or float(item[4])<=0.0 or float(item[4])>180.0: return false
 	if not record.get("player") is Dictionary: return false
 	var p: Dictionary=record.player
 	if p.has(WOUNDS.KEY) and not WOUNDS.valid(p[WOUNDS.KEY]): return false

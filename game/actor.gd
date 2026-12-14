@@ -444,11 +444,8 @@ func hit(amount: int, attacker: String = "local", attacker_body: Node3D = null) 
 		play_anim("Death", true)
 		voice_event("death")
 		world.mob_dead(self, attacker)
-		if int(get_meta("corpse_cloth",0))>0:
-			add_to_group("zombie_corpse")
-			await get_tree().create_timer(180.0).timeout
-		else:
-			await get_tree().create_timer(1.4).timeout
+		if is_in_group("zombie_corpse"): return
+		await get_tree().create_timer(1.4).timeout
 		queue_free()
 	else:
 		if voice_hurt_cooldown<=0.0:

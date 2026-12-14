@@ -659,6 +659,9 @@ func run() -> void:
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
 	world.RULES.CARRY.sync(player_state)
+	world.restore_zombie_corpses([[world.player.position+Vector3(2,0,0),0.75,"brute",1,80.0]])
+	var expected_corpses: Array=world.zombie_corpse_records()
+	check(not expected_corpses.is_empty(),"partially looted zombie corpse prepared")
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
@@ -689,6 +692,7 @@ func run() -> void:
 	world.free()
 	await process_frame
 	world = new_world(true)
+	check(world.zombie_corpse_records()==saved.zombie_corpses,"zombie corpses and remaining cloth/time restored exactly")
 	check(world.map_seed == expected_seed, "saved map seed restored")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout restored")
 	check(world.survival.starter_guide.record()==expected_guide,"starter milestones restored after recovery")

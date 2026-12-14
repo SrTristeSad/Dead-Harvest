@@ -1374,7 +1374,7 @@ func choose_zombie_type(raid_slot: int = -1) -> String:
 	var level: int=int(rules.players.get("local",{}).get("level",1))
 	return ZOMBIE_TYPES.choose(level,randf(),raid_slot)
 
-func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
+func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> CharacterBody3D:
 	var a=CharacterBody3D.new()
 	a.set_script(ACTOR)
 	a.world=self
@@ -1422,6 +1422,7 @@ func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
 			a.bind_animation(anims[0])
 	mobs.append(a)
 	if is_boss: boss_actor=a
+	return a
 func make_mob_health(a, height: float) -> void:
 	var back := MeshInstance3D.new()
 	var front := MeshInstance3D.new()
@@ -1703,12 +1704,70 @@ func mob_dead(a, killer: String) -> void:
 		if rules.survival_mode and not client_mode:
 			var cloth_amount: int=int({"common":2,"runner":1,"hunter":2,"brute":3}.get(a.zombie_kind,0))
 			if cloth_amount>0:
-				a.set_meta("corpse_cloth",cloth_amount)
+				register_zombie_corpse(a,cloth_amount,180.0)
 				cloth_dropped=true
 		if killer == "local":
 			if is_instance_valid(survival): survival.objectives.kills+=1
 			message("%s eliminado | +%d XP%s" % [a.type_label,a.reward_xp," | vasculhe o cadáver" if cloth_dropped else ""])
 	refresh()
+const MAX_ZOMBIE_CORPSES := 32
+const CORPSE_LIFETIME := 180.0
+const EMPTY_CORPSE_LIFETIME := 12.0
+
+func zombie_corpses() -> Array:
+	var result: Array=[]
+	for corpse in get_tree().get_nodes_in_group("zombie_corpse"):
+		if is_instance_valid(corpse) and corpse.get_parent()==self and not corpse.is_queued_for_deletion(): result.append(corpse)
+	return result
+
+func register_zombie_corpse(corpse: Node3D,cloth: int,remaining: float) -> void:
+	expire_zombie_corpses()
+	var bodies: Array=zombie_corpses()
+	if bodies.size()>=MAX_ZOMBIE_CORPSES:
+		bodies.sort_custom(func(x,y): return float(x.get_meta("corpse_expiry"))<float(y.get_meta("corpse_expiry")))
+		bodies[0].hide()
+		bodies[0].queue_free()
+	corpse.set_meta("corpse_cloth",cloth)
+	corpse.set_meta("corpse_expiry",rules.time+clampf(remaining,0.0,CORPSE_LIFETIME))
+	corpse.add_to_group("zombie_corpse")
+	corpse.remove_from_group("zombie_human")
+	corpse.set_physics_process(false)
+
+func expire_zombie_corpses() -> void:
+	for corpse in zombie_corpses():
+		if rules.time>=float(corpse.get_meta("corpse_expiry",0.0)):
+			corpse.hide()
+			corpse.queue_free()
+
+func zombie_corpse_records() -> Array:
+	var result: Array=[]
+	for corpse in zombie_corpses():
+		var remaining: float=clampf(float(corpse.get_meta("corpse_expiry"))-rules.time,0.0,CORPSE_LIFETIME)
+		if remaining>0.0:
+			result.append([corpse.global_position,corpse.rotation.y,corpse.get("zombie_kind"),int(corpse.get_meta("corpse_cloth")),remaining])
+	return result
+
+func restore_zombie_corpses(records: Array) -> void:
+	for item in records:
+		var corpse=spawn_mob(item[0]-Vector3.UP*0.9,false,str(item[2]))
+		mobs.erase(corpse)
+		corpse.rotation.y=float(item[1])
+		corpse.dead=true
+		corpse.hp=0
+		corpse.collision_layer=0
+		corpse.collision_mask=0
+		if is_instance_valid(corpse.hp_bar): corpse.hp_bar.hide()
+		if is_instance_valid(corpse.hp_back): corpse.hp_back.hide()
+		if is_instance_valid(corpse.type_tag): corpse.type_tag.hide()
+		corpse.play_anim("Death",true)
+		if is_instance_valid(corpse.animation):
+			corpse.animation.advance(0.0)
+			var clip: StringName=corpse.animation_motion.find_clip("Death")
+			if clip!=&"" and corpse.animation_motion.clips.has("Death"):
+				corpse.animation.seek(corpse.animation.get_animation(clip).length,true)
+				corpse.animation.pause()
+		register_zombie_corpse(corpse,int(item[3]),float(item[4]))
+
 func harvest_zombie_cloth(corpse: Node3D) -> String:
 	if client_mode or not rules.survival_mode or not is_instance_valid(corpse) or not is_instance_valid(player): return "Coleta indisponível"
 	if not corpse.is_in_group("zombie_corpse") or player.global_position.distance_to(corpse.global_position)>LOOT.REACH: return "Cadáver fora de alcance"
@@ -1720,6 +1779,8 @@ func harvest_zombie_cloth(corpse: Node3D) -> String:
 	if amount<=0: return "Sem espaço para tecido"
 	if not RULES.CARRY.try_change(state,{"cloth":amount}): return "Coleta indisponível"
 	corpse.set_meta("corpse_cloth",remaining-amount)
+	if remaining==amount:
+		corpse.set_meta("corpse_expiry",minf(float(corpse.get_meta("corpse_expiry")),rules.time+EMPTY_CORPSE_LIFETIME))
 	if is_instance_valid(inventory): inventory.apply_selected()
 	return "+%d tecido | %d restantes" % [amount,remaining-amount]
 
@@ -2224,6 +2285,7 @@ func _physics_process(dt: float) -> void:
 	if tick_acc>=0.05:
 		rules.tick(tick_acc)
 		expire_loot()
+		expire_zombie_corpses()
 		tick_acc=0
 		refresh()
 	for i in range(pending.size()-1,-1,-1):
@@ -2273,20 +2335,20 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 		if distance<best:
 			best=distance
 			loot=crate
-	for corpse_node in get_tree().get_nodes_in_group("zombie_corpse"):
-		if not is_instance_valid(corpse_node) or corpse_node.is_queued_for_deletion(): continue
+	var aimed_zombie: Node3D
+	for corpse_node in zombie_corpses():
+		if rules.time>=float(corpse_node.get_meta("corpse_expiry")): continue
 		if int(corpse_node.get_meta("corpse_cloth",0))<=0: continue
 		if player.global_position.distance_to(corpse_node.global_position)>LOOT.REACH: continue
-		var corpse_bounds := AABB(corpse_node.global_position+Vector3(-0.85,-0.15,-0.85),Vector3(1.7,0.65,1.7))
+		var corpse_bounds := AABB(corpse_node.global_position+Vector3(-0.85,-0.90,-0.85),Vector3(1.7,0.75,1.7))
 		var corpse_distance: float=INTERACTION.segment_distance(corpse_bounds,origin,direction,reach)
 		if corpse_distance<best:
 			best=corpse_distance
-			loot=null
-			hit={}
-			return {"kind":"zombie_corpse","node":corpse_node,"distance":best,"hit":{}}
+			aimed_zombie=corpse_node
 	if is_instance_valid(wildlife):
 		var corpse: Dictionary=wildlife.call("aimed_corpse",origin,direction,reach,best)
 		if not corpse.is_empty(): return corpse
+	if is_instance_valid(aimed_zombie): return {"kind":"zombie_corpse","node":aimed_zombie,"distance":best,"hit":{}}
 	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
 	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
 	var body: Node3D=hit.collider

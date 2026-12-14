@@ -1,6 +1,7 @@
 extends RefCounted
 ## Optional versioned save block, with a whitelist of original models.
 const HARVEST = preload("res://game/wildlife_harvest.gd")
+const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const MAX_ANIMALS := 128
 const MODELS := {
 	"Deer":["deer",1.25], "Stag":["deer",1.55], "Wolf":["wolf",0.85],
@@ -17,7 +18,7 @@ static func max_health(model: String, juvenile: bool) -> int:
 	return 30 if juvenile else roundi(45.0+height_for(model,false)*25.0)
 
 static func make_record(id: int, model: String, infected: bool, at: Vector3, juvenile: bool=false, mother_id: int=0) -> Dictionary:
-	return {"id":id,"model":model,"infected":infected,"juvenile":juvenile,"at":at,"yaw":0.0,"hp":max_health(model,juvenile),"mother_id":mother_id,"dead":false,"corpse_time":0.0,"remaining":{}}
+	return {"id":id,"model":model,"infected":infected,"juvenile":juvenile,"at":at,"yaw":0.0,"hp":max_health(model,juvenile),"mother_id":mother_id,"dead":false,"corpse_time":0.0,"remaining":{},"incubation":0.0,"hunt_rest":0.0}
 
 static func finite_number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -48,6 +49,12 @@ static func valid(value: Variant) -> bool:
 		if not item.juvenile and int(item.mother_id)!=0: return false
 		var remaining: Variant=item.get("remaining")
 		if not remaining is Dictionary: return false
+		for key in ["incubation","hunt_rest"]:
+			if not finite_number(item.get(key,0.0)): return false
+		var incubation: float=float(item.get("incubation",0.0))
+		var rest: float=float(item.get("hunt_rest",0.0))
+		if incubation<0.0 or incubation>ECOLOGY.INCUBATION_SECONDS or rest<0.0 or rest>ECOLOGY.HUNT_REST_SECONDS: return false
+		if (item.infected or item.dead) and (incubation>0.0 or rest>0.0): return false
 		var seconds: float=float(item.corpse_time)
 		if item.dead:
 			if seconds<=0.0 or seconds>HARVEST.CORPSE_SECONDS: return false

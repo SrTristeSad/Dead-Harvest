@@ -4,6 +4,13 @@ signal attack_requested(target: Node3D, damage: int)
 signal died(animal: Node3D)
 const POLICY = preload("res://game/wildlife_policy.gd")
 const HARVEST = preload("res://game/wildlife_harvest.gd")
+const ECOLOGY = preload("res://game/wildlife_ecology.gd")
+signal infection_changed(animal: Node3D)
+var incubation_left: float = 0.0
+var hunt_rest: float = 0.0
+var attacker_memory: Node3D
+var visual_root: Node3D
+var defend_calf: bool = false
 var wildlife_id: int = 0
 var model_id: String = ""
 var mother_id: int = 0
@@ -70,20 +77,38 @@ func play_clip(key: String) -> void:
 	if animation.has_animation(clip) and (animation.current_animation != clip or not animation.is_playing()):
 		animation.play(clip)
 
-func receive_damage(amount: int, attacker: Node3D = null) -> void:
-	if dead or amount <= 0:
-		return
-	hp = maxi(0, hp - amount)
-	provoked = 8.0
+func become_infected() -> void:
+	if infected: return
+	infected=true
+	incubation_left=0.0
+	hunt_rest=0.0
+	infection_changed.emit(self)
+
+func tick_ecology(delta: float) -> void:
+	hunt_rest=maxf(0.0,hunt_rest-delta)
+	if incubation_left>0.0:
+		incubation_left=maxf(0.0,incubation_left-delta)
+		if incubation_left<=0.0: become_infected()
+
+func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false) -> void:
+	if dead or amount<=0: return
+	incubation_left=ECOLOGY.bite_incubation(incubation_left,infected,infectious)
+	hp=maxi(0,hp-amount)
+	provoked=8.0
 	if available(attacker):
-		target = attacker
-	if hp == 0:
+		attacker_memory=attacker
+		target=attacker
+	if hp==0:
+		# A bitten animal that dies during incubation is already contaminated.
+		if incubation_left>0.0: become_infected()
 		set_corpse(HARVEST.resources(species,infected,juvenile),HARVEST.CORPSE_SECONDS)
 		died.emit(self)
 
 func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> void:
 	hp=0
 	dead=true
+	incubation_left=0.0
+	hunt_rest=0.0
 	harvest_remaining=remaining.duplicate(true)
 	corpse_ground=global_position-Vector3.UP*body_height*0.5
 	corpse_time=seconds
@@ -99,7 +124,7 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 
 func save_record() -> Dictionary:
 	var at: Vector3=corpse_ground if dead else global_position-Vector3.UP*body_height*0.5
-	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {}}
+	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest}
 
 
 func _physics_process(delta: float) -> void:
@@ -107,6 +132,7 @@ func _physics_process(delta: float) -> void:
 		corpse_time -= delta
 		if corpse_time <= 0.0: queue_free()
 		return
+	tick_ecology(delta)
 	attack_clock = maxf(0.0, attack_clock - delta)
 	provoked = maxf(0.0, provoked - delta)
 	var target_valid: bool = available(target)
@@ -118,9 +144,9 @@ func _physics_process(delta: float) -> void:
 		direction = offset.normalized()
 	var mother_valid: bool = available(mother)
 	var calf_threatened: bool = false
-	if available(calf) and target_valid:
-		calf_threatened = calf.global_position.distance_to(target.global_position) <= 4.0
-	var intent: int = POLICY.decide(species, infected, distance <= detection_radius, provoked > 0.0, calf_threatened, juvenile, mother_valid)
+	if available(calf) and target_valid and not bool(calf.get("infected")):
+		calf_threatened = defend_calf or calf.global_position.distance_to(target.global_position) <= ECOLOGY.CALF_DEFENSE_RADIUS
+	var intent: int = POLICY.decide(species, infected, distance <= detection_radius, provoked > 0.0 and target_valid and target==attacker_memory, calf_threatened, juvenile, mother_valid)
 	var motion: Vector3 = Vector3.ZERO
 	var moving_fast: bool = false
 	match intent:

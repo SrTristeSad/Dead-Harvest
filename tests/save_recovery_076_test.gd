@@ -115,6 +115,7 @@ func test_wildlife(base: Dictionary) -> void:
 	var mother: Dictionary=WILDLIFE.make_record(1,"Cow",false,Vector3(20,0,20))
 	var calf: Dictionary=WILDLIFE.make_record(2,"Cow",false,Vector3(23,0,20),true,1)
 	var wolf: Dictionary=WILDLIFE.make_record(3,"Wolf",true,Vector3(30,0,30))
+	calf.incubation=18.0
 	var body: Dictionary=WILDLIFE.make_record(4,"Deer",false,Vector3(40,0,40))
 	body.hp=0
 	body.dead=true

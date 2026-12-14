@@ -4,6 +4,7 @@ const ACTOR = preload("res://game/wildlife_actor.gd")
 const ROOT := "res://assets/wildlife/"
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const STATE = preload("res://game/wildlife_state.gd")
+const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
 const LOOT = preload("res://game/loot.gd")
 const CORPSE_REACH := 3.0
@@ -22,6 +23,7 @@ var animals: Array[Node3D] = []
 var deferred: Array[Dictionary] = []
 var next_id: int = 1
 var initialized: bool = false
+var scan_left: float = 0.0
 
 func initial_population() -> void:
 	if initialized: return
@@ -51,6 +53,8 @@ func load_animal(entry: Dictionary) -> void:
 	actor.set("mother_id",int(entry.mother_id))
 	actor.rotation.y=float(entry.yaw)
 	actor.set("hp",int(entry.hp))
+	actor.set("incubation_left",float(entry.get("incubation",0.0)))
+	actor.set("hunt_rest",float(entry.get("hunt_rest",0.0)))
 	if bool(entry.dead):
 		actor.call("set_corpse",entry.remaining,float(entry.corpse_time),true)
 
@@ -117,7 +121,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	animal.hp = STATE.max_health(file_name,young)
 	animal.attack_damage = roundi(7.0 + height * 6.0)
 	animal.walk_speed = 1.3 if not young else 1.1
-	animal.run_speed = 4.0 if not young else 3.2
+	animal.run_speed = 3.2 if young else (5.2 if kind=="wolf" else (4.6 if kind=="deer" else 4.0))
 	animal.floor_snap_length = 0.35
 	animal.collision_layer = 2
 	animal.collision_mask = 1 | 2 | 4 | 8
@@ -143,8 +147,10 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 			if animal.animation.has_animation(clip):
 				animal.animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	animal.play_clip("idle")
+	animal.visual_root=art
 	if sick:
 		tint_infected(art)
+	animal.infection_changed.connect(_on_infection)
 	animal.attack_requested.connect(_on_attack.bind(animal))
 	animals.append(animal)
 	return animal
@@ -163,21 +169,77 @@ func tint_infected(art: Node3D) -> void:
 				material.albedo_color = Color(color.r*0.52,color.g*0.83,color.b*0.45,color.a)
 				mesh.set_surface_override_material(i,material)
 
-func _physics_process(_delta: float) -> void:
+func _on_infection(animal: Node3D) -> void:
+	var art: Node3D=animal.get("visual_root")
+	if is_instance_valid(art): tint_infected(art)
+
+func living_animal(animal: Node3D) -> bool:
+	return is_instance_valid(animal) and not animal.is_queued_for_deletion() and not bool(animal.get("dead"))
+
+func relation_between(animal: Node3D, other: Node3D) -> int:
+	return ECOLOGY.relation(str(animal.get("species")),bool(animal.get("infected")),bool(animal.get("juvenile")),str(other.get("species")),bool(other.get("infected")),bool(other.get("juvenile")),float(animal.get("hunt_rest"))>0.0)
+
+func _physics_process(delta: float) -> void:
 	for i in range(animals.size()-1,-1,-1):
 		if not is_instance_valid(animals[i]) or animals[i].is_queued_for_deletion(): animals.remove_at(i)
-	if not is_instance_valid(world) or not is_instance_valid(world.player):
-		return
-	var target: Node3D = world.player if not world.rules.living("local").is_empty() else null
+	if not is_instance_valid(world) or not is_instance_valid(world.player): return
+	scan_left-=delta
+	if scan_left>0.0: return
+	scan_left=ECOLOGY.SCAN_SECONDS
+	var player_target: Node3D=world.player if not world.rules.living("local").is_empty() else null
 	for animal in animals:
-		if is_instance_valid(animal) and not bool(animal.get("dead")):
-			animal.set("target",target)
+		if living_animal(animal): choose_target(animal,player_target)
+
+func choose_target(animal: Node3D, player_target: Node3D) -> void:
+	var radius: float=float(animal.get("detection_radius"))
+	var best: float=INF
+	var selected: Node3D
+	animal.set("defend_calf",false)
+	var calf: Node3D=animal.get("calf")
+	var protect: bool=not bool(animal.get("infected")) and living_animal(calf) and not bool(calf.get("infected"))
+	var candidates: Array[Node3D]=animals.duplicate()
+	if is_instance_valid(player_target): candidates.append(player_target)
+	var memory: Node3D=animal.get("attacker_memory")
+	for other in candidates:
+		if other==animal or not is_instance_valid(other) or other.is_queued_for_deletion(): continue
+		var is_player: bool=other==player_target
+		if not is_player and not living_animal(other): continue
+		if not is_player and bool(animal.get("infected")) and bool(other.get("infected")): continue
+		var distance: float=animal.global_position.distance_to(other.global_position)
+		var provoked: bool=other==memory and float(animal.get("provoked"))>0.0
+		var relation: int=ECOLOGY.Relation.THREAT if is_player else relation_between(animal,other)
+		var calf_threat: bool=false
+		if protect:
+			var danger_to_calf: bool=is_player or relation_between(calf,other)==ECOLOGY.Relation.THREAT
+			calf_threat=danger_to_calf and calf.global_position.distance_to(other.global_position)<=ECOLOGY.CALF_DEFENSE_RADIUS and animal.global_position.distance_to(calf.global_position)<=radius
+		if not calf_threat and distance>radius*(1.3 if provoked else 1.0): continue
+		if not calf_threat and not provoked and relation==ECOLOGY.Relation.NEUTRAL: continue
+		if not world.clear_shot(animal,other): continue
+		# Maternal defense outranks normal fear, then actual attackers and predators.
+		var score: float=distance
+		if calf_threat: score-=100.0
+		elif provoked: score-=50.0
+		elif relation==ECOLOGY.Relation.THREAT and not is_player: score-=25.0
+		if score<best:
+			best=score
+			selected=other
+			animal.set("defend_calf",calf_threat)
+	animal.set("target",selected)
 
 func _on_attack(target: Node3D, damage: int, source: Node3D) -> void:
-	if not is_instance_valid(source) or bool(source.get("dead")):
-		return
-	if is_instance_valid(target) and target == world.player and world.clear_shot(source,target):
+	if not living_animal(source) or not is_instance_valid(target) or target.is_queued_for_deletion(): return
+	if not world.clear_shot(source,target): return
+	if target==world.player:
 		world.hurt_player(damage,"")
+		return
+	if not living_animal(target) or target not in animals: return
+	var sick: bool=bool(source.get("infected"))
+	if sick and bool(target.get("infected")): return
+	target.call("receive_damage",damage,source,sick)
+	if bool(target.get("dead")) and not sick and str(source.get("species"))=="wolf":
+		source.set("hunt_rest",ECOLOGY.HUNT_REST_SECONDS)
+		source.set("target",null)
+		source.set("provoked",0.0)
 
 # Virtual body bounds stay non-solid after death and obey the world ray's first hit.
 func aimed_corpse(origin: Vector3, direction: Vector3, reach: float, best: float) -> Dictionary:

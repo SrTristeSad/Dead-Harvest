@@ -1,6 +1,12 @@
+# Dead Harvest 0.88 — Controles e cenário
+
+**0.88:** E unifica fabricação e interações com objetos; Shift+E abre o porta-malas. Remoção dos nomes flutuantes das construções e suavização da textura do solo com filtragem e mipmaps. Atalhos antigos, regras e salvamentos preservados. Validação automática e avaliação visual no Windows pendentes.
+
+[Notas da versão 0.88](docs/CHANGELOG_0.88.md)
+
 # Dead Harvest 0.87 — Experiência inicial
 
-**0.87:** guia inicial inclui construção de um abrigo coberto, com progresso real das paredes e do teto, materiais restantes e orientação passo a passo. As sete etapas anteriores permanecem e os mundos salvos preservam o progresso. Validação automática e avaliação no Windows pendentes.
+**0.87:** guia inicial inclui construção de um abrigo coberto, com progresso real das paredes e do teto, materiais restantes e orientação passo a passo. As sete etapas anteriores permanecem e os mundos salvos preservam o progresso. [Validação automática 0.87 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49184381074); avaliação no Windows pendente.
 
 [Notas da versão 0.87](docs/CHANGELOG_0.87.md)
 

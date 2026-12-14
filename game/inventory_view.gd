@@ -18,6 +18,9 @@ var inventory_craft: INVENTORY_CRAFT
 var inventory_scroll: ScrollContainer
 const PROTECTION_TEXTURES = [preload("res://assets/ui/armor.svg"),preload("res://assets/ui/vest_improvised.svg"),preload("res://assets/ui/vest_ballistic.svg")]
 const VEST_MODEL = preload("res://game/vest_model.gd")
+const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
+var survivor_parent: HBoxContainer
+var survivor_view: SubViewport
 var vest_view: SubViewport
 var vest_preview: VEST_MODEL
 var vest_preview_key: Vector2i = Vector2i(-1,-1)
@@ -261,6 +264,7 @@ func _ready() -> void:
 	label(body,"PROTEÇÃO  /  TORSO",16).modulate=UI.MUTED
 	var torso := HBoxContainer.new()
 	body.add_child(torso)
+	survivor_parent=torso
 	details.armor_icon=icon_rect(torso,"armor",36)
 	make_vest_preview(torso)
 	details.armor_slot=label(torso,"Torso vazio",16)
@@ -576,6 +580,52 @@ func select_armor(tier: int) -> void:
 	else: world.message("Sem espaço para guardar a proteção equipada.")
 
 # An isolated, on-demand preview: never renders the game world a second time.
+# Full survivor portrait, independent of first-person arms and camera.
+func ensure_survivor_preview() -> void:
+	if is_instance_valid(survivor_view) or not is_instance_valid(survivor_parent): return
+	if not ResourceLoader.exists(VISUAL_UPGRADE.SURVIVOR): return
+	var container := SubViewportContainer.new()
+	container.custom_minimum_size=Vector2(104,138)
+	container.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	survivor_parent.add_child(container)
+	survivor_view=SubViewport.new()
+	survivor_view.size=Vector2i(104,138)
+	survivor_view.own_world_3d=true
+	survivor_view.transparent_bg=true
+	survivor_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	container.add_child(survivor_view)
+	var stage := Node3D.new()
+	survivor_view.add_child(stage)
+	var art: Node3D=world.model(stage,VISUAL_UPGRADE.SURVIVOR,Vector3.ZERO,1.8)
+	if not is_instance_valid(art):
+		container.queue_free()
+		survivor_view=null
+		return
+	var animations: Array=art.find_children("*","AnimationPlayer",true,false)
+	if not animations.is_empty():
+		var animator: AnimationPlayer=animations[0]
+		for clip in animator.get_animation_list():
+			if str(clip).get_file()=="Idle":
+				animator.play(clip)
+				animator.advance(0.1)
+				animator.pause()
+				break
+	var camera := Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.size=2.0
+	stage.add_child(camera)
+	camera.position=Vector3(1.2,1.15,3.0)
+	camera.look_at(Vector3(0,0.9,0),Vector3.UP)
+	camera.current=true
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees=Vector3(-30,160,0)
+	key_light.light_energy=1.3
+	stage.add_child(key_light)
+	var fill_light := DirectionalLight3D.new()
+	fill_light.rotation_degrees=Vector3(-20,-60,0)
+	fill_light.light_energy=0.7
+	stage.add_child(fill_light)
+
 func make_vest_preview(parent: Control) -> void:
 	var container := SubViewportContainer.new()
 	container.custom_minimum_size=Vector2(136,104)
@@ -730,6 +780,8 @@ func open() -> void:
 	if opened: return
 	opened=true
 	ensure_inventory_craft()
+	ensure_survivor_preview()
+	if is_instance_valid(survivor_view): survivor_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	world.player.preview_tap=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	panel.show()
@@ -746,6 +798,7 @@ func open() -> void:
 func close() -> void:
 	if not opened: return
 	opened=false
+	if is_instance_valid(survivor_view): survivor_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	if is_instance_valid(inventory_craft): inventory_craft.clear_ingredients()
 	refresh_vest_preview(0,0)
 	move_from=-1

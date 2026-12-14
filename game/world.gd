@@ -2934,7 +2934,7 @@ func refresh() -> void:
 			elif not player.empty_hand and player.tool_mode:
 				var item: Dictionary=rules.active_tool("local")
 				var tier: int=clampi(int(item.get("tier",0)),0,3)
-				equipment={"name":RULES.item_name(item),"detail":"P: pescar" if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
+				equipment={"name":RULES.item_name(item),"detail":survival.homestead.rod_detail() if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
 			elif not player.empty_hand and bool(data.gun_owned):
 				equipment={"name":str(INVENTORY.WEAPON_NAMES.get(data.weapon,data.weapon)),"detail":ammo_text}
 			if player.swimming:

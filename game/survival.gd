@@ -248,7 +248,7 @@ func request(command: String) -> void:
 
 func hint() -> String:
 	if homestead.bite>0.0: return homestead.bite_hint()
-	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | botão direito cancela"
+	if homestead.fishing>0.0: return homestead.waiting_hint()
 	var plot := nearest_plot()
 	if not plot.is_empty():
 		var left := maxf(0.0,float(CROPS[plot.kind].grow)-(world.rules.time-float(plot.planted)))
@@ -601,6 +601,7 @@ func tick(dt: float) -> void:
 			"lamp": furniture.use("lamp")
 			"sprinkler": furniture.use("sprinkler")
 			"fish": homestead.start_fishing()
+			"cycle_bait": homestead.cycle_bait()
 			"chicken": homestead.tend()
 			"chest": furniture.use("chest")
 			"vehicle_storage": furniture.open_vehicle()

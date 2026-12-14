@@ -120,7 +120,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N:
 				if is_instance_valid(world.survival): world.survival.request("craft_menu")
 			KEY_P:
-				if is_instance_valid(world.survival): world.survival.request("fish")
+				if is_instance_valid(world.survival): world.survival.request("cycle_bait" if event.shift_pressed else "fish")
 			KEY_Y:
 				if is_instance_valid(world.survival): world.survival.request("chicken")
 			KEY_F1:

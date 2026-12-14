@@ -7,6 +7,7 @@ const RESPAWN_SECONDS := 240.0
 const CAST_RANGE := 12.0
 const HOOK_RANGE := 8.0
 const ROOT := "res://assets/fish/"
+const FISH_BAIT = preload("res://game/fishing_bait.gd")
 const RIVER_SPECIES := ["Tetra","ArmoredCatfish","Koi"]
 const LAKE_SPECIES := ["Koi","Goldfish","Betta","FlowerHorn","Tetra","ArmoredCatfish"]
 const LENGTHS := {"Koi":0.48,"Tetra":0.22,"ArmoredCatfish":0.38,"Goldfish":0.30,"Betta":0.22,"FlowerHorn":0.38}
@@ -221,6 +222,22 @@ func nearest_fish(at: Vector3,radius: float=HOOK_RANGE) -> int:
 		if distance<=best:
 			selected=int(id)
 			best=distance
+	return selected
+
+func bait_target(at: Vector3,bait_kind: String,radius: float=HOOK_RANGE) -> int:
+	if not at.is_finite(): return -1
+	if bait_kind.is_empty(): return nearest_fish(at,radius)
+	var best: float=INF
+	var selected: int=-1
+	for id in slots:
+		if not alive(int(id)): continue
+		var p: Vector3=position_for(int(id))
+		var distance: float=Vector2(p.x-at.x,p.z-at.z).length()
+		if distance>radius: continue
+		var score: float=FISH_BAIT.preference_score(bait_kind,species_at(int(id)),distance)
+		if score<best:
+			best=score
+			selected=int(id)
 	return selected
 
 func catchable(id: int,at: Vector3) -> bool:

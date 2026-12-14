@@ -6,6 +6,7 @@ const FISH_TIME := 8.0
 const BITE_TIME := 3.0
 const FISH_MOTION = preload("res://game/fishing_motion.gd")
 const FISH_SPECIES = preload("res://game/fishing_species.gd")
+const FISH_BAIT = preload("res://game/fishing_bait.gd")
 var cast_left: float = 0.0
 var reel_left: float = 0.0
 var survival
@@ -20,6 +21,8 @@ var fishing_at := Vector3.ZERO
 var fishing_rod := -1
 var hook_fish: int = -1
 var bite_species: String=""
+var selected_bait: String=""
+var active_bait: String=""
 var reel_fish: int = -1
 var reel_fish_at: Vector3 = Vector3.INF
 var cast_at: Vector3 = Vector3.INF
@@ -84,9 +87,62 @@ func cancel_fishing() -> void:
 	fishing_rod=-1
 	hook_fish=-1
 	bite_species=""
+	active_bait=""
 	reel_fish=-1
 	reel_fish_at=Vector3.INF
 	cast_at=Vector3.INF
+
+func fishing_active() -> bool:
+	return maxf(maxf(fishing,bite),maxf(cast_left,reel_left))>0.0
+
+func cycle_bait() -> void:
+	var w=survival.world
+	if fishing_active():
+		w.message("Recolha a linha antes de trocar a isca")
+		return
+	if equipped_rod()<0 or w.player.swimming or w.player.aquatic.underwater:
+		w.message("Equipe a vara na margem para escolher a isca")
+		return
+	selected_bait=FISH_BAIT.next_available(state(),selected_bait)
+	w.message("Isca: "+bait_label())
+
+func bait_label() -> String:
+	var label: String=FISH_BAIT.label(selected_bait)
+	if selected_bait.is_empty(): return label
+	return "%s (%d)" % [label,maxi(0,int(state().get(selected_bait,0)))]
+
+func rod_detail() -> String:
+	return "P: pescar | Shift+P: "+bait_label()
+
+func waiting_hint() -> String:
+	return "Pescando (%s) | botão direito cancela" % FISH_BAIT.label(active_bait)
+
+# The caller has already checked the shore and unobstructed cast direction.
+# Debit exactly one explicitly selected item only after target validation.
+func begin_cast(uid: int,point: Vector3,base_wait: float) -> bool:
+	var w=survival.world
+	if uid<0 or equipped_rod()!=uid or fishing_active() or w.player.swimming or w.player.aquatic.underwater: return false
+	if is_instance_valid(w.fish_population):
+		if not point.is_finite() or w.terrain.water_depth(point.x,point.z)<w.fish_population.MIN_DEPTH:
+			w.message("Mire em água aberta perto da margem")
+			return false
+		if int(w.fish_population.call("nearest_fish",point))<0:
+			w.message("Sem peixes neste trecho. Tente outro local.")
+			return false
+	if not FISH_BAIT.consume(state(),selected_bait):
+		w.message("Sem "+FISH_BAIT.label(selected_bait).to_lower()+" para isca. Shift+P: trocar isca")
+		return false
+	active_bait=selected_bait
+	hook_fish=-1
+	bite_species=""
+	fishing_rod=uid
+	cast_at=point
+	cast_left=FISH_MOTION.CAST_TIME
+	reel_left=0.0
+	fishing_at=w.player.global_position
+	fishing=FISH_BAIT.wait_seconds(active_bait,base_wait)
+	w.message(waiting_hint())
+	return true
 
 func fishing_profile() -> Dictionary:
 	return FISH_SPECIES.profile(bite_species)
@@ -105,7 +161,7 @@ func begin_bite() -> bool:
 	hook_fish=-1
 	bite_species=""
 	if is_instance_valid(w.fish_population):
-		hook_fish=int(w.fish_population.call("nearest_fish",cast_at))
+		hook_fish=int(w.fish_population.call("bait_target",cast_at,active_bait))
 		if hook_fish<0:
 			cancel_fishing()
 			w.message("Nenhum peixe mordeu a isca. Tente outro trecho.")
@@ -167,24 +223,9 @@ func start_fishing() -> void:
 	if not near_water():
 		w.message("Aproxime-se da margem do rio ou lago")
 		return
-	cast_at=Vector3.INF
-	if is_instance_valid(w.fish_population):
-		cast_at=w.fish_population.call("cast_point")
-		if cast_at==Vector3.INF:
-			w.message("Mire em água aberta perto da margem")
-			return
-		if int(w.fish_population.call("nearest_fish",cast_at))<0:
-			cancel_fishing()
-			w.message("Sem peixes neste trecho. Tente outro local.")
-			return
-	hook_fish=-1
-	bite_species=""
-	fishing_rod=uid
-	cast_left=FISH_MOTION.CAST_TIME
-	reel_left=0.0
-	fishing_at=w.player.global_position
-	fishing=randf_range(FISH_TIME-2.0,FISH_TIME+2.0)
-	w.message("Pescando... aguarde a fisgada e clique com o botão direito")
+	var point: Vector3=Vector3.INF
+	if is_instance_valid(w.fish_population): point=w.fish_population.call("cast_point")
+	begin_cast(uid,point,randf_range(FISH_TIME-2.0,FISH_TIME+2.0))
 
 func near_camp() -> bool:
 	for camp in survival.camps:
@@ -391,6 +432,7 @@ func record() -> Dictionary:
 
 func restore(data: Dictionary) -> void:
 	cancel_fishing()
+	selected_bait=""
 	rod=bool(data.get("rod",false))
 	fish=maxi(0,int(data.get("fish",0)))
 	eggs=maxi(0,int(data.get("eggs",0)))

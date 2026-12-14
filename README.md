@@ -1,3 +1,9 @@
+# Dead Harvest 0.89.2 — Modelos compactados e acabamento dos carros
+
+**0.89.2:** pacote externo reduzido em 31,5%, pintura fosca em seis tonalidades nos carros novos e verificação de integridade dos modelos instalados. O ZIP 0.89 anterior permanece compatível. Código publicado; validação visual com os binários instalados pendente.
+
+[Notas da versão 0.89.2](docs/CHANGELOG_0.89.2.md)
+
 # Dead Harvest 0.89.1 — Integração visual refinada
 
 **0.89.1:** pivôs de rodas normalizados, mochila da prévia vinculada ao equipamento real e validação obrigatória dos 13 modelos quando o pacote está instalado. O ZIP de assets 0.89 continua compatível. Código publicado; teste visual com os modelos instalados pendente.

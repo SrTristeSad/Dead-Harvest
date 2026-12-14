@@ -57,18 +57,18 @@ static func cost_for(id: String) -> Dictionary:
 
 static func action_for(id: String) -> String:
 	match id:
-		"pack": return "E > Receitas > Base e mochila > Mochila > Melhorar mochila."
-		"pick": return "E > Receitas > Ferramentas > Picareta de madeira > Fabricar."
-		"stone_pick": return "E > Receitas > Ferramentas > Picareta de pedra > Fabricar."
+		"pack": return "E > Fabricação > Mochila > Preencher > resultado."
+		"pick": return "E > Fabricação > Picareta de madeira > Preencher > resultado."
+		"stone_pick": return "E > Fabricação > Picareta de pedra > Preencher > resultado."
 		"camp": return "Mire no chão plano e livre. K monta a fogueira."
-		"bench","chest","bed": return "E > Receitas > Base e mochila > escolha o móvel > Posicionar. Mire no chão e clique."
+		"bench","chest","bed": return "E > Fabricação > escolha o móvel > Preencher > resultado. Mire no chão e clique."
 	return ""
 
 static func material_hint(state: Dictionary,kind: String) -> String:
 	var tool: String="axe" if kind=="wood" else "pick"
 	var tool_label: String="machado" if kind=="wood" else "picareta"
 	if tool_grade(state,tool,true)<0:
-		return "Sem %s utilizável. Procure materiais em suprimentos (botão direito) ou fabrique uma ferramenta (E > Receitas)." % tool_label
+		return "Sem %s utilizável. Procure materiais em suprimentos (botão direito) ou fabrique uma ferramenta (E > Fabricação)." % tool_label
 	# space_for normalizes its argument; never run it against live player state.
 	var trial: Dictionary=state.duplicate(true)
 	if CARRY.space_for(trial,kind)<=0: return "Sem espaço para %s. Abra E e libere um espaço ou use um baú." % NAMES[kind]
@@ -142,7 +142,7 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 	if id in ["pick","stone_pick"] and missing.is_empty() and state.has("carry_slots"):
 		var trial: Dictionary=state.duplicate(true)
 		for kind in costs: trial[kind]=int(trial.get(kind,0))-int(costs[kind])
-		if not CARRY.room(trial): hint="Receita pronta, mas falta espaço para a ferramenta. Abra E e libere um espaço."
+		if not CARRY.room(trial): hint="Receita pronta. Mesmo sem mochila, fabrique pelo E; o resultado cai no chão se não couber."
 	if thirst<=20.0: hint="Prioridade: entre na margem do rio e pressione U para beber."
 	elif hunger<=20.0:
 		hint="Prioridade: F para comer. Se não tiver comida, procure suprimentos (botão direito) e libere espaço."

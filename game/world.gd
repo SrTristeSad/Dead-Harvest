@@ -1962,7 +1962,7 @@ func _physics_process(dt: float) -> void:
 		if is_instance_valid(request[0]): message(maintain_piece(player,"local",request[0],str(request[1])))
 		else: message("Peça indisponível")
 		refresh()
-	if is_instance_valid(structure_menu) and structure_menu.opened: structure_menu.refresh()
+	if is_instance_valid(structure_menu) and structure_menu.opened: structure_menu.tick(dt)
 	if not maintenance_request.is_empty():
 		var command := maintenance_request
 		maintenance_request=""
@@ -3147,10 +3147,14 @@ func demolition_error(piece: Node3D) -> String:
 	if not is_instance_valid(piece) or piece not in build_pieces or piece.is_queued_for_deletion(): return "Peça indisponível"
 	if piece.door_moving: return "Aguarde a porta parar"
 	if piece.locked: return "Destranque a porta primeiro"
-	for other in build_pieces:
-		if not is_instance_valid(other) or other==piece or other.is_queued_for_deletion(): continue
-		if supported(other.cell,other.kind,other.turn,other.builder_id,other.level) and not supported(other.cell,other.kind,other.turn,other.builder_id,other.level,piece):
-			return "Esta peça sustenta outra estrutura"
+	# Only walls and flat slabs can be structural supports; their shared
+	# edge/ceiling keys affect the same or an immediately adjacent cell.
+	if BUILD.is_wall(piece.kind) or piece.kind in [2,3]:
+		for other in build_pieces:
+			if not is_instance_valid(other) or other==piece or other.is_queued_for_deletion(): continue
+			if absi(other.cell.x-piece.cell.x)+absi(other.cell.y-piece.cell.y)>1 or absi(other.level-piece.level)>1: continue
+			if supported(other.cell,other.kind,other.turn,other.builder_id,other.level) and not supported(other.cell,other.kind,other.turn,other.builder_id,other.level,piece):
+				return "Esta peça sustenta outra estrutura"
 	if piece.kind in [2,3]:
 		var top: float=(piece.level+(1 if piece.kind==3 else 0))*BUILD.HEIGHT+0.18
 		var area: Rect2=BUILD.footprint(piece.cell,piece.kind,piece.turn)
@@ -3228,8 +3232,9 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		if cost==0: return "Estrutura intacta"
 		var material: String = BUILD.repair_material(piece.kind,piece.material_kind)
 		var state: Dictionary=rules.living(id)
-		if int(state.get(material,0))<cost: return "%s insuficiente" % BUILD.repair_label(piece.kind,piece.material_kind).capitalize()
-		state[material]=int(state.get(material,0))-cost
+		var payment: Dictionary={}
+		payment[material]=-cost
+		if not RULES.CARRY.try_change(state,payment): return "%s insuficiente" % BUILD.repair_label(piece.kind,piece.material_kind).capitalize()
 		piece.set_health(BUILD.max_health(piece.kind,piece.material_kind))
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
 		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]

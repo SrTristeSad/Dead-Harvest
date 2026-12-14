@@ -15,7 +15,8 @@ static func normalize(value: String) -> String:
 static func category(card: Dictionary) -> int:
 	if card.get("kind","")=="equipment": return 5
 	var key: String=str(card.get("key",""))
-	if key in MATERIALS: return 1
+	if key in MATERIALS or key.begins_with("part_"): return 1
+	if key.begins_with("furniture_"): return 5
 	if key in FOODS: return 2
 	if key in FARM: return 3
 	if key in ["ammo","fuel"]: return 4

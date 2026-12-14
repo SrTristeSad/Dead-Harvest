@@ -77,6 +77,7 @@ const ARMOR_RECIPES := {
 }
 var survival_mode := false
 const HAND_SLOTS = preload("res://game/hand_slots.gd")
+const TOOL_PARTS = preload("res://game/tool_parts.gd")
 # Transient context for a synchronous secondary strike; never written into saves.
 var support_tool_context: Dictionary = {}
 
@@ -379,9 +380,10 @@ func equip_gun(id: String, key: String) -> bool:
 		p.reload_at=0.0
 	return true
 
-func craft_gear(id: String, key: String, bench: bool, drop_output: Callable=Callable()) -> String:
+func craft_gear(id: String, key: String, bench: bool, drop_output: Callable=Callable(), assembly: bool=false) -> String:
 	var p := living(id)
 	if p.is_empty() or not GEAR.has(key): return "Receita indisponivel"
+	if assembly and (not survival_mode or not TOOL_PARTS.ASSEMBLY.has(key)): return "Montagem indisponível"
 	ensure_tools(id)
 	if key in p.get("owned_weapons",[]):
 		equip_gun(id,key)
@@ -390,20 +392,25 @@ func craft_gear(id: String, key: String, bench: bool, drop_output: Callable=Call
 	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
 	if survival_mode and not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
-	for material in ["wood","stone","iron","steel"]:
-		if int(p.get(material,0))<int(r.get(material,0)): return "Materiais insuficientes"
+	var cost: Dictionary={}
+	if assembly:
+		cost=TOOL_PARTS.ASSEMBLY[key]
+	else:
+		for material in ["wood","stone","iron","steel"]: cost[material]=int(r.get(material,0))
+	for material in cost:
+		if int(p.get(material,0))<int(cost[material]): return "Componentes insuficientes" if assembly else "Materiais insuficientes"
 	if survival_mode and p.has("carry_slots"):
 		var trial: Dictionary=p.duplicate(true)
-		for material in ["wood","stone","iron","steel"]: trial[material]=int(trial.get(material,0))-int(r.get(material,0))
+		for material in cost: trial[material]=int(trial.get(material,0))-int(cost[material])
 		if not CARRY.room(trial):
 			var equipment: Dictionary={"kind":str(r.kind),"tier":int(r.grade),"wear":0} if r.has("kind") else {"kind":"gun","model":key}
 			if not drop_output.is_valid() or not bool(drop_output.call({"equipment":equipment})):
 				return "Sem espaço para equipamento ou para largá-lo no chão."
-			for material in ["wood","stone","iron","steel"]: p[material]=int(trial.get(material,0))
+			for material in cost: p[material]=int(trial.get(material,0))
 			CARRY.sync(p)
 			gain(p,15+int(r.iron),0)
 			return "%s fabricado! Resultado no chão." % str(r.name)
-	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))
+	for material in cost: p[material]=int(p.get(material,0))-int(cost[material])
 	if r.has("kind"):
 		add_tool(id,str(r.kind),int(r.grade))
 	else:
@@ -692,3 +699,19 @@ func leaderboard() -> Array:
 		if a.score == b.score: return a.id < b.id
 		return a.score > b.score)
 	return rows
+
+func craft_component(id: String,key: String,drop_output: Callable=Callable()) -> String:
+	var p: Dictionary=living(id)
+	if not survival_mode or p.is_empty() or not TOOL_PARTS.PARTS.has(key): return "Componente indisponível"
+	var info: Dictionary=TOOL_PARTS.PARTS[key]
+	var changes: Dictionary={}
+	for raw in info.cost: changes[raw]=-int(info.cost[raw])
+	var trial: Dictionary=p.duplicate(true)
+	if not CARRY.try_change(trial,changes): return "Materiais insuficientes"
+	if CARRY.space_for(trial,key)>0:
+		changes[key]=1
+		if not CARRY.try_change(p,changes): return "Fabricação indisponível"
+		return str(info.name)+" fabricado | inventário"
+	if not drop_output.is_valid() or not bool(drop_output.call({key:1})): return "Sem espaço no inventário ou no chão"
+	CARRY.try_change(p,changes)
+	return str(info.name)+" fabricado | no chão"

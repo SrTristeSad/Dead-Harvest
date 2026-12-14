@@ -2,6 +2,8 @@ extends Node3D
 ## Lightweight cosmetic held props. Never creates a collision body or changes inventory.
 const GRIP := Vector3(0,-0.095,0.025)
 const FURNITURE_ART = preload("res://game/furniture_art.gd")
+const TOOL_PARTS = preload("res://game/tool_parts.gd")
+const TOOL_VISUAL = preload("res://game/tool_visual.gd")
 const COLORS := {
 	"wood":Color("89603b"),"stone":Color("777d83"),"raw_iron":Color("9d8270"),
 	"iron":Color("bfc7cc"),"coal":Color("343439"),"steel":Color("7398b0"),
@@ -9,7 +11,7 @@ const COLORS := {
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
-	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b")}
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83")}
 
 func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -48,6 +50,18 @@ func cylinder(at: Vector3, radius: float, length: float, tint: Color, top_ratio:
 func configure(kind: String) -> void:
 	if not COLORS.has(kind): return
 	var tint: Color=COLORS[kind]
+	if TOOL_PARTS.PARTS.has(kind):
+		if kind.begins_with("part_handle"):
+			var handle:=cylinder(Vector3(0,0.04,-0.04),0.028,0.29,tint)
+			handle.rotation.z=-0.30
+			if kind=="part_handle_reinforced":
+				for y in [-0.055,-0.015,0.025]:
+					var wrap:=cylinder(Vector3(y*0.30,y,-0.04),0.031,0.023,Color("4a4236"))
+					wrap.rotation.z=-0.30
+		else:
+			var info: Dictionary=TOOL_PARTS.PARTS[kind]
+			part(TOOL_VISUAL.head_mesh(bool(info.axe),int(info.tier)),Vector3(0,-0.14,-0.04),tint,Vector3.ONE*0.46)
+		return
 	if kind.begins_with("furniture_"):
 		var furniture_kind: String=kind.trim_prefix("furniture_")
 		var size: Vector3=FURNITURE_ART.SIZES[furniture_kind]

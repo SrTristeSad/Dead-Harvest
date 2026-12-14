@@ -17,7 +17,11 @@ static func layout(id: String, cost: Dictionary) -> Array[Dictionary]:
 	var cells: Array[Dictionary]=[{}, {}, {}, {}]
 	var wood: int=int(cost.get("wood",0))
 	# Wood handles, separate working heads and distinct axe/pickaxe shapes.
-	if id.begins_with("gear_") and (id.ends_with("_axe") or id in ["gear_wood_pick","gear_stone_tool","gear_iron_tool","gear_steel_tool"]):
+	if id.begins_with("assemble_"):
+		for kind in cost:
+			var index: int=3 if str(kind).begins_with("part_handle") else 0
+			cells[index]=part(str(kind),int(cost[kind]),"Cabo pronto" if index==3 else "Cabeça pronta")
+	elif id.begins_with("gear_") and (id.ends_with("_axe") or id in ["gear_wood_pick","gear_stone_tool","gear_iron_tool","gear_steel_tool"]):
 		var axe: bool=id.ends_with("_axe")
 		var head: String="wood"
 		for kind in ["stone","iron","steel"]:

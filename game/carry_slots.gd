@@ -14,7 +14,7 @@ const PACK_STONE := 0
 const PROTECTION = preload("res://game/protection.gd")
 const RODS = preload("res://game/fishing_rods.gd")
 const ARMOR_LIFE = PROTECTION.LIFE
-const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32,"raw_meat":16,"hide":16,"milk":8,"water":12,"furniture_bench":1,"furniture_chest":1,"furniture_bed":1,"furniture_furnace":1,"furniture_generator":1,"furniture_lamp":1,"furniture_sprinkler":1,"furniture_trough_feed":1,"furniture_trough_water":1}
+const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32,"raw_meat":16,"hide":16,"milk":8,"water":12,"furniture_bench":1,"furniture_chest":1,"furniture_bed":1,"furniture_furnace":1,"furniture_generator":1,"furniture_lamp":1,"furniture_sprinkler":1,"furniture_trough_feed":1,"furniture_trough_water":1,"part_handle":8,"part_handle_reinforced":8,"part_axe_wood":8,"part_pick_wood":8,"part_axe_stone":8,"part_pick_stone":8}
 
 static func catalog(p: Dictionary) -> Array[String]:
 	var result: Array[String]=[]

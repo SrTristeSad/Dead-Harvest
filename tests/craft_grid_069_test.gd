@@ -70,5 +70,39 @@ func _initialize() -> void:
 	assert(not actor.valid_prey(freed))
 	assert(not actor.strike_prey(freed,2.0))
 	actor.free()
-	print("Craft grid catalogue and overflow checks passed")
+	# Both crafting paths have exactly the same raw cost.
+	for key in RULES.TOOL_PARTS.ASSEMBLY:
+		var raw: Dictionary={}
+		for material in ["wood","stone","iron","steel"]:
+			if int(RULES.GEAR[key].get(material,0))>0: raw[material]=int(RULES.GEAR[key][material])
+		assert(RULES.TOOL_PARTS.raw_cost(key)==raw)
+		assert("assemble_"+str(key) in ids)
+	for key in RULES.TOOL_PARTS.PARTS:
+		assert(key in ids and RULES.CARRY.LIMITS.has(key))
+	var crafter: Dictionary=rules.join("components")
+	rules.ensure_tools("components")
+	crafter.backpack=true
+	crafter.wood=4
+	RULES.CARRY.sync(crafter)
+	assert(rules.craft_component("components","part_handle").contains("inventário"))
+	assert(rules.craft_component("components","part_pick_wood").contains("inventário"))
+	assert(crafter.wood==0 and int(crafter.part_handle)==1 and int(crafter.part_pick_wood)==1)
+	assert(rules.craft_gear("components","wood_axe",false,Callable(),true).contains("insuficientes"))
+	assert(rules.craft_gear("components","wood_pick",false,Callable(),true).contains("fabricada"))
+	assert(crafter.wood==0 and crafter.part_handle==0 and crafter.part_pick_wood==0 and rules.tool_items("components").size()==3)
+	assert(rules.craft_gear("components","wood_pick",false,Callable(),true).contains("insuficientes"))
+	assert(preload("res://game/loot.gd").ground_contents({"part_axe_stone":2})=={"part_axe_stone":2})
+	var blocked: Dictionary=rules.join("component_overflow")
+	rules.ensure_tools("component_overflow")
+	blocked.tools=[blocked.tools[0]]
+	blocked.wood=8
+	RULES.CARRY.sync(blocked)
+	assert(rules.craft_component("component_overflow","part_handle",func(_items: Dictionary): return false).contains("Sem espaço"))
+	assert(blocked.wood==8 and int(blocked.get("part_handle",0))==0)
+	var ground_parts: Array[Dictionary]=[]
+	assert(rules.craft_component("component_overflow","part_handle",func(items: Dictionary):
+		ground_parts.append(items)
+		return true).contains("chão"))
+	assert(blocked.wood==7 and ground_parts==[{"part_handle":1}])
+	print("Craft grid catalogue, physical assembly, material conservation and overflow checks passed")
 	quit()

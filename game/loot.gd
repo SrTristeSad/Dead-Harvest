@@ -2,7 +2,7 @@ extends RefCounted
 ## Death/supply loot remains resource-only. Manual drops have a separate payload.
 const PROTECTION = preload("res://game/protection.gd")
 const RODS = preload("res://game/fishing_rods.gd")
-const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings", "raw_meat", "hide", "milk", "water", "furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water"]
+const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings", "raw_meat", "hide", "milk", "water", "furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone"]
 const REACH := 2.8
 const LIFETIME := 180.0
 const MAX_CRATES := 48
@@ -51,7 +51,7 @@ static func describe(crate: Dictionary) -> String:
 	var parts := PackedStringArray()
 	for key in KEYS:
 		var n := int(crate.get(key,0))
-		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto","coal":"carvao","steel":"aco","raw_copper":"cobre bruto","copper":"cobre","fuel":"combustivel","seed_greens":"sementes de hortalicas","seed_carrot":"sementes de cenoura","seed_tomato":"sementes de tomate","greens":"hortalicas","carrot":"cenouras","tomato":"tomates","fish":"peixes","eggs":"ovos","saplings":"mudas","raw_meat":"carne crua","hide":"couro cru","milk":"leite cru","water":"água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro"}[key]])
+		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto","coal":"carvao","steel":"aco","raw_copper":"cobre bruto","copper":"cobre","fuel":"combustivel","seed_greens":"sementes de hortalicas","seed_carrot":"sementes de cenoura","seed_tomato":"sementes de tomate","greens":"hortalicas","carrot":"cenouras","tomato":"tomates","fish":"peixes","eggs":"ovos","saplings":"mudas","raw_meat":"carne crua","hide":"couro cru","milk":"leite cru","water":"água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra"}[key]])
 	var ammo: int=int(crate.get("ammo",0))
 	if ammo>0: parts.append("%d munição" % ammo)
 	var item: Dictionary=crate.get("equipment",{})

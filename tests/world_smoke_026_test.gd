@@ -439,6 +439,9 @@ func run() -> void:
 	# Material appearance and durability survive the actual save/recovery path.
 	var saved_window=world.spawn_build_piece(Vector2i(5,5),world.BUILD.WINDOW,0,"local",0,1)
 	saved_window.set_health(111)
+	world.spawn_build_piece(Vector2i(5,5),0,1,"local",0,0)
+	var saved_roof=world.spawn_build_piece(Vector2i(5,5),world.BUILD.PITCHED_ROOF,1,"local",0,2)
+	saved_roof.set_health(203)
 	var saved_drop_payload: Dictionary={"equipment":{"kind":"axe","tier":1,"wear":17}}
 	var saved_drop_at := Vector3(0.2,0,0.4)
 	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
@@ -485,6 +488,8 @@ func run() -> void:
 		check(world.survival.settlement.door_record()==saved.get("site_doors",{}),"site door states preserved")
 	var restored_window=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.WINDOW,0))
 	check(is_instance_valid(restored_window) and restored_window.material_kind==1 and restored_window.hp==111,"stone window retains material and condition after reload")
+	var restored_roof=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.PITCHED_ROOF,1))
+	check(is_instance_valid(restored_roof) and restored_roof.kind==world.BUILD.PITCHED_ROOF and restored_roof.material_kind==2 and restored_roof.turn==1 and restored_roof.hp==203,"pitched roof retains orientation, material and health")
 	var loaded: Dictionary = world.rules.players["local"]
 	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)

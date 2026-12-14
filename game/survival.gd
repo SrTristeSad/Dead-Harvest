@@ -19,6 +19,8 @@ const CROPS := {
 	"tomato":{"name":"Tomates","grow":140.0,"yield":4,"color":Color("c84a3b")}
 }
 const CROP_ORDER := ["greens","carrot","tomato"]
+const CROP_VISUALS = preload("res://game/crop_visuals.gd")
+var crop_visuals := CROP_VISUALS.new()
 var selected_crop := "greens"
 var extra_seeds := {"carrot":0,"tomato":0}
 var extra_crops := {"carrot":0,"tomato":0}
@@ -293,25 +295,19 @@ func add_plot(at: Vector3, planted: float, kind: String="greens") -> void:
 	var node := Node3D.new()
 	world.add_child(node)
 	node.position=at
-	world.box(node,Vector3(0,0.04,0),Vector3(1.35,0.08,1.35),Color("594030"))
-	var plants := Node3D.new()
+	var plants:=MeshInstance3D.new()
+	plants.name="CropVisual"
 	node.add_child(plants)
-	for x in [-0.35,0.35]:
-		for z in [-0.35,0.35]:
-			var leaf := MeshInstance3D.new()
-			var mesh := SphereMesh.new()
-			mesh.radius=0.23
-			mesh.height=0.42
-			leaf.mesh=mesh
-			leaf.material_override=world.color_mat(CROPS[kind].color)
-			plants.add_child(leaf)
-			leaf.position=Vector3(x,0.23,z)
-	plots.append({"pos":at,"planted":planted,"kind":kind,"node":node,"plants":plants})
+	plots.append({"pos":at,"planted":planted,"kind":kind,"node":node,"plants":plants,"visual_stage":-1})
 	update_plot(plots.back())
 
 func update_plot(plot: Dictionary) -> void:
-	var growth := clampf((world.rules.time-float(plot.planted))/float(CROPS[plot.kind].grow),0.15,1.0)
-	plot.plants.scale=Vector3(1,growth,1)
+	if not is_instance_valid(plot.plants): return
+	var progress: float=clampf((world.rules.time-float(plot.planted))/float(CROPS[plot.kind].grow),0.0,1.0)
+	var stage: int=CROP_VISUALS.stage_for(progress)
+	if int(plot.get("visual_stage",-1))==stage: return
+	plot.plants.mesh=crop_visuals.mesh_for(str(plot.kind),stage)
+	plot.visual_stage=stage
 
 func resident_harvest_target(home: Vector3, at: Vector3) -> Dictionary:
 	var result: Dictionary={}

@@ -60,6 +60,7 @@ func menu() -> void:
 	lobby.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center:=CenterContainer.new()
+	UI.apply(center)
 	lobby.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var frame := PanelContainer.new()

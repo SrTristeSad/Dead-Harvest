@@ -8,6 +8,7 @@ const BRIDGE_LAYOUT := 5
 const INTERIOR_LAYOUT := 6
 const RESIDENTIAL_LAYOUT := 7
 const COMMUNITY_LAYOUT := 8
+const FINISH = preload("res://game/site_finish.gd")
 const COMMUNITY = preload("res://game/community_sites.gd")
 const HOUSES = preload("res://game/rural_houses.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
@@ -43,7 +44,7 @@ func label_at(parent: Node3D, at: Vector3, title: String, tint: Color) -> void:
 	parent.add_child(label)
 
 func part(parent: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
-	world.box(parent,at,size,tint,true)
+	FINISH.box(world,parent,at,size,tint,FINISH.PLASTER if size.y>1.5 else FINISH.CONCRETE,true)
 	world.mark_solid(parent.position+at,size)
 
 func cabin(parent: Node3D, tint: Color) -> void:
@@ -52,8 +53,8 @@ func cabin(parent: Node3D, tint: Color) -> void:
 	for side in [-1.0,1.0]:
 		part(parent,Vector3(side*2.9,1.4,0),Vector3(0.22,2.8,5),tint)
 		part(parent,Vector3(side*2.1,1.4,2.5),Vector3(1.8,2.8,0.22),tint)
-	world.box(parent,Vector3(0,2.92,0),Vector3(6.4,0.24,5.4),Color("484e4a"),true)
-	world.box(parent,Vector3(0,0.04,0),Vector3(6,0.08,5),Color("928e7e"))
+	FINISH.box(world,parent,Vector3(0,2.92,0),Vector3(6.4,0.24,5.4),Color("484e4a"),FINISH.ROOF,true)
+	FINISH.box(world,parent,Vector3(0,0.04,0),Vector3(6,0.08,5),Color("928e7e"),FINISH.CONCRETE)
 
 # Separate deterministic planning from rendering so it can be tested headlessly.
 static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array[Dictionary]:

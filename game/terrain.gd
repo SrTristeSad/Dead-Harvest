@@ -116,6 +116,22 @@ func flat_area(area: Rect2, tolerance: float=0.04) -> bool:
 			if absf(heights[z*SIDE+x])>tolerance: return false
 	return true
 
+# Shared tileable microtexture, with mipmaps to prevent distant grain from
+# breaking into pixels. This is purely cosmetic; height and collision stay intact.
+static var surface_grain: ImageTexture
+
+static func ground_grain() -> ImageTexture:
+	if surface_grain!=null: return surface_grain
+	var noise := FastNoiseLite.new()
+	noise.seed=48193
+	noise.frequency=0.075
+	noise.fractal_octaves=4
+	var image: Image=noise.get_seamless_image(256,256)
+	image.convert(Image.FORMAT_RGBA8)
+	image.generate_mipmaps()
+	surface_grain=ImageTexture.create_from_image(image)
+	return surface_grain
+
 func make_mesh() -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()

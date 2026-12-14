@@ -2561,7 +2561,7 @@ func update_starter_panel() -> void:
 		last_starter_view=view.duplicate(true)
 		starter_heading.text="PRIMEIROS PASSOS %d/%d\n%s" % [int(view.done)+1,int(view.total),view.title]
 		starter_progress.text=str(view.progress)
-		starter_instruction.text=str(view.hint)+"\nE: diário | F: comer | U: beber"
+		starter_instruction.text=str(view.hint)+"\nE: inventário | Botão direito: comer/beber"
 		starter_panel.reset_size()
 	starter_panel.show()
 

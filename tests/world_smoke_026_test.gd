@@ -495,6 +495,8 @@ func run() -> void:
 	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
 	var saved_furniture_payload: Dictionary={"furniture_bench":1}
 	world.spawn_loot_crate(Vector3(1.2,0,0.4),saved_furniture_payload,0.0)
+	var saved_light_payload: Dictionary={"hand_lantern":1}
+	world.spawn_loot_crate(Vector3(1.7,0,0.4),saved_light_payload,0.0)
 	var decor=world.survival.furniture
 	var shelf_at: Vector3=world.player.global_position+Vector3(1.5,-0.9,0)
 	decor.add_piece("shelf",shelf_at,{"wood":120},2)
@@ -607,6 +609,12 @@ func run() -> void:
 	for crate in world.loot_crates:
 		if crate.get_meta("loot",{})==saved_furniture_payload: furniture_drops+=1
 	check(furniture_drops==1,"uninstalled furniture remains collectible after reload")
+	var lantern_drops: int=0
+	for crate in world.loot_crates:
+		if crate.get_meta("loot",{})!=saved_light_payload: continue
+		lantern_drops+=1
+		check(is_instance_valid(crate.get_node_or_null("LooseDropArt")),"dropped flashlight original art rebuilt")
+	check(lantern_drops==1,"physical flashlight survives save recovery")
 	for frame in range(12):
 		await physics_frame
 	await process_frame

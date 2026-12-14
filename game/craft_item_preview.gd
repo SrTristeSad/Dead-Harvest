@@ -3,6 +3,7 @@ extends SubViewportContainer
 const FURNITURE_ART = preload("res://game/furniture_art.gd")
 const RULES = preload("res://game/rules.gd")
 const HELD_RESOURCE = preload("res://game/held_resource.gd")
+const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const TIMING = preload("res://game/workbench_timing.gd")
 const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
 var viewport: SubViewport
@@ -66,7 +67,7 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 		if is_instance_valid(model):
 			center.y=float(model.get_meta("model_size",Vector3(0.5,0.7,0.5)).y)*0.5
 			extent=0.55+0.13*tier
-	elif RULES.TOOL_PARTS.PARTS.has(id):
+	elif RULES.TOOL_PARTS.PARTS.has(id) or id==PORTABLE_LIGHT.ID:
 		var prop:=HELD_RESOURCE.new()
 		art.add_child(prop)
 		prop.configure(id)

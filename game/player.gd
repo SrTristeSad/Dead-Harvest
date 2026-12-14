@@ -110,7 +110,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_L:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 					flashlight_enabled=not flashlight_enabled
-					world.message("Lanterna ligada" if flashlight_enabled else "Lanterna desligada")
+					var light_name: String="Lanterna de mão" if world.handheld_light_ready() else "Lanterna"
+					world.message(light_name+(" ligada" if flashlight_enabled else " desligada"))
 			KEY_I:
 				if is_instance_valid(world.survival): world.survival.request("farm")
 			KEY_O:

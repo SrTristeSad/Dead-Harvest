@@ -350,6 +350,7 @@ var interaction_hint: Label
 var hint_acc := 0.0
 const DAY_CYCLE = preload("res://game/day_cycle.gd")
 const NIGHT_LIGHT = preload("res://game/night_lighting.gd")
+const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
 var graphics_quality := 1
@@ -1144,10 +1145,16 @@ func make_headlights(car: Node3D, size: Vector3) -> void:
 		lights.append(light)
 	car.set_meta("headlights",lights)
 
+func handheld_light_ready() -> bool:
+	if not rules.survival_mode or not is_instance_valid(player): return false
+	var blocked: bool=is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.build_mode or furniture_placement_active()
+	return PORTABLE_LIGHT.ready(rules.living("local"),player.held_resource,blocked)
+
 func update_night_lights() -> void:
 	if not is_instance_valid(player): return
 	var driving: bool = is_instance_valid(player.car)
 	if is_instance_valid(player.flashlight):
+		NIGHT_LIGHT.apply_handheld_profile(player.flashlight,handheld_light_ready())
 		player.flashlight.visible=NIGHT_LIGHT.flashlight_on(player.flashlight_enabled,driving)
 	var remote_candidates: Array=[]
 	for a in remote_players.values():
@@ -2956,7 +2963,7 @@ func refresh() -> void:
 				var stack: Dictionary=RULES.CARRY.stack(own,str(slots[index])) if index>=0 and index<slots.size() else {}
 				var held: Dictionary={}
 				held[resource]=int(stack.get("count",own.get(resource,0)))
-				equipment={"name":"Na mão: "+LOOT.describe(held),"detail":""}
+				equipment={"name":"Na mão: "+LOOT.describe(held),"detail":"L: ligar/desligar • Feixe de 36 m" if resource==PORTABLE_LIGHT.ID else ""}
 			elif not player.empty_hand and player.tool_mode:
 				var item: Dictionary=rules.active_tool("local")
 				var tier: int=clampi(int(item.get("tier",0)),0,3)
@@ -2969,7 +2976,7 @@ func refresh() -> void:
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming
 			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
-				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
+				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+("Lanterna de mão ligada" if handheld_light_ready() else "Lanterna ligada")
 		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)
 		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  E Inventário  •  B Construir  •  Botão direito usar"
 	else:

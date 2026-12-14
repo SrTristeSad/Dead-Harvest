@@ -1,6 +1,7 @@
 extends RefCounted
 ## Cosmetic lighting only; the server does not need Light3D nodes.
 const CYCLE = preload("res://game/day_cycle.gd")
+const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const REMOTE_RANGE := 44.0
 const REMOTE_LIMIT := 2
 const CAR_LIMIT := 2
@@ -33,3 +34,14 @@ static func spotlight(parent: Node3D, offset: Vector3, reach: float, angle: floa
 	parent.add_child(light)
 	light.position = offset
 	return light
+
+# Reuse the existing spotlight rather than allocate another active light.
+# Restore the exact original beam when switching away from the physical item.
+static func apply_handheld_profile(light: SpotLight3D,handheld: bool) -> void:
+	if not is_instance_valid(light): return
+	if light.has_meta("handheld_profile") and bool(light.get_meta("handheld_profile"))==handheld: return
+	light.set_meta("handheld_profile",handheld)
+	light.spot_range=PORTABLE_LIGHT.REACH if handheld else 26.0
+	light.spot_angle=PORTABLE_LIGHT.ANGLE if handheld else 28.0
+	light.light_energy=PORTABLE_LIGHT.ENERGY if handheld else 2.3
+	light.light_color=Color("e4f1ff") if handheld else Color("fff4dc")

@@ -4,6 +4,7 @@ const GRIP := Vector3(0,-0.095,0.025)
 const FURNITURE_ART = preload("res://game/furniture_art.gd")
 const TOOL_PARTS = preload("res://game/tool_parts.gd")
 const TOOL_VISUAL = preload("res://game/tool_visual.gd")
+const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const COLORS := {
 	"wood":Color("89603b"),"stone":Color("777d83"),"raw_iron":Color("9d8270"),
 	"iron":Color("bfc7cc"),"coal":Color("343439"),"steel":Color("7398b0"),
@@ -11,7 +12,7 @@ const COLORS := {
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
-	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83"),"part_handle_heavy":Color("9b7147"),"part_axe_iron":Color("c6cbd0"),"part_pick_iron":Color("c6cbd0"),"part_axe_steel":Color("7293a7"),"part_pick_steel":Color("7293a7"),"part_plank":Color("a37b50"),"furniture_table":Color("a57b50"),"furniture_chair":Color("a57b50"),"furniture_shelf":Color("9a754b"),"furniture_sofa":Color("7c8a73"),"furniture_torch":Color("926c40")}
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83"),"part_handle_heavy":Color("9b7147"),"part_axe_iron":Color("c6cbd0"),"part_pick_iron":Color("c6cbd0"),"part_axe_steel":Color("7293a7"),"part_pick_steel":Color("7293a7"),"part_plank":Color("a37b50"),"furniture_table":Color("a57b50"),"furniture_chair":Color("a57b50"),"furniture_shelf":Color("9a754b"),"furniture_sofa":Color("7c8a73"),"furniture_torch":Color("926c40"),"hand_lantern":Color("56636a")}
 
 func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -50,6 +51,9 @@ func cylinder(at: Vector3, radius: float, length: float, tint: Color, top_ratio:
 func configure(kind: String) -> void:
 	if not COLORS.has(kind): return
 	var tint: Color=COLORS[kind]
+	if kind==PORTABLE_LIGHT.ID:
+		PORTABLE_LIGHT.attach(self)
+		return
 	if TOOL_PARTS.PARTS.has(kind):
 		if kind=="part_plank":
 			block(Vector3(0,0.02,-0.04),Vector3(0.33,0.045,0.105),tint)

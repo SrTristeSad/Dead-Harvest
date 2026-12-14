@@ -13,7 +13,7 @@ func _initialize() -> void:
 		assert(ResourceLoader.exists("res://assets/ui/%s.svg" % item.icon))
 		assert(PARTS.sum_parts(PARTS.layout(str(item.id),item.cost))==item.cost)
 		if item.id.begins_with("place_"): assert(item.cost==FURNITURE.recipe_cost(item.id.trim_prefix("place_")))
-	assert("place_bench" in ids and "place_chest" in ids and "backpack" in ids)
+	assert("place_bench" in ids and "place_chest" in ids and "backpack" in ids and "hand_lantern" in ids)
 	assert(FURNITURE.recipe_cost("bench")=={"wood":12})
 	assert(FURNITURE.recipe_cost("chest")=={"wood":12})
 	assert(FURNITURE.recipe_cost("unknown").is_empty())

@@ -5,6 +5,7 @@ const SAVE := SAVE_STORE.SAVE
 const BACKUP := SAVE_STORE.BACKUP
 const TEMP := SAVE_STORE.TEMP
 const RULES = preload("res://game/rules.gd")
+const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
 const STARTER_GUIDE = preload("res://game/starter_guide.gd")
@@ -481,7 +482,9 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var drop := Callable(world,"drop_crafted_output")
 	var before_drops: int=world.loot_crates.size()
 	var result: String=""
-	if RULES.TOOL_PARTS.PARTS.has(kind):
+	if kind==PORTABLE_LIGHT.ID:
+		result=PORTABLE_LIGHT.craft(p,at_bench,drop)
+	elif RULES.TOOL_PARTS.PARTS.has(kind):
 		var made: int=0
 		var grounded: int=0
 		quantity=clampi(quantity,1,100)

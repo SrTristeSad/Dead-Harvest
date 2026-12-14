@@ -45,7 +45,7 @@ const RESOURCE_CARDS := [
 	["eggs","Ovos","eat"],["greens","Hortaliças","farm"],["carrot","Cenouras","farm"],
 	["tomato","Tomates","farm"],["seed_greens","Sementes: hortaliças","forage"],
 	["seed_carrot","Sementes: cenouras","forage"],["seed_tomato","Sementes: tomates","forage"],
-	["saplings","Mudas de árvores","farm"],["chickens","Galinhas por instalar","eat"],["raw_meat","Carne crua","eat"],["hide","Couro cru","chest"],["milk","Leite cru","eat"],["water","Água","water"],["furniture_bench","Bancada","bench"],["furniture_chest","Baú","chest"],["furniture_bed","Cama","bed"],["furniture_furnace","Fornalha","furnace"],["furniture_generator","Gerador","fuel"],["furniture_lamp","Luminária","light"],["furniture_sprinkler","Irrigador","water"],["furniture_trough_feed","Cocho","farm"],["furniture_trough_water","Bebedouro","water"],["furniture_table","Mesa","furniture_table"],["furniture_chair","Cadeira","furniture_chair"],["furniture_shelf","Estante","furniture_shelf"],["furniture_sofa","Sofá","furniture_sofa"],["furniture_torch","Tocha de chão","light"],["part_handle","Cabo simples","tool"],["part_handle_reinforced","Cabo reforçado","tool"],["part_axe_wood","Lâmina de madeira","axe"],["part_pick_wood","Cabeça de madeira","tool"],["part_axe_stone","Lâmina de pedra","axe"],["part_pick_stone","Cabeça de pedra","tool"],["part_handle_heavy","Cabo robusto","tool"],["part_axe_iron","Lâmina de ferro","axe"],["part_pick_iron","Cabeça de ferro","tool"],["part_axe_steel","Lâmina de aço","axe"],["part_pick_steel","Cabeça de aço","tool"],["part_plank","Tábua","wood"]]
+	["saplings","Mudas de árvores","farm"],["chickens","Galinhas por instalar","eat"],["raw_meat","Carne crua","eat"],["hide","Couro cru","chest"],["milk","Leite cru","eat"],["water","Água","water"],["furniture_bench","Bancada","bench"],["furniture_chest","Baú","chest"],["furniture_bed","Cama","bed"],["furniture_furnace","Fornalha","furnace"],["furniture_generator","Gerador","fuel"],["furniture_lamp","Luminária","light"],["furniture_sprinkler","Irrigador","water"],["furniture_trough_feed","Cocho","farm"],["furniture_trough_water","Bebedouro","water"],["furniture_table","Mesa","furniture_table"],["furniture_chair","Cadeira","furniture_chair"],["furniture_shelf","Estante","furniture_shelf"],["furniture_sofa","Sofá","furniture_sofa"],["furniture_torch","Tocha de chão","light"],["part_handle","Cabo simples","tool"],["part_handle_reinforced","Cabo reforçado","tool"],["part_axe_wood","Lâmina de madeira","axe"],["part_pick_wood","Cabeça de madeira","tool"],["part_axe_stone","Lâmina de pedra","axe"],["part_pick_stone","Cabeça de pedra","tool"],["part_handle_heavy","Cabo robusto","tool"],["part_axe_iron","Lâmina de ferro","axe"],["part_pick_iron","Cabeça de ferro","tool"],["part_axe_steel","Lâmina de aço","axe"],["part_pick_steel","Cabeça de aço","tool"],["part_plank","Tábua","wood"],["hand_lantern","Lanterna de mão","light"]]
 const ACTION_ICONS := {"empty":"chest","axe":"axe","tool":"tool","weapon":"weapon","build":"build","eat":"eat","farm":"farm","fish":"fish","forage":"forage","light":"light","craft_menu":"tool","bench":"tool","drink":"water","trap":"build","camp":"camp","replant":"farm","reload":"ammo","chicken":"eat","chest":"chest","furnace":"camp"}
 var layout: Array[String]=[]
 var quick_titles: Array[Label]=[]
@@ -287,7 +287,7 @@ func _ready() -> void:
 	journal_label=label(body,"",15)
 	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	journal_label.hide()
-	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21],["CAÇA E PECUÁRIA",21,25],["MÓVEIS FABRICADOS",25,39],["COMPONENTES",39,RESOURCE_CARDS.size()]]:
+	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21],["CAÇA E PECUÁRIA",21,25],["MÓVEIS FABRICADOS",25,39],["COMPONENTES",39,RESOURCE_CARDS.size()-1],["EQUIPAMENTOS PORTÁTEIS",RESOURCE_CARDS.size()-1,RESOURCE_CARDS.size()]]:
 		label(totals_panel,str(category[0]),16).modulate=UI.MUTED
 		var grid := GridContainer.new()
 		grid.columns=5
@@ -721,7 +721,7 @@ func update_view() -> void:
 	v.milk=int(own.get("milk",0))
 	v.water=int(own.get("water",0))
 	for kind in CARRY.LIMITS:
-		if str(kind).begins_with("furniture_") or str(kind).begins_with("part_"): v[kind]=int(own.get(kind,0))
+		if str(kind).begins_with("furniture_") or str(kind).begins_with("part_") or kind=="hand_lantern": v[kind]=int(own.get(kind,0))
 	v.light=bool(p.flashlight_enabled)
 	if is_instance_valid(world.survival):
 		var survival=world.survival

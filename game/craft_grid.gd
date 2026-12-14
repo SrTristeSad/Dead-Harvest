@@ -98,7 +98,7 @@ func setup(controller) -> void:
 	columns.add_theme_constant_override("separation",18)
 	add_child(columns)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size=Vector2(568,390)
+	scroll.custom_minimum_size=Vector2(480,330)
 	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	columns.add_child(scroll)
@@ -108,11 +108,12 @@ func setup(controller) -> void:
 	grid.add_theme_constant_override("v_separation",6)
 	scroll.add_child(grid)
 	var panel := VBoxContainer.new()
-	panel.custom_minimum_size=Vector2(300,390)
+	panel.custom_minimum_size=Vector2(340,330)
+	panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	panel.add_theme_constant_override("separation",9)
 	columns.add_child(panel)
 	picture=TextureRect.new()
-	picture.custom_minimum_size=Vector2(76,76)
+	picture.custom_minimum_size=Vector2(48,48)
 	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	panel.add_child(picture)
@@ -124,22 +125,30 @@ func setup(controller) -> void:
 	panel.add_child(component_grid)
 	for i in range(4):
 		var tile := PanelContainer.new()
-		tile.custom_minimum_size=Vector2(140,51)
+		tile.custom_minimum_size=Vector2(154,66)
+		tile.add_theme_stylebox_override("panel",preload("res://game/ui_identity.gd").panel_style(Color("202a24"),Color("515d4f"),4.0))
 		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		component_grid.add_child(tile)
 		component_tiles.append(tile)
-		var row_box := HBoxContainer.new()
+		var row_box := VBoxContainer.new()
+		row_box.add_theme_constant_override("separation",2)
+		row_box.alignment=BoxContainer.ALIGNMENT_CENTER
 		tile.add_child(row_box)
 		var icon := TextureRect.new()
-		icon.custom_minimum_size=Vector2(25,25)
+		icon.custom_minimum_size=Vector2(20,20)
 		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row_box.add_child(icon)
 		component_icons.append(icon)
-		component_labels.append(label_for(row_box,"",12))
+		var component_label: Label=label_for(row_box,"",13)
+		component_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+		component_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		component_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		component_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		component_labels.append(component_label)
 	detail=label_for(panel,"",14)
 	status=label_for(panel,"",16)
-	status.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	status.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	quantity_row=HBoxContainer.new()
 	panel.add_child(quantity_row)
 	label_for(quantity_row,"Quantidade")
@@ -167,13 +176,13 @@ func select_category(value: String) -> void:
 	for item in recipes:
 		if item.group!=category: continue
 		var button := Button.new()
-		button.custom_minimum_size=Vector2(132,108)
+		button.custom_minimum_size=Vector2(112,82)
 		button.text=item.title
 		button.icon=texture_for(str(item.icon))
 		button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		button.expand_icon=true
-		button.add_theme_constant_override("icon_max_width",44)
+		button.add_theme_constant_override("icon_max_width",32)
 		button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.toggle_mode=true
 		button.pressed.connect(select_recipe.bind(str(item.id)))

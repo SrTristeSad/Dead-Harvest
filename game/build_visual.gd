@@ -1,12 +1,14 @@
 extends RefCounted
 ## Cosmetic box geometry only. The authoritative collision remains in BuildLayout.
 ## Each descriptor is [local center, dimensions, material index].
+const BUILD = preload("res://game/build_layout.gd")
 const WOOD := 0
 const LIGHT := 1
 const DARK := 2
 const TRIM := 3
 
 static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -> Array:
+	if kind==BUILD.PITCHED_ROOF: return roof_boards(size,material)
 	if material==1: return masonry(kind,size)
 	if material==2: return metal_panels(kind,size)
 	var result: Array=[]
@@ -117,3 +119,41 @@ static func metal_panels(kind: int,size: Vector3) -> Array:
 	var backing: Vector3=Vector3(size.x,size.y*0.5,size.z) if slab else Vector3(size.x,size.y,size.z*0.5)
 	result.append([Vector3.ZERO,backing,TRIM])
 	return result
+
+# Roofs have their own shingle/slate pattern or corrugated metal sheets.
+# Backing ensures solid coverage underneath staggered visible seams.
+static func roof_boards(size: Vector3,material: int) -> Array:
+	var result: Array=[]
+	result.append([Vector3.ZERO,Vector3(size.x,size.y*0.56,size.z),TRIM])
+	if material==2:
+		var count: int=maxi(1,roundi(size.x/0.28))
+		var width: float=size.x/count
+		for i in range(count):
+			var thickness: float=size.y*(0.34 if i%2==0 else 0.22)
+			result.append([Vector3(-size.x/2.0+(i+0.5)*width,(size.y-thickness)/2.0,0),Vector3(width-0.006,thickness,size.z),i%3])
+		return result
+	var rows: int=maxi(1,roundi(size.z/0.36))
+	var step: float=size.z/rows
+	for row in range(rows):
+		var count: int=maxi(1,roundi(size.x/0.52))
+		var width: float=size.x/count
+		var cursor: float=-size.x/2.0
+		for col in range(count+1):
+			var length: float=minf(size.x/2.0-cursor,width*0.5 if row%2==1 and col==0 else width)
+			if length<=0.015: break
+			var z: float=-size.z/2.0+(row+0.5)*step
+			result.append([Vector3(cursor+length/2.0,size.y*0.27,z),Vector3(length-0.009,size.y*0.46,step-0.009),(row+col)%3])
+			cursor+=length
+	return result
+
+static func gable_mesh(points: PackedVector3Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Godot uses clockwise front-face winding. Two triangles and three quads.
+	var triangles: Array=[0,2,1,3,4,5,0,1,4,0,4,3,1,2,5,1,5,4,2,0,3,2,3,5]
+	for index in triangles:
+		var p: Vector3=points[index]
+		st.set_uv(Vector2((p.z+2.0)/0.45,(p.y-BUILD.HEIGHT)/0.65))
+		st.add_vertex(p)
+	st.generate_normals()
+	return st.commit()

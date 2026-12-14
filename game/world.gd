@@ -122,6 +122,8 @@ const RESOURCE_DISTRIBUTION = preload("res://game/resource_distribution.gd")
 var resource_layout: int=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT
 const NATURE_MESHES = preload("res://game/nature_mesh_cache.gd")
 var nature_meshes := NATURE_MESHES.new()
+const MINERAL_VISUALS = preload("res://game/mineral_visuals.gd")
+var mineral_visuals := MINERAL_VISUALS.new()
 const VEGETATION = preload("res://game/vegetation_visuals.gd")
 const VEGETATION_WIND = preload("res://game/vegetation_wind.gd")
 const VEGETATION_CONTACT = preload("res://game/vegetation_contact.gd")
@@ -1212,19 +1214,19 @@ func make_rock(p: Vector3, scale_value: float) -> void:
 	var root := Node3D.new()
 	add_child(root)
 	root.position=p
-	var mesh := MeshInstance3D.new()
-	mesh.mesh=nature_meshes.mesh_for("stone")
-	mesh.scale=Vector3.ONE*scale_value
 	var stone_seed: int=hash(resource_key("stone",p))
-	var stone_colors: Array[Color]=[Color("89918a"),Color("777e76"),Color("929083"),Color("73796e")]
-	mesh.material_override=nature_meshes.material_for(stone_colors[posmod(stone_seed,stone_colors.size())])
-	mesh.rotation.y=float(posmod(stone_seed,360))*PI/180.0
-	root.add_child(mesh)
-	mesh.position=Vector3(0,scale_value*0.37,0)
+	if not network.dedicated:
+		var mesh:=MeshInstance3D.new()
+		mesh.name="MineralVisual"
+		mesh.mesh=mineral_visuals.rock("stone",posmod(stone_seed,MINERAL_VISUALS.VARIANTS))
+		mesh.scale=Vector3.ONE*scale_value
+		mesh.rotation.y=deg_to_rad(float(posmod(stone_seed,360)))
+		root.add_child(mesh)
+	var center:=Vector3(0,scale_value*0.37,0)
 	var size := Vector3(scale_value,scale_value*0.7,scale_value)
-	var rock_body := collider(root,mesh.position,size)
+	var rock_body := collider(root,center,size)
 	rock_body.set_meta("stone_source",true)
-	mark_solid(p+mesh.position,size)
+	mark_solid(p+center,size)
 	root.set_meta("resource_shape",{"scale":scale_value})
 	register_resource("stone",root,rock_body,p,24,building_bounds.back())
 
@@ -1401,22 +1403,14 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	n.set_meta("mineral_kind",kind)
 	var body := collider(n,Vector3(0,0.4,0),Vector3(1.3,0.8,1.3))
 	body.set_meta("iron_node",n)
-	# Local RNG derived from world position, identical on host and replicas.
-	var ore_rng := RandomNumberGenerator.new()
-	ore_rng.seed=hash(Vector2i(roundi(p.x*100),roundi(p.z*100)))
-	var rock := MeshInstance3D.new()
-	rock.mesh=nature_meshes.mesh_for("mineral")
-	rock.material_override=nature_meshes.material_for(Color("302e2b") if kind=="coal" else Color("4d535b"))
-	n.add_child(rock)
-	rock.position=Vector3(0,0.36,0)
-	rock.rotation.y=ore_rng.randf_range(0,TAU)
-	for i in range(5):
-		var angle := TAU*float(i)/5.0+ore_rng.randf_range(-0.22,0.22)
-		var size := Vector3(ore_rng.randf_range(0.16,0.25),ore_rng.randf_range(0.10,0.18),0.16)
-		var vein := box(n,Vector3(cos(angle)*0.36,ore_rng.randf_range(0.43,0.60),sin(angle)*0.36),size,Color("161719") if kind=="coal" else (Color("b97748") if kind=="copper" else Color("9ba9b3")))
-		vein.rotation=Vector3(ore_rng.randf_range(-0.6,0.6),angle,ore_rng.randf_range(-0.5,0.5))
-	if kind=="ore" and ore_rng.randi_range(0,2)==0:
-		model(n,"res://assets/car/debris-plate-a.glb",Vector3(0.29,0.08,0.28),0.21)
+	# Stable cosmetic variation, no shared world RNG or extra geometry nodes.
+	if not network.dedicated:
+		var mineral_seed: int=hash(resource_key(kind,p))
+		var rock:=MeshInstance3D.new()
+		rock.name="MineralVisual"
+		rock.mesh=mineral_visuals.rock(kind,posmod(mineral_seed,MINERAL_VISUALS.VARIANTS))
+		rock.rotation.y=deg_to_rad(float(posmod(mineral_seed,360)))
+		n.add_child(rock)
 	deposits.append(n)
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.

@@ -6,6 +6,7 @@ const POWER = preload("res://game/power.gd")
 const VEHICLES = preload("res://game/vehicle_survival.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const LOOT = preload("res://game/loot.gd")
+const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
@@ -489,7 +490,8 @@ func open_furnace(index: int) -> void:
 	survival.add_child(layer)
 	survival.market_layer=layer
 	var bg := ColorRect.new()
-	bg.color=Color(0.03,0.06,0.07,0.95)
+	bg.color=UI.OVERLAY
+	UI.apply(bg)
 	layer.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
@@ -502,6 +504,7 @@ func open_furnace(index: int) -> void:
 	var title := Label.new()
 	title.text="FORNALHA"
 	title.add_theme_font_size_override("font_size",26)
+	title.add_theme_color_override("font_color",UI.ACCENT)
 	col.add_child(title)
 	furnace_panel_status=Label.new()
 	col.add_child(furnace_panel_status)
@@ -672,7 +675,8 @@ func open_storage(vehicle: bool) -> void:
 	survival.add_child(layer)
 	survival.market_layer=layer
 	var bg := ColorRect.new()
-	bg.color=Color(0.03,0.06,0.07,0.95)
+	bg.color=UI.OVERLAY
+	UI.apply(bg)
 	layer.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
@@ -689,6 +693,7 @@ func open_storage(vehicle: bool) -> void:
 	var title := Label.new()
 	title.text="PORTA-MALAS" if vehicle else "BAÚ"
 	title.add_theme_font_size_override("font_size",24)
+	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var close := Button.new()

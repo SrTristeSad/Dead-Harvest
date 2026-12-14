@@ -1,6 +1,7 @@
 extends RefCounted
 ## Two distinct community buildings, within the settlement's existing 10 x 10 m reservation.
 ## Scenery uses the original models; walls, pumps and roofs share physical collision with their visuals.
+const FINISH = preload("res://game/site_finish.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
 const FUEL_STATION := 11
 const SCHOOL := 12
@@ -62,9 +63,10 @@ static func render(world,parent: Node3D,site_id: int) -> void:
 	for piece in parts(site_id):
 		var at: Vector3=piece.at
 		var size: Vector3=piece.size
-		world.box(parent,at,size,piece.tint,true)
+		var finish: int=FINISH.ROOF if piece.roof else (FINISH.PLASTER if size.y>2.0 and maxf(size.x,size.z)>1.5 else FINISH.CONCRETE)
+		FINISH.box(world,parent,at,size,piece.tint,finish,true)
 		if piece.nav: world.mark_solid(parent.position+at,size)
-	world.box(parent,Vector3(0,0.035,0),Vector3(8.8,0.07,8.0),Color("858680") if site_id==FUEL_STATION else Color("a58f72"))
+	FINISH.box(world,parent,Vector3(0,0.035,0),Vector3(8.8,0.07,8.0),Color("858680") if site_id==FUEL_STATION else Color("a58f72"),FINISH.CONCRETE if site_id==FUEL_STATION else FINISH.WOOD)
 	INTERIORS.render_items(world,parent,furniture(site_id))
 	if site_id==FUEL_STATION:
 		# Colored canopy fascia and pump displays are visual, not additional obstacles.

@@ -8,6 +8,7 @@ const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
 const ZOMBIE_ART = preload("res://game/zombie_appearance.gd")
 const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
+var upgraded_art_finish := VISUAL_UPGRADE.new()
 var zombie_art := ZOMBIE_ART.new()
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const REMOTE = preload("res://game/network_avatar.gd")
@@ -471,6 +472,10 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	if not upgraded:
 		visual=model(car,"res://assets/car/"+car_names[car_index]+".glb",Vector3.ZERO,1.5,lengths[car_index])
 	car.set_meta("upgraded_art",upgraded)
+	if upgraded and not network.dedicated:
+		var paint: int=VISUAL_UPGRADE.paint_index(cars.size(),car_index)
+		upgraded_art_finish.finish_car(visual,paint)
+		car.set_meta("paint_index",paint)
 	var size := Vector3(1.9,1.65,lengths[car_index])
 	if visual != null:
 		size = visual.get_meta("model_size",size)

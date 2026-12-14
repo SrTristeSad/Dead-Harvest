@@ -1,3 +1,7 @@
+# Dead Harvest 0.89.8 — Reforma de construções
+
+Botão direito nas estruturas próprias abre o menu de reforma; Shift+botão direito nas portas/portões. Troque o material mantendo posição e condição, repare ou desmonte com recuperação parcial e proteção dos apoios. [Notas da versão](docs/CHANGELOG_0.89.8.md).
+
 # Dead Harvest 0.89.7 — Telhados e acabamento das casas
 
 Telhado modular de duas águas em madeira, pedra ou metal, encaixe assistido nas paredes, janelas com molduras e peitoris e saldo de materiais no menu de construção. [Notas da versão](docs/CHANGELOG_0.89.7.md). O pacote de modelos 0.89.2 continua compatível.

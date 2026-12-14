@@ -422,7 +422,7 @@ func start_match(replica: bool) -> bool:
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
-	message("Mundo recuperado de uma cópia válida | F5 salva" if recovered else "Dead Harvest | 1–2: mãos | Tab: inventário | N: fabricar")
+	message("Mundo recuperado de uma cópia válida | F5 salva" if recovered else "Dead Harvest | 1–2: mãos | E: mochila e receitas | botão direito: usar")
 	return true
 
 func roadside_vehicle_clear(point: Vector2) -> bool:
@@ -1948,7 +1948,7 @@ func refresh_interaction_hint() -> void:
 			var matching: bool=can_attack_support() and (support_kind.begins_with("axe_") if kind=="wood" else support_kind.begins_with("pick_"))
 			interaction_hint.text=resource_title+"\n"+("Botão direito: ferramenta de apoio" if matching else ("Machado necessário" if kind=="wood" else "Picareta necessária"))
 		elif kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
-			interaction_hint.text=resource_title+"\nRequer picareta de pedra (E: fabricação)"
+			interaction_hint.text=resource_title+"\nRequer picareta de pedra (E > Receitas)"
 		elif player.tool_mode:
 			interaction_hint.text=resource_title+"\nClique • coletar até %d" % mini(left,amount)
 		else: interaction_hint.text="1: equipar ferramenta | %s" % label
@@ -2411,7 +2411,7 @@ func refresh() -> void:
 		ammo_text="Andar %d | B sair | V peça | Q girar | Z/X altura" % (player.build_level+1)
 	if player!=null and is_instance_valid(player.car):
 		weapon_text="DIRIGINDO"
-		ammo_text="%d km/h | E: sair" % roundi(absf(player.drive_speed)*3.6)
+		ammo_text="%d km/h | Botão direito: sair" % roundi(absf(player.drive_speed)*3.6)
 		if rules.survival_mode: ammo_text+=" | Tanque %d%%" % ceili(float(player.car.get_meta("fuel",0.0)))
 	if player!=null:
 		if is_instance_valid(player.car):

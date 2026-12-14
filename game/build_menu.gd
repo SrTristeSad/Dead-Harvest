@@ -11,6 +11,8 @@ var piece_buttons: Array[Button]=[]
 var material: int=0
 var floor_level: int=0
 var auto_snap: CheckButton
+var balance: Label
+var last_selection: int=0
 
 func setup(w) -> void:
 	world=w
@@ -27,7 +29,7 @@ func setup(w) -> void:
 	panel.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size=Vector2(660,0)
+	frame.custom_minimum_size=Vector2(680,0)
 	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,12.0,8))
 	center.add_child(frame)
 	var column := VBoxContainer.new()
@@ -66,16 +68,21 @@ func setup(w) -> void:
 		button.pressed.connect(select_level.bind(i))
 		levels.add_child(button)
 		level_buttons.append(button)
+	balance=Label.new()
+	balance.add_theme_font_size_override("font_size",14)
+	balance.add_theme_color_override("font_color",UI.MUTED)
+	column.add_child(balance)
 	var grid := GridContainer.new()
-	grid.columns=4
+	grid.columns=5
 	grid.add_theme_constant_override("h_separation",5)
 	grid.add_theme_constant_override("v_separation",5)
 	column.add_child(grid)
 	for i in range(BUILD.NAMES.size()):
 		var button := Button.new()
-		button.custom_minimum_size=Vector2(155,60)
+		button.custom_minimum_size=Vector2(128,58)
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size",13)
+		button.add_theme_font_size_override("font_size",12)
+		button.clip_text=true
 		button.pressed.connect(choose.bind(i))
 		grid.add_child(button)
 		piece_buttons.append(button)
@@ -94,6 +101,7 @@ func open() -> void:
 	if world.rules.living("local").is_empty(): return
 	var p=world.player
 	opened=true
+	last_selection=p.build_kind
 	material=clampi(p.build_material,0,2)
 	floor_level=p.build_level if p.build_mode else clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
 	auto_snap.set_pressed_no_signal(p.build_auto_snap)
@@ -124,6 +132,7 @@ func select_level(value: int) -> void:
 
 func refresh() -> void:
 	var state: Dictionary=world.rules.living("local")
+	balance.text="Disponível: %d madeira  •  %d pedra  •  %d ferro  •  %d cobre" % [int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
 	for i in range(material_buttons.size()):
 		material_buttons[i].set_pressed_no_signal(i==material)
 	for i in range(level_buttons.size()):
@@ -139,6 +148,8 @@ func refresh() -> void:
 		for key in cost:
 			if int(state.get(key,0))<int(cost[key]): enough=false
 		button.modulate=Color.WHITE if enough else Color("d1b19a")
+		if i==last_selection: button.add_theme_stylebox_override("normal",UI.panel_style(Color("4b4934"),UI.ACCENT,9.0))
+		else: button.remove_theme_stylebox_override("normal")
 		if not enough: button.tooltip_text+=" | Materiais insuficientes"
 
 func choose(kind: int) -> void:

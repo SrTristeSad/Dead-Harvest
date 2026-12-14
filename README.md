@@ -1,6 +1,12 @@
+# Dead Harvest 0.85 — Interface e identidade visual
+
+**0.85:** tema compartilhado de sobrevivência, menu inicial reorganizado, botões com estados visuais e identidade consistente no HUD, inventário, fabricação, configurações e armazenamento. Ícones, atalhos e regras preservados. Validação automática e avaliação gráfica no Windows pendentes.
+
+[Notas da versão 0.85](docs/CHANGELOG_0.85.md)
+
 # Dead Harvest 0.84 — Animações e efeitos
 
-**0.84:** fragmentos de impacto variados, poeira de coleta, queda de árvores com aceleração e movimento em primeira pessoa refinado. Efeitos limitados pela qualidade gráfica; sem novos assets externos ou mudanças de regras. Validação automática e avaliação gráfica no Windows pendentes.
+**0.84:** fragmentos de impacto variados, poeira de coleta, queda de árvores com aceleração e movimento em primeira pessoa refinado. Efeitos limitados pela qualidade gráfica; sem novos assets externos ou mudanças de regras. [Validação automática 0.84 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49183500214); avaliação gráfica no Windows pendente.
 
 [Notas da versão 0.84](docs/CHANGELOG_0.84.md)
 

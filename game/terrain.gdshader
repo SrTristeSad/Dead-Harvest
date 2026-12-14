@@ -6,6 +6,7 @@ varying float slope;
 uniform bool roads_enabled = false;
 uniform int detail_level = 1;
 uniform sampler2D road_mask : filter_linear, repeat_disable;
+uniform sampler2D surface_grain : filter_linear_mipmap_anisotropic, repeat_enable;
 
 float hash2(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -24,8 +25,8 @@ void vertex() {
 void fragment() {
 	// Broad regions, irregular patches and near-ground grain; no extra textures.
 	float broad = value_noise(ground_position*0.045);
-	float patch = value_noise(ground_position*0.32);
-	float small = value_noise(ground_position*0.85);
+	float patch = value_noise(ground_position*0.22);
+	float small = value_noise(ground_position*0.53);
 	float fine = 0.5;
 	float near_detail = 0.0;
 	// Skip high-frequency work when its contribution is zero.
@@ -34,12 +35,15 @@ void fragment() {
 		float distance_to_eye = length(VERTEX);
 		if (distance_to_eye < cutoff) {
 			near_detail = 1.0-smoothstep(18.0,cutoff,distance_to_eye);
-			fine = value_noise(ground_position*3.1);
+			fine = texture(surface_grain,ground_position*0.24).r;
+			if (detail_level == 2) {
+				fine = mix(fine,texture(surface_grain,ground_position*0.67+vec2(0.37,0.62)).r,0.28);
+			}
 		}
 	}
-	vec3 grass = mix(vec3(0.23,0.34,0.15),vec3(0.48,0.53,0.26),smoothstep(0.18,0.82,broad));
-	grass = mix(grass,vec3(0.43,0.39,0.23),smoothstep(0.57,0.86,patch)*0.72);
-	grass *= mix(0.87,1.10,small);
+	vec3 grass = mix(vec3(0.23,0.34,0.15),vec3(0.48,0.53,0.26),smoothstep(0.10,0.90,broad));
+	grass = mix(grass,vec3(0.43,0.39,0.23),smoothstep(0.48,0.92,patch)*0.42);
+	grass *= mix(0.94,1.06,small);
 
 	// Exposed earth and rock on the hills without changing their geometry.
 	float exposed = smoothstep(0.035,0.16,slope+(patch-0.5)*0.035);
@@ -62,6 +66,6 @@ void fragment() {
 		float coverage = clamp(track*0.8+worn*0.18-edge*(1.0-small)*0.16,0.0,1.0);
 		surface = mix(surface,dirt,coverage);
 	}
-	ALBEDO = surface * mix(1.0,mix(0.89,1.11,fine),near_detail);
+	ALBEDO = surface * mix(1.0,mix(0.88,1.12,fine),near_detail);
 	ROUGHNESS = mix(0.98,0.83,bank);
 }

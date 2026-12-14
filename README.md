@@ -1,6 +1,12 @@
+# Dead Harvest 0.88.2 — Fabricação integrada
+
+**0.88.2:** grade 2×2 de fabricação no inventário, sem exigir mochila. Ingredientes são reservados visualmente; resultados que não cabem nos espaços disponíveis viram itens coletáveis no chão. Bancada mantém as receitas avançadas. Validação desta revisão pendente.
+
+[Notas da versão 0.88.2](docs/CHANGELOG_0.88.2.md)
+
 # Dead Harvest 0.88.1 — Mochila e interação pelo mouse
 
-**0.88.1:** E abre a mochila com acesso às receitas; botão direito interage com objetos, e Shift+botão direito acessa o porta-malas. Mira e ferramenta de apoio continuam disponíveis sem objeto interativo. Corrige a função de receitas de móveis que causou falha de compilação na 0.88. Validação desta revisão pendente.
+**0.88.1:** E abre a mochila com acesso às receitas; botão direito interage com objetos, e Shift+botão direito acessa o porta-malas. Mira e ferramenta de apoio continuam disponíveis sem objeto interativo. Corrige a função de receitas de móveis que causou falha de compilação na 0.88. [Validação automática 0.88.1 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49189230042).
 
 [Notas da versão 0.88.1](docs/CHANGELOG_0.88.1.md)
 

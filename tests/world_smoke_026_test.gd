@@ -141,8 +141,18 @@ func run() -> void:
 	world.rules.BLUEPRINTS.learn(player_state, ["rifle"])
 	world.rules.spend_skill("local", "reload")
 	world.player.camera.look_at(world.player.camera.global_position+Vector3(0,1,-0.1),Vector3.UP)
-	world.execute_contextual_interaction()
-	check(world.survival.active_shop=="craft","E without interactable opens basic craft")
+	check(not world.execute_contextual_interaction(),"right click without target leaves aim available")
+	var inventory_key := InputEventKey.new()
+	inventory_key.keycode=KEY_E
+	inventory_key.pressed=true
+	world._input(inventory_key)
+	check(world.inventory.opened and world.inventory.buttons.basic_craft.visible,"E opens backpack with recipes")
+	world.inventory.open_basic_craft()
+	check(world.survival.active_shop=="craft" and not world.inventory.opened,"recipes accessible from backpack")
+	world.survival.return_to_backpack()
+	check(world.inventory.opened and not world.survival.market_open,"recipes return to backpack")
+	world.inventory.open_basic_craft()
+	check(world.survival.active_shop=="craft","recipe catalogue reopens")
 	check(is_instance_valid(world.survival.craft_panel) and world.survival.craft_panel.grid.columns==4,"crafting uses visual grid")
 	check(world.survival.craft_panel.cards.has("place_bench") and world.survival.craft_panel.cards.has("place_chest"),"bench and chest available in basic craft")
 	world.survival.trade("place_bench")
@@ -162,7 +172,7 @@ func run() -> void:
 	await physics_frame
 	world.player.camera.look_at(storage.pieces[1].at+Vector3.UP*0.4,Vector3.UP)
 	check(world.local_interaction_target().get("kind")=="furniture","chest aimed before E")
-	world.execute_contextual_interaction()
+	check(world.execute_contextual_interaction(),"right click consumed by chest")
 	check(world.survival.active_shop=="storage" and is_instance_valid(storage.storage_search),"real chest opens organized interface")
 	storage.storage_search.text="aço"
 	storage.update_ui()

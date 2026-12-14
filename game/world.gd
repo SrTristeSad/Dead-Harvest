@@ -447,7 +447,7 @@ func spawn_initial_vehicles() -> void:
 		count+=1
 	for i in range(count,CAR_COUNT): spawn_car(open_position(2.6,true),i%3)
 
-func spawn_car(p: Vector3, car_index: int) -> Node3D:
+func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 	var car := Node3D.new()
 	add_child(car)
 	car.position = p
@@ -473,7 +473,7 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 		visual=model(car,"res://assets/car/"+car_names[car_index]+".glb",Vector3.ZERO,1.5,lengths[car_index])
 	car.set_meta("upgraded_art",upgraded)
 	if upgraded and not network.dedicated:
-		var paint: int=VISUAL_UPGRADE.paint_index(cars.size(),car_index)
+		var paint: int=VISUAL_UPGRADE.paint_index(cars.size(),car_index) if paint_override<0 else posmod(paint_override,VISUAL_UPGRADE.PAINTS.size())
 		upgraded_art_finish.finish_car(visual,paint)
 		car.set_meta("paint_index",paint)
 	var size := Vector3(1.9,1.65,lengths[car_index])
@@ -498,6 +498,7 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 		car.set_meta("half_wheelbase",maxf(0.6,half_wheelbase))
 	car.set_meta("driver", "")
 	car.set_meta("car_index",car_index)
+	car.set_meta("salvage_left",VEHICLE_SURVIVAL.salvage_hits(car_index))
 	car.set_meta("fuel",VEHICLE_SURVIVAL.INITIAL_FUEL)
 	car.set_meta("cargo",{})
 	car.set_meta("steering",0.0)
@@ -907,6 +908,48 @@ func _process(dt: float) -> void:
 		var current_car: Node3D=player.car if is_instance_valid(player) else null
 		var engine_running: bool = is_instance_valid(current_car) and (not rules.survival_mode or float(current_car.get_meta("fuel",0.0))>0.0)
 		vehicle_audio.update_ride(dt,current_car,engine_running)
+
+# Only an unoccupied parked car can be dismantled. Pay out once, on the
+# final strike. Inventory and permanent ground overflow share the same award.
+func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
+	var state: Dictionary=rules.living(id)
+	if state.is_empty() or not is_instance_valid(car) or car not in cars or car.is_queued_for_deletion(): return {"hit":false,"message":"Veículo indisponível"}
+	if str(car.get_meta("driver",""))!="": return {"hit":false,"message":"Veículo ocupado"}
+	if not rules.usable_tool(id) or rules.tool_kind(id)!="pick" or rules.effective_tool_tier(id)<1:
+		return {"hit":false,"message":"Use uma picareta de pedra ou superior para desmontar"}
+	if not car.get_meta("cargo",{}).is_empty() and survival.furniture.total(car.get_meta("cargo"))>0:
+		return {"hit":false,"message":"Esvazie o porta-malas antes de desmontar"}
+	var kind: int=int(car.get_meta("car_index",0))
+	var left: int=clampi(int(car.get_meta("salvage_left",VEHICLE_SURVIVAL.salvage_hits(kind))),1,VEHICLE_SURVIVAL.salvage_hits(kind))
+	if left>1:
+		car.set_meta("salvage_left",left-1)
+		return {"hit":true,"message":"Desmontando veículo: %d golpes restantes" % (left-1)}
+	var reward: Dictionary=VEHICLE_SURVIVAL.salvage_reward(kind)
+	var trial: Dictionary=state.duplicate(true)
+	var overflow: Dictionary={}
+	for key in reward:
+		var fit: int=mini(int(reward[key]),RULES.CARRY.space_for(trial,str(key)))
+		if fit>0:
+			var change: Dictionary={}
+			change[key]=fit
+			RULES.CARRY.try_change(trial,change)
+		if fit<int(reward[key]): overflow[key]=int(reward[key])-fit
+	if not overflow.is_empty():
+		expire_loot()
+		if loot_crates.size()>=LOOT.MAX_CRATES: return {"hit":false,"message":"Libere espaço ou recolha itens no chão antes de desmontar"}
+		var at: Vector3=terrain.grounded(car.global_position)
+		at.y=maxf(at.y,TERRAIN.WATER_Y)
+		spawn_loot_crate(at,overflow,0.0)
+	state.merge(trial,true)
+	if interaction_highlight.focused==car: interaction_highlight.clear()
+	var body: StaticBody3D=car.get_meta("parked_body")
+	if is_instance_valid(body): body.collision_layer=0
+	cars.erase(car)
+	car.hide()
+	car.queue_free()
+	navigation_dirty=true
+	structure_sound("break",car.global_position)
+	return {"hit":true,"message":"Veículo desmontado: "+LOOT.describe(reward)+(" | excedente no chão" if not overflow.is_empty() else "")}
 
 func make_headlights(car: Node3D, size: Vector3) -> void:
 	# Kenney car faces +Z, while a Godot spotlight faces -Z.
@@ -1320,7 +1363,11 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	if pick and not rules.tool_matches(id,str(event.impact_material)):
 		event.wrong_tool=event.impact_material
 		return event
-	if pick and rules.survival_mode and target.has_meta("resource_key"):
+	if pick and rules.survival_mode and target.get_parent() in cars and target.get_parent().get_meta("parked_body",null)==target:
+		var salvage: Dictionary=salvage_vehicle(id,target.get_parent())
+		event.hit=bool(salvage.get("hit",false))
+		event.salvage_message=str(salvage.get("message",""))
+	elif pick and rules.survival_mode and target.has_meta("resource_key"):
 		var gathered := take_resource(id,target)
 		if gathered.get("inventory_full",false): event.inventory_full=true
 		elif gathered.get("requires_stone",false): event.requires_stone=true
@@ -1378,6 +1425,7 @@ func impact_material_for(target: Node3D) -> String:
 	if target.has_meta("iron_node"):
 		var deposit: Node3D=target.get_meta("iron_node")
 		if is_instance_valid(deposit): return str(deposit.get_meta("mineral_kind","ore"))
+	if target.get_parent() in cars and target.get_parent().get_meta("parked_body",null)==target: return "vehicle"
 	if target is ACTOR or target==player or remote_players.values().has(target):
 		return "flesh"
 	return "generic"
@@ -1408,7 +1456,8 @@ func render_attack(event: Dictionary) -> void:
 func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
 	if event.hit: show_hit(event.critical)
-	if event.has("wrong_tool"): message("Use um machado para madeira." if event.wrong_tool=="wood" else "Use uma picareta para minerar.")
+	if event.has("salvage_message"): message(str(event.salvage_message))
+	elif event.has("wrong_tool"): message("Use um machado para madeira." if event.wrong_tool=="wood" else "Use uma picareta para minerar.")
 	elif event.get("inventory_full",false): message("Sem espaço para este recurso. Libere um espaço ou fabrique uma mochila.")
 	elif event.get("requires_stone",false): message("Minério: fabrique uma picareta de pedra (N)")
 	elif event.has("resource_left"):
@@ -1943,6 +1992,8 @@ func refresh_interaction_hint() -> void:
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
 			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / abastecer"
+			if float(target.distance)<=3.5 and player.tool_mode:
+				interaction_hint.text+="\nPicareta de pedra ou superior: desmontar (%d golpes restantes)" % int(car.get_meta("salvage_left",1))
 		return
 	if target.get("kind")=="site_door":
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:

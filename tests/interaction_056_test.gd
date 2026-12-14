@@ -60,7 +60,7 @@ func run() -> void:
 	check(world.local_interaction_target().get("node")==drop,"lower item can be aimed at")
 	world.refresh_interaction_hint()
 	check(world.interaction_hint.text.contains("Item no chão"),"contextual prompt identifies loose item")
-	look_at_point(world,drop.global_position+Vector3.UP*0.52)
+	look_at_point(world,drop.global_position+Vector3.UP*0.85)
 	check(world.local_interaction_target().get("node")!=drop,"no hovering pickup hitbox above loose item")
 	drop.set_meta("loot",{"food":1})
 	world.refresh_loot_vest(drop)

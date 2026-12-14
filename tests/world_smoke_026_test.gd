@@ -129,6 +129,8 @@ func run() -> void:
 	check(world.inventory.opened and not world.survival.market_open,"E opens integrated inventory without backpack")
 	var craft_panel=world.inventory.inventory_craft
 	check(is_instance_valid(craft_panel) and craft_panel.ingredients.size()==4,"actual 2x2 fabrication area")
+	check(craft_panel.picker.get_combined_minimum_size().y<=48,"recipe picker stays compact with selected item")
+	check(craft_panel.picker.get_item_icon(0)==null,"full-size source icons cannot inflate selector")
 	check(world.RULES.CARRY.capacity(player_state)==2 and world.RULES.CARRY.pack_tier(player_state)==0,"fabrication does not require backpack")
 	var material_slot: int=-1
 	for i in range(player_state.carry_slots.size()):
@@ -202,13 +204,29 @@ func run() -> void:
 	craft_panel.fill_ingredients()
 	craft_panel.execute_selected()
 	check(world.furniture_placement_active() and player_state.wood==48,"placement mode does not charge")
+	var rotate_key := InputEventKey.new()
+	rotate_key.keycode=KEY_Q
+	rotate_key.pressed=true
+	world._input(rotate_key)
+	check(world.survival.furniture.placement_turn==1,"Q rotates furniture placement")
 	world.survival.furniture.cancel_placement()
 	check(not world.furniture_placement_active() and player_state.wood==48,"cancel is free")
 	var ground: Node3D=world.get_node("NaturalTerrain")
+	# The old world-generation reservation rejected every point inside these houses.
+	var house_room_found: bool=false
+	for site in world.survival.settlement.sites:
+		if int(site.id) not in [9,10]: continue
+		for x in [-1.2,-0.8,0.0,0.8,1.2]:
+			for z in [-1.6,-0.9,0.9,1.6]:
+				var point: Vector3=site.at+Vector3(x,0,z)
+				if world.survival.furniture.placement({"collider":ground,"position":point,"normal":Vector3.UP},"bench",1)!=Vector3.INF:
+					house_room_found=true
+	check(house_room_found,"a real abandoned house has a valid interior bench position")
 	var bench_hit: Dictionary={"collider":ground,"position":Vector3(3,0,0),"normal":Vector3.UP}
 	var chest_hit: Dictionary={"collider":ground,"position":Vector3(-3,0,0),"normal":Vector3.UP}
 	check(not world.survival.furniture.place_piece("bench",{}) and player_state.wood==48,"invalid placement is free")
-	check(world.survival.furniture.place_piece("bench",bench_hit) and player_state.wood==36,"bench placed and charged once")
+	check(world.survival.furniture.place_piece("bench",bench_hit,1) and player_state.wood==36,"bench placed and charged once")
+	check(world.survival.furniture.pieces[0].turn==1 and is_equal_approx(world.survival.furniture.pieces[0].node.rotation.y,PI/2.0),"placed bench rotated")
 	check(world.survival.furniture.place_piece("chest",chest_hit) and player_state.wood==24,"chest placed and charged once")
 	world.survival.furniture.pieces[1].stock={"ammo":9,"steel":2}
 	world.player.position=Vector3(0,0.95,0)
@@ -248,6 +266,8 @@ func run() -> void:
 	world.survival.close_market()
 	world.survival.open_market(true, true)
 	check(world.survival.bench_access(), "physical nearby bench grants access")
+	for component_label in world.survival.craft_panel.component_labels:
+		check(component_label.autowrap_mode==TextServer.AUTOWRAP_OFF,"recipe component text never wraps letter by letter")
 	world.survival.craft_panel.select_category("tools")
 	world.survival.craft_panel.select_recipe("gear_wood_pick")
 	world.survival.craft_panel.quantity.value=2
@@ -335,6 +355,7 @@ func run() -> void:
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
 	check(world.survival.furniture.pieces.size() == 3, "station and chest count restored")
 	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")
+	check(world.survival.furniture.pieces[0].turn==1 and is_equal_approx(world.survival.furniture.pieces[0].node.rotation.y,PI/2.0),"rotated bench restored")
 	check(world.survival.furniture.pieces[1].stock.ammo == 9 and world.survival.furniture.pieces[1].stock.steel == 2, "chest contents restored")
 	check(is_equal_approx(float(world.survival.furniture.pieces[2].smelt_left), float(saved.furniture.pieces[2][3])), "furnace remaining processing time restored")
 	check(is_equal_approx(float(world.cars[0].get_meta("fuel")), 57.0), "vehicle fuel restored")

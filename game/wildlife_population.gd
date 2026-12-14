@@ -32,6 +32,9 @@ var next_id: int = 1
 var initialized: bool = false
 var scan_left: float = 0.0
 var breeding_scan_left: float = 0.0
+const TRACE_LIMIT := 160
+const TRACE_LIFETIME := 90.0
+var blood_marks: Array[Dictionary] = []
 
 func initial_population() -> void:
 	if initialized: return
@@ -169,6 +172,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 		tint_infected(art)
 	animal.infection_changed.connect(_on_infection)
 	animal.attack_requested.connect(_on_attack.bind(animal))
+	animal.blood_trace.connect(add_blood_mark)
 	animals.append(animal)
 	return animal
 
@@ -200,6 +204,7 @@ func relation_between(animal: Node3D, other: Node3D) -> int:
 	return ECOLOGY.relation(str(animal.get("species")),bool(animal.get("infected")),bool(animal.get("juvenile")),str(other.get("species")),bool(other.get("infected")),bool(other.get("juvenile")),float(animal.get("hunt_rest"))>0.0)
 
 func _physics_process(delta: float) -> void:
+	tick_blood_marks(delta)
 	for i in range(animals.size()-1,-1,-1):
 		if not is_instance_valid(animals[i]) or animals[i].is_queued_for_deletion(): animals.remove_at(i)
 	if not is_instance_valid(world) or not is_instance_valid(world.player): return
@@ -565,3 +570,37 @@ func update_supply(animal: Node3D) -> void:
 			animal.set("seeking_supply",true)
 			animal.set("supply_direction",step.normalized())
 			return
+
+# Short-lived world-space clues, deliberately excluded from save data.
+func add_blood_mark(point: Vector3, contaminated: bool) -> void:
+	if not point.is_finite() or not is_instance_valid(world): return
+	var surface: float=world.terrain.surface_height_at(point.x,point.z)
+	if absf(surface-point.y)>0.45: return
+	while blood_marks.size()>=TRACE_LIMIT:
+		var old: Dictionary=blood_marks.pop_front()
+		if is_instance_valid(old.node): old.node.queue_free()
+	var mark:=MeshInstance3D.new()
+	var shape:=CylinderMesh.new()
+	shape.top_radius=0.13
+	shape.bottom_radius=0.13
+	shape.height=0.012
+	shape.radial_segments=7
+	mark.mesh=shape
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=Color(0.20,0.24,0.08) if contaminated else Color(0.34,0.035,0.025)
+	material.roughness=1.0
+	mark.material_override=material
+	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mark)
+	mark.global_position=Vector3(point.x,surface+0.018,point.z)
+	mark.rotation.y=randf()*TAU
+	mark.scale=Vector3(1.0,1.0,1.45)
+	blood_marks.append({"node":mark,"left":TRACE_LIFETIME})
+
+func tick_blood_marks(delta: float) -> void:
+	for i in range(blood_marks.size()-1,-1,-1):
+		var entry: Dictionary=blood_marks[i]
+		entry.left=float(entry.left)-delta
+		if float(entry.left)<=0.0 or not is_instance_valid(entry.node):
+			if is_instance_valid(entry.node): entry.node.queue_free()
+			blood_marks.remove_at(i)

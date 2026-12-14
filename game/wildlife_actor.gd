@@ -2,6 +2,10 @@ extends CharacterBody3D
 ## Reusable wildlife actor. Model scenes are injected by the spawner.
 signal attack_requested(target: Node3D, damage: int)
 signal died(animal: Node3D)
+signal blood_trace(point: Vector3, contaminated: bool)
+const TRACE_SECONDS := 24.0
+var trace_left: float = 0.0
+var trace_last: Vector3 = Vector3.ZERO
 const POLICY = preload("res://game/wildlife_policy.gd")
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
@@ -228,6 +232,10 @@ func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false
 		following=false
 		guide_direction=Vector3.ZERO
 	hp=maxi(0,hp-amount)
+	if available(attacker):
+		trace_left=TRACE_SECONDS
+		trace_last=global_position
+		blood_trace.emit(global_position-Vector3.UP*body_height*0.5,infected or incubation_left>0.0)
 	provoked=8.0
 	if available(attacker):
 		attacker_memory=attacker
@@ -242,6 +250,7 @@ func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false
 func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> void:
 	hp=0
 	dead=true
+	trace_left=0.0
 	incubation_left=0.0
 	hunt_rest=0.0
 	gestation=0.0
@@ -373,6 +382,7 @@ func _physics_process(delta: float) -> void:
 		play_clip("idle")
 	var before: Vector3=global_position
 	move_and_slide()
+	tick_blood_trace(delta)
 	var displacement: Vector3=global_position-before
 	displacement.y=0.0
 	if motion.length_squared()>0.01 and displacement.length()<motion.length()*delta*0.2:
@@ -391,3 +401,13 @@ func _physics_process(delta: float) -> void:
 			blocked_time=0.0
 	else:
 		blocked_time=0.0
+
+func tick_blood_trace(delta: float) -> void:
+	if dead or trace_left<=0.0: return
+	trace_left=maxf(0.0,trace_left-delta)
+	if trace_left<=0.0 or not is_on_floor(): return
+	var distance: Vector3=global_position-trace_last
+	distance.y=0.0
+	if distance.length()<2.5: return
+	trace_last=global_position
+	blood_trace.emit(global_position-Vector3.UP*body_height*0.5,infected or incubation_left>0.0)

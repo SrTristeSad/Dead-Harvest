@@ -2866,31 +2866,31 @@ func combat_aim(target: Node3D) -> Vector3:
 
 
 # Shared construction rules: preview and authority use identical geometry.
-func piece_at(key: String) -> Node3D:
+func piece_at(key: String,excluded: Node3D=null) -> Node3D:
 	for piece in build_pieces:
-		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and BUILD.key(piece.cell,piece.kind,piece.turn,piece.level)==key: return piece
+		if is_instance_valid(piece) and piece!=excluded and not piece.is_queued_for_deletion() and BUILD.key(piece.cell,piece.kind,piece.turn,piece.level)==key: return piece
 	return null
 
-func roof_supports(cell: Vector2i, owner: String, level: int=0) -> int:
+func roof_supports(cell: Vector2i, owner: String, level: int=0,excluded: Node3D=null) -> int:
 	var total := 0
 	for turn in range(4):
-		var wall := piece_at(BUILD.key(cell,0,turn,level))
+		var wall := piece_at(BUILD.key(cell,0,turn,level),excluded)
 		if is_instance_valid(wall) and BUILD.is_wall(int(wall.get("kind"))) and wall.get("builder_id")==owner: total+=1
 	return total
 
-func has_owned_slab(cell: Vector2i, owner: String, level: int) -> bool:
-	var slab := piece_at(BUILD.key(cell,2,0,level))
+func has_owned_slab(cell: Vector2i, owner: String, level: int,excluded: Node3D=null) -> bool:
+	var slab := piece_at(BUILD.key(cell,2,0,level),excluded)
 	return is_instance_valid(slab) and int(slab.kind) in [2,3] and slab.get("builder_id")==owner
 
-func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int) -> bool:
-	if BUILD.is_roof(kind): return roof_supports(cell,owner,level)>=2
+func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int,excluded: Node3D=null) -> bool:
+	if BUILD.is_roof(kind): return roof_supports(cell,owner,level,excluded)>=2
 	if level==0: return true
-	if kind==2: return roof_supports(cell,owner,level-1)>=2
-	if has_owned_slab(cell,owner,level): return true
+	if kind==2: return roof_supports(cell,owner,level-1,excluded)>=2
+	if has_owned_slab(cell,owner,level,excluded): return true
 	# Shared edge can rest on the slab on either side.
 	if BUILD.is_wall(kind):
 		var neighbor := BUILD.edge(cell,turn)-cell
-		return has_owned_slab(neighbor,owner,level)
+		return has_owned_slab(neighbor,owner,level,excluded)
 	return false
 
 func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0,material: int=0) -> String:
@@ -3112,12 +3112,87 @@ func door_sweep_occupied(piece: Node3D, from_angle: float=0.0, to_angle: float=P
 			if node is CharacterBody3D: return true
 	return false
 
+# Check dependencies without deleting the real piece or triggering collapse.
+func demolition_error(piece: Node3D) -> String:
+	if not is_instance_valid(piece) or piece not in build_pieces or piece.is_queued_for_deletion(): return "Peça indisponível"
+	if piece.door_moving: return "Aguarde a porta parar"
+	if piece.locked: return "Destranque a porta primeiro"
+	for other in build_pieces:
+		if not is_instance_valid(other) or other==piece or other.is_queued_for_deletion(): continue
+		if supported(other.cell,other.kind,other.turn,other.builder_id,other.level) and not supported(other.cell,other.kind,other.turn,other.builder_id,other.level,piece):
+			return "Esta peça sustenta outra estrutura"
+	if piece.kind in [2,3]:
+		var top: float=(piece.level+(1 if piece.kind==3 else 0))*BUILD.HEIGHT+0.18
+		var area: Rect2=BUILD.footprint(piece.cell,piece.kind,piece.turn)
+		if is_instance_valid(survival):
+			for furniture in survival.furniture.pieces:
+				var at: Vector3=furniture.at
+				if absf(at.y-top)<0.24 and area.intersects(furniture.bounds):
+					return "Retire os móveis apoiados neste piso"
+		for body in mobs+remote_players.values()+[player]:
+			if not is_instance_valid(body) or body.is_queued_for_deletion(): continue
+			var feet: Vector3=body.global_position-Vector3.UP*0.9
+			if absf(feet.y-top)<0.38 and area.grow(0.35).has_point(Vector2(feet.x,feet.z)):
+				return "Há alguém sobre este piso"
+	return ""
+
+func dismantle_piece(actor: CharacterBody3D,id: String,piece: Node3D) -> String:
+	var error: String=demolition_error(piece)
+	if not error.is_empty(): return error
+	var reward: Dictionary=BUILD.dismantle_yield(piece.kind,piece.material_kind,piece.hp)
+	var state: Dictionary=rules.living(id)
+	var trial: Dictionary=state.duplicate(true)
+	var overflow: Dictionary={}
+	for key in reward:
+		var fit: int=mini(int(reward[key]),RULES.CARRY.space_for(trial,str(key)))
+		if fit>0:
+			var change: Dictionary={}
+			change[key]=fit
+			if not RULES.CARRY.try_change(trial,change): return "Inventário indisponível"
+		if fit<int(reward[key]): overflow[key]=int(reward[key])-fit
+	if not overflow.is_empty():
+		if actor!=player or not drop_crafted_output(overflow): return "Libere espaço ou recolha itens do chão"
+	state.merge(trial,true)
+	structure_sound("break",piece.global_position+Vector3.UP*0.7)
+	discard_piece(piece)
+	return "Desmontada • recuperou "+BUILD.resource_text(reward)+(" • excedente no chão" if not overflow.is_empty() else "")
+
+# Replace a piece in its existing slot. Do not briefly remove its support,
+# heal it for free or refund the old recipe during a material change.
+func change_piece_material(actor: CharacterBody3D,id: String,piece: Node3D,material: int) -> String:
+	if not BUILD.supports_material(piece.kind) or material!=BUILD.normalize_material(piece.kind,material): return "Material incompatível"
+	if material==piece.material_kind: return "Já usa este material"
+	if piece.door_moving: return "Aguarde a porta parar"
+	var costs: Dictionary=BUILD.material_costs(piece.kind,material)
+	var payment: Dictionary={}
+	for key in costs: payment[key]=-int(costs[key])
+	var state: Dictionary=rules.living(id)
+	var trial: Dictionary=state.duplicate(true)
+	if not RULES.CARRY.try_change(trial,payment): return "Materiais insuficientes"
+	var replacement: Node3D=spawn_build_piece(piece.cell,piece.kind,piece.turn,id,piece.level,material)
+	if not is_instance_valid(replacement): return "Não foi possível substituir a peça"
+	replacement.set_health(BUILD.material_health(piece.kind,piece.material_kind,material,piece.hp))
+	if BUILD.is_door(piece.kind):
+		replacement.set_door_open(piece.gate_open)
+		replacement.set_locked(piece.locked)
+	state.merge(trial,true)
+	discard_piece(piece)
+	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
+	return "Material alterado: "+BUILD.MATERIAL_NAMES[material]+" • -"+BUILD.cost_text(replacement.kind,material)
+
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
 	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
 	if is_instance_valid(actor.get("car")): return "Saia do carro"
 	if not is_instance_valid(piece) or not piece in build_pieces or piece.is_queued_for_deletion(): return "Peça indisponível"
 	if piece.builder_id!=id: return "Esta estrutura não é sua"
 	if maintenance_distance(actor,piece)>BUILD.MAINTENANCE_REACH: return "Muito longe"
+	if command=="dismantle_piece" or command.begins_with("material_"):
+		if actor!=player or not rules.survival_mode or client_mode or network.dedicated: return "Disponível apenas na sobrevivência local"
+		if player.swimming or player.aquatic.underwater: return "Volte à margem"
+		if command=="dismantle_piece": return dismantle_piece(actor,id,piece)
+		var suffix: String=command.trim_prefix("material_")
+		if suffix not in ["0","1","2"]: return "Material incompatível"
+		return change_piece_material(actor,id,piece,int(suffix))
 	if command=="repair_piece":
 		var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
 		if cost==0: return "Estrutura intacta"

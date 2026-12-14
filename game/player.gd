@@ -358,7 +358,9 @@ func _physics_process(dt: float) -> void:
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): right_interaction_consumed=false
 	update_aim(dt)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): suppress_support_until_release=false
-	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or build_mode or is_instance_valid(car): suppress_support_until_release=true
+	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or build_mode or is_instance_valid(car):
+		suppress_support_until_release=true
+		right_interaction_consumed=true
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): suppress_attack_until_release=false
 	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: suppress_attack_until_release=true
 	if world.client_mode:

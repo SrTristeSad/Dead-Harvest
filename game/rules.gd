@@ -292,7 +292,7 @@ func equip_armor(id: String, tier: int) -> bool:
 	p.merge(trial,true)
 	return true
 
-func craft_armor(id: String, key: String, bench: bool) -> String:
+func craft_armor(id: String, key: String, bench: bool, drop_output: Callable=Callable()) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty() or not ARMOR_RECIPES.has(key): return "Receita indisponivel"
 	if not bench: return "Use a bancada (F8)"
@@ -308,7 +308,12 @@ func craft_armor(id: String, key: String, bench: bool) -> String:
 	var old: int=armor_tier(id)
 	if old!=0:
 		var index: int=trial.carry_slots.find("")
-		if index<0: return "Sem espaço para guardar a proteção equipada"
+		if index<0:
+			if not drop_output.is_valid() or not bool(drop_output.call({"equipment":{"kind":"armor","tier":int(r.tier),"wear":0}})):
+				return "Sem espaço para guardar a proteção equipada ou largar o novo colete."
+			p.merge(trial,true)
+			gain(p,25,0)
+			return "Proteção fabricada! Resultado no chão."
 		if not trial.get("armor_reserve") is Dictionary: trial.armor_reserve={}
 		trial.armor_reserve[str(old)]=armor_piece_wear(id,old)
 		trial.carry_slots[index]="armor:%d" % old
@@ -371,7 +376,7 @@ func equip_gun(id: String, key: String) -> bool:
 		p.reload_at=0.0
 	return true
 
-func craft_gear(id: String, key: String, bench: bool) -> String:
+func craft_gear(id: String, key: String, bench: bool, drop_output: Callable=Callable()) -> String:
 	var p := living(id)
 	if p.is_empty() or not GEAR.has(key): return "Receita indisponivel"
 	ensure_tools(id)
@@ -387,7 +392,14 @@ func craft_gear(id: String, key: String, bench: bool) -> String:
 	if survival_mode and p.has("carry_slots"):
 		var trial: Dictionary=p.duplicate(true)
 		for material in ["wood","stone","iron","steel"]: trial[material]=int(trial.get(material,0))-int(r.get(material,0))
-		if not CARRY.room(trial): return "Sem espaço para equipamento. Libere um espaço."
+		if not CARRY.room(trial):
+			var equipment: Dictionary={"kind":str(r.kind),"tier":int(r.grade),"wear":0} if r.has("kind") else {"kind":"gun","model":key}
+			if not drop_output.is_valid() or not bool(drop_output.call({"equipment":equipment})):
+				return "Sem espaço para equipamento ou para largá-lo no chão."
+			for material in ["wood","stone","iron","steel"]: p[material]=int(trial.get(material,0))
+			CARRY.sync(p)
+			gain(p,15+int(r.iron),0)
+			return "%s fabricado! Resultado no chão." % str(r.name)
 	for material in ["wood","stone","iron","steel"]: p[material]=int(p.get(material,0))-int(r.get(material,0))
 	if r.has("kind"):
 		add_tool(id,str(r.kind),int(r.grade))
@@ -513,7 +525,7 @@ func clip_key(id: String) -> String:
 	return "legend_clip" if has_legend(id) else "clip"
 
 # Shared read-only validation for the physical workbench and its UI.
-func survival_ammo_error(id: String, at_bench: bool=false) -> String:
+func survival_ammo_error(id: String, at_bench: bool=false, allow_drop: bool=false) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty(): return "Jogador indisponivel"
 	if not at_bench: return "Use a bancada de trabalho (F8)"
@@ -521,16 +533,21 @@ func survival_ammo_error(id: String, at_bench: bool=false) -> String:
 	if p.has("carry_slots"):
 		var trial: Dictionary=p.duplicate(true)
 		trial.iron-=SURVIVAL_AMMO_COST
-		if CARRY.space_for(trial,"ammo")<SURVIVAL_AMMO_BATCH: return "Sem espaço para a munição. Libere um espaço ou fabrique uma mochila."
+		if not allow_drop and CARRY.space_for(trial,"ammo")<SURVIVAL_AMMO_BATCH: return "Sem espaço para a munição. Libere um espaço ou fabrique uma mochila."
 	return ""
 
-func craft(id: String, at_bench: bool=false) -> bool:
+func craft(id: String, at_bench: bool=false, drop_output: Callable=Callable()) -> bool:
 	var p := living(id)
 	if p.is_empty(): return false
 	if survival_mode:
-		if not survival_ammo_error(id,at_bench).is_empty(): return false
+		if not survival_ammo_error(id,at_bench,drop_output.is_valid()).is_empty(): return false
+		var trial: Dictionary=p.duplicate(true)
+		trial.iron-=SURVIVAL_AMMO_COST
+		var fit: int=mini(SURVIVAL_AMMO_BATCH,CARRY.space_for(trial,"ammo"))
+		var excess: int=SURVIVAL_AMMO_BATCH-fit
+		if excess>0 and (not drop_output.is_valid() or not bool(drop_output.call({"ammo":excess}))): return false
 		p.iron-=SURVIVAL_AMMO_COST
-		p.ammo+=SURVIVAL_AMMO_BATCH
+		p.ammo+=fit
 		if p.has("carry_slots"): CARRY.sync(p)
 		gain(p,3,0)
 		return true

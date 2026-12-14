@@ -1,12 +1,14 @@
 extends RefCounted
 ## Cosmetic only: independent RNG, no colliders, no gameplay state.
 const WIND_SHADER = preload("res://game/ground_cover.gdshader")
+const HABITAT = preload("res://game/landscape_habitat.gd")
+const REED_LIMIT := 48
 const KINDS := ["grass", "flower", "fern"]
 const BUDGET := {"forest":Vector3i(490,10,95),"grove":Vector3i(550,20,74),"meadow":Vector3i(650,30,38)}
 const RANGE := 60.0
 const OLD_BUDGET := {"forest":Vector3i(120,8,24),"grove":Vector3i(150,14,14),"meadow":Vector3i(190,24,6)}
 
-static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable) -> Dictionary:
+static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable, habitat: Image=null) -> Dictionary:
 	var rect: Rect2=lot.rect
 	var rng := RandomNumberGenerator.new()
 	# Separate stream so decoration cannot change layout.rng or gameplay RNG.
@@ -39,8 +41,43 @@ static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable) 
 				# Keep the cosmetic sampling stream aligned with earlier versions.
 				rng.randf()
 				rng.randf()
+			if habitat!=null:
+				var influence: Color=HABITAT.sample(habitat,point)
+				if kind=="grass":
+					size*=lerpf(1.0,0.68,influence.r)*lerpf(1.0,1.12,influence.g)
+					tint=tint.lerp(Color(0.54,0.79,0.48),influence.r*0.65)
+				elif kind=="fern":
+					size*=lerpf(0.85,1.30,influence.r)
+					tint=tint.lerp(Color(0.60,0.91,0.68),influence.g*0.65)
+				else:
+					size*=lerpf(1.0,0.72,influence.r)
 			accepted.append({"position":p,"scale":size,"yaw":angle,"tint":tint})
+	if habitat!=null: out["reed"]=shore_samples(seed_value,lot,terrain,clear,habitat)
 	return out
+
+static func shore_samples(seed_value: int,lot: Dictionary,terrain,clear: Callable,habitat: Image) -> Array:
+	var rect: Rect2=lot.rect
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_value ^ (int(rect.position.x+120)*83492791) ^ (int(rect.position.y+120)*297121507) ^ 801167
+	var candidates: Array=[]
+	# Jittered two-meter lattice prevents clumps of overlapping reed tufts.
+	for z in range(ceili(rect.size.y/2.0)):
+		for x in range(ceili(rect.size.x/2.0)):
+			var point: Vector2=rect.position+Vector2(float(x)*2.0+1.0,float(z)*2.0+1.0)+Vector2(rng.randf_range(-0.6,0.6),rng.randf_range(-0.6,0.6))
+			if not rect.grow(-0.4).has_point(point) or point.length()<7.0: continue
+			if HABITAT.sample(habitat,point).g<0.13: continue
+			if not terrain.dry_area(point,0.35) or not near_shore(point,terrain): continue
+			var at: Vector3=terrain.grounded(Vector3(point.x,0.0,point.y))
+			if not clear.call(at,0.5): continue
+			candidates.append({"position":at,"scale":rng.randf_range(0.75,1.25),"yaw":rng.randf_range(0.0,TAU),"tint":Color(0.72,0.91,0.65).lerp(Color(0.95,0.90,0.69),rng.randf()*0.65)})
+	# Independent RNG shuffle distributes the budget along the entire shoreline.
+	for i in range(candidates.size()-1,0,-1):
+		var j: int=rng.randi_range(0,i)
+		var item: Dictionary=candidates[i]
+		candidates[i]=candidates[j]
+		candidates[j]=item
+	if candidates.size()>REED_LIMIT: candidates.resize(REED_LIMIT)
+	return candidates
 
 static func near_shore(point: Vector2,terrain) -> bool:
 	for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -88,6 +125,20 @@ static func make_mesh(kind: String) -> ArrayMesh:
 	if kind=="grass":
 		for i in range(8):
 			leaf(st,TAU*i/8.0,0.32+0.12*(i%3),0.032+0.009*(i%2),0.20+0.055*(i%3),Color("63883f").lerp(Color("95a653"),float(i%3)/4.0))
+	elif kind=="reed":
+		for i in range(9):
+			leaf(st,TAU*i/9.0,0.55+0.11*float(i%3),0.028,0.20+0.04*float(i%2),Color("567e3c"))
+		# Tall seed heads amongst narrow leaves, visible from both sides.
+		for i in range(4):
+			var angle: float=TAU*float(i)/4.0
+			var direction:=Vector3(cos(angle),0.0,sin(angle))
+			var side:=Vector3(-direction.z,0.0,direction.x)*0.035
+			var base: Vector3=direction*0.12
+			var top: Vector3=base+Vector3.UP*(0.92+0.08*float(i%2))
+			triangle(st,base-side*0.18,base+side*0.18,top,Color("788f47"))
+			var low: Vector3=top-Vector3.UP*0.19
+			triangle(st,low-side,low+side,top-side*0.65,Color("85623b"))
+			triangle(st,low+side,top+side*0.65,top-side*0.65,Color("9c7546"))
 	elif kind=="fern":
 		for i in range(7):
 			fern_frond(st,TAU*i/7.0,0.38+0.10*(i%3),0.48+0.065*(i%3),Color("3f8045").lerp(Color("71934a"),float(i%3)/4.0))
@@ -103,17 +154,19 @@ static func make_mesh(kind: String) -> ArrayMesh:
 			triangle(st,center,center+direction*0.095+side*0.04,center+direction*0.095-side*0.04,Color("f4dc8b"))
 	return st.commit()
 
-static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clear: Callable) -> int:
+static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clear: Callable, habitat: Image=null) -> int:
 	var material := ShaderMaterial.new()
 	material.shader=WIND_SHADER
+	var kinds: Array=KINDS.duplicate()
+	if habitat!=null: kinds.append("reed")
 	var meshes: Dictionary={}
-	for kind in KINDS: meshes[kind]=make_mesh(kind)
+	for kind in kinds: meshes[kind]=make_mesh(kind)
 	var total := 0
 	for lot in lots:
 		var rect: Rect2=lot.rect
 		var origin := Vector3(rect.get_center().x,0,rect.get_center().y)
-		var groups := samples(seed_value,lot,terrain,clear)
-		for kind in KINDS:
+		var groups := samples(seed_value,lot,terrain,clear,habitat)
+		for kind in kinds:
 			var items: Array=groups[kind]
 			if items.is_empty(): continue
 			var multi := MultiMesh.new()

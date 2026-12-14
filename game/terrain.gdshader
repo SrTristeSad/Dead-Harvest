@@ -4,6 +4,8 @@ varying vec2 ground_position;
 varying float altitude;
 varying float slope;
 uniform bool roads_enabled = false;
+uniform bool habitat_enabled = false;
+uniform sampler2D habitat_mask : filter_linear, repeat_disable;
 uniform int detail_level = 1;
 uniform sampler2D road_mask : filter_linear, repeat_disable;
 uniform sampler2D surface_grain : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -44,6 +46,14 @@ void fragment() {
 	vec3 grass = mix(vec3(0.23,0.34,0.15),vec3(0.48,0.53,0.26),smoothstep(0.10,0.90,broad));
 	grass = mix(grass,vec3(0.43,0.39,0.23),smoothstep(0.48,0.92,patch)*0.42);
 	grass *= mix(0.94,1.06,small);
+	if (habitat_enabled) {
+		vec2 habitat = texture(habitat_mask,clamp(ground_position/240.0+vec2(0.5),vec2(0.0),vec2(1.0))).rg;
+		vec3 forest_floor = mix(vec3(0.21,0.24,0.13),vec3(0.38,0.32,0.19),smoothstep(0.16,0.9,patch));
+		forest_floor = mix(forest_floor,vec3(0.48,0.40,0.22),smoothstep(0.67,0.97,small)*0.42);
+		grass = mix(grass,forest_floor,smoothstep(0.06,0.93,habitat.r)*0.86);
+		vec3 riverbank = mix(vec3(0.29,0.38,0.17),vec3(0.44,0.45,0.24),small);
+		grass = mix(grass,riverbank,habitat.g*0.52);
+	}
 
 	// Exposed earth and rock on the hills without changing their geometry.
 	float exposed = smoothstep(0.035,0.16,slope+(patch-0.5)*0.035);

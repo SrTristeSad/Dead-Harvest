@@ -39,6 +39,7 @@ var rural_paths := RURAL_PATHS.new()
 const RURAL_BRIDGE = preload("res://game/rural_bridge.gd")
 var road_mask: Image
 const GROUND_COVER = preload("res://game/ground_cover.gd")
+const LANDSCAPE_HABITAT = preload("res://game/landscape_habitat.gd")
 const TERRAIN = preload("res://game/terrain.gd")
 var terrain := TERRAIN.new()
 var map_texture: ImageTexture
@@ -715,7 +716,15 @@ func make_world() -> void:
 		ground_cover=Node3D.new()
 		ground_cover.name="GroundCover"
 		add_child(ground_cover)
-		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open)
+		var trees: Array=[]
+		for entry in resource_nodes.values():
+			if entry.kind=="wood" and is_instance_valid(entry.node):
+				var shape: Dictionary=entry.node.get_meta("resource_shape",{})
+				trees.append({"at":entry.node.position,"height":float(shape.get("height",4.5))})
+		var habitat: Image=LANDSCAPE_HABITAT.make_mask(terrain,trees)
+		terrain_material.set_shader_parameter("habitat_mask",ImageTexture.create_from_image(habitat))
+		terrain_material.set_shader_parameter("habitat_enabled",true)
+		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open,habitat)
 		GRAPHICS.apply_cover(ground_cover,graphics_quality)
 
 func make_rural_bridge() -> void:

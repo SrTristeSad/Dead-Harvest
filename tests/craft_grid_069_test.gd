@@ -2,6 +2,7 @@ extends SceneTree
 const GRID = preload("res://game/craft_grid.gd")
 const FURNITURE = preload("res://game/furniture.gd")
 const RULES = preload("res://game/rules.gd")
+const PARTS = preload("res://game/recipe_parts.gd")
 
 func _initialize() -> void:
 	var recipes: Array[Dictionary]=GRID.catalogue()
@@ -10,6 +11,7 @@ func _initialize() -> void:
 		assert(item.id not in ids)
 		ids.append(item.id)
 		assert(ResourceLoader.exists("res://assets/ui/%s.svg" % item.icon))
+		assert(PARTS.sum_parts(PARTS.layout(str(item.id),item.cost))==item.cost)
 		if item.id.begins_with("place_"): assert(item.cost==FURNITURE.recipe_cost(item.id.trim_prefix("place_")))
 	assert("place_bench" in ids and "place_chest" in ids and "backpack" in ids)
 	assert(FURNITURE.recipe_cost("bench")=={"wood":12})
@@ -19,6 +21,21 @@ func _initialize() -> void:
 	for key in RULES.MAG_UPGRADES: assert("mag_"+str(key) in ids)
 	for key in RULES.ARMOR_RECIPES: assert(key in ids)
 	for id in ["rod","ammo","repair_tool","repair_armor","cook_greens","cook_carrot","cook_tomato","cook_fish","cook_egg"]: assert(id in ids)
+	# Distinct layouts for identical costs, with one shared resource budget.
+	var pick_cells: Array[Dictionary]=PARTS.layout("gear_wood_pick",{"wood":4})
+	var axe_cells: Array[Dictionary]=PARTS.layout("gear_wood_axe",{"wood":4})
+	assert(pick_cells!=axe_cells and pick_cells.size()==4 and axe_cells.size()==4)
+	assert(pick_cells[3].purpose=="Cabo" and axe_cells[0].purpose=="Lâmina")
+	assert(PARTS.sum_parts(pick_cells)=={"wood":4})
+	assert(PARTS.sum_parts(PARTS.layout("gear_stone_tool",{"wood":4,"stone":8}))=={"wood":4,"stone":8})
+	var available: Dictionary={"wood":3}
+	var reserved: Dictionary=PARTS.filled(pick_cells,available)
+	assert(PARTS.reserved_for(pick_cells,reserved,"wood")==3)
+	assert(PARTS.missing({"wood":4},available)=={"wood":1})
+	assert(PARTS.reserved_for(pick_cells,PARTS.clamp_reservations(pick_cells,{0:99,1:99,3:99},available),"wood")==3)
+	assert(available=={"wood":3})
+	for pack_cost in RULES.CARRY.PACK_RECIPES:
+		assert(PARTS.sum_parts(PARTS.layout("backpack",pack_cost))==pack_cost)
 	# Full hands: a failed ground placement must not spend ingredients.
 	var rules := RULES.new()
 	rules.survival_mode=true

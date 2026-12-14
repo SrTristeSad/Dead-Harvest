@@ -4,6 +4,7 @@ extends RefCounted
 const ART = preload("res://game/vegetation_visuals.gd")
 const KINDS := ["stone","ore","coal","copper"]
 const VARIANTS := 4
+const WEAR_STAGES := 3
 const SIDES := 8
 const MATRIX := {
 	"stone": [Color("7b8278"),Color("939084"),Color("636e65"),Color("858b82")],
@@ -51,10 +52,18 @@ func patch(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,kind: String,variant
 	outward(st,p2,p3,middle,tint.darkened(0.14),center)
 	outward(st,p3,p0,middle,tint,center)
 
-func rock(kind: String,variant: int) -> ArrayMesh:
+static func wear_stage(left: int,capacity: int) -> int:
+	if capacity<=0: return WEAR_STAGES-1
+	var remaining: int=clampi(left,0,capacity)
+	if remaining*3>capacity*2: return 0
+	if remaining*3>capacity: return 1
+	return 2
+
+func rock(kind: String,variant: int,wear: int=0) -> ArrayMesh:
 	if kind not in KINDS: kind="stone"
 	variant=posmod(variant,VARIANTS)
-	var key: String=kind+":"+str(variant)
+	wear=clampi(wear,0,WEAR_STAGES-1)
+	var key: String=kind+":"+str(variant)+":"+str(wear)
 	if meshes.has(key): return meshes[key]
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -75,6 +84,12 @@ func rock(kind: String,variant: int) -> ArrayMesh:
 			var offset: Vector2=lean*(float(j)/3.0)
 			var y: float=float(heights[j])
 			if j>0: y+=rng.randf_range(-0.055,0.055)
+			# Cut irregular chips from the upper rock, leaving its base and
+			# principal footprint intact. The same variant remains recognizable.
+			if wear>0 and j>=2:
+				var chipped: bool=posmod(i+variant+j,3)<wear
+				y-=float(wear)*0.035+(float(wear)*0.045 if chipped else 0.0)
+				if chipped: radius*=1.0-float(wear)*0.085
 			ring.append(Vector3(cos(angle)*radius+offset.x,y,sin(angle)*radius*aspect+offset.y))
 		rings.append(ring)
 	var center:=Vector3(0.0,0.26,0.0)
@@ -87,21 +102,25 @@ func rock(kind: String,variant: int) -> ArrayMesh:
 			var c: Vector3=rings[j+1][i]
 			var d: Vector3=rings[j+1][n]
 			var col: Color=tint.lightened(rng.randf_range(0.0,0.14)).darkened(0.12 if j==0 else 0.0)
+			var fracture: bool=wear>0 and j>=1 and posmod(i+variant+j,3)<wear
+			if fracture: col=col.lerp(Color("aaa296"),0.25+float(wear)*0.12)
 			outward(st,a,b,c,col,center)
 			outward(st,c,b,d,col.darkened(0.055),center)
-			# Broad, irregular veins rather than uniform raised cubes.
-			if j>0 and posmod(i+variant+j*2,4)<(1 if kind=="stone" else 3):
+			# Mining reveals lighter fresh faces and removes some exposed veins.
+			if j>0 and not fracture and posmod(i+variant+j*2,4)<(1 if kind=="stone" else 3):
 				patch(st,a,b,c,kind,variant,face_index,center)
 				if kind!="stone" and posmod(i+variant,3)!=0: patch(st,c,b,d,kind,variant,face_index+1,center)
 			face_index+=2
-	var top:=Vector3(lean.x,0.70,lean.y)
+	var top:=Vector3(lean.x,0.70-float(wear)*0.065,lean.y)
 	var bottom:=Vector3(0,-0.04,0)
 	for i in range(SIDES):
 		var n: int=(i+1)%SIDES
 		var a: Vector3=rings.back()[i]
 		var b: Vector3=rings.back()[n]
-		outward(st,a,b,top,tint.lightened(0.12+0.02*float(i%3)),center)
-		if kind!="stone" and i%2==0: patch(st,a,b,top,kind,variant,face_index+i,center)
+		var cap: Color=tint.lightened(0.12+0.02*float(i%3))
+		if wear>0 and posmod(i+variant,3)<wear: cap=cap.lerp(Color("aaa296"),0.25+float(wear)*0.12)
+		outward(st,a,b,top,cap,center)
+		if kind!="stone" and i%2==0 and (wear==0 or posmod(i+variant,3)>=wear): patch(st,a,b,top,kind,variant,face_index+i,center)
 		outward(st,rings[0][i],rings[0][n],bottom,tint.darkened(0.20),center)
 	var mesh: ArrayMesh=st.commit()
 	mesh.surface_set_material(0,material())

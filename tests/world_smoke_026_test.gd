@@ -55,13 +55,25 @@ func run() -> void:
 	check(world.resource_nodes.size() > 0 and world.deposits.size() > 0, "resource sources generated")
 	var nature_instances: int=0
 	var mesh_ids: Dictionary={}
+	var mineral_instances: int=0
+	var mineral_ids: Dictionary={}
+	var missing_visuals: int=0
 	for item in world.resource_nodes.values():
-		for mesh_node in item.node.find_children("*","MeshInstance3D",true,false):
-			if mesh_node.mesh in world.nature_meshes.meshes.values():
-				nature_instances+=1
-				mesh_ids[mesh_node.mesh.get_instance_id()]=true
-	check(nature_instances>50 and mesh_ids.size()<=8 and nature_instances>mesh_ids.size(),"natural resource meshes reused in actual world")
-	check(world.nature_meshes.meshes.size()<=8,"bounded shared mesh catalogue")
+		var visual: MeshInstance3D=item.node.get_node_or_null("TreeVisual" if item.kind=="wood" else "MineralVisual")
+		if not is_instance_valid(visual) or visual.mesh==null:
+			missing_visuals+=1
+			continue
+		if item.kind=="wood" and visual.mesh in world.vegetation.meshes.values():
+			nature_instances+=1
+			mesh_ids[visual.mesh.get_instance_id()]=true
+		elif item.kind!="wood" and visual.mesh in world.mineral_visuals.meshes.values():
+			mineral_instances+=1
+			mineral_ids[visual.mesh.get_instance_id()]=true
+		else: missing_visuals+=1
+	check(missing_visuals==0,"all natural resources use shared current visual meshes")
+	check(nature_instances>50 and mesh_ids.size()<=6 and nature_instances>mesh_ids.size(),"tree meshes reused in actual world")
+	check(mineral_instances>50 and mineral_ids.size()<=16 and mineral_instances>mineral_ids.size(),"mineral meshes reused in actual world")
+	check(world.vegetation.meshes.size()<=10 and world.mineral_visuals.meshes.size()<=48,"bounded shared mesh catalogues")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"new resource layout enabled")
 	var mineral_totals: Dictionary={"ore":0,"coal":0,"copper":0}
 	var starter_totals: Dictionary={"wood":0,"stone":0}

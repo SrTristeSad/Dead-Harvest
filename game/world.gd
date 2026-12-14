@@ -147,6 +147,18 @@ func resource_left(key: String) -> int:
 	if not resource_nodes.has(key): return 0
 	return clampi(int(resource_remaining.get(key,resource_nodes[key].capacity)),0,int(resource_nodes[key].capacity))
 
+func refresh_resource_visual(key: String) -> void:
+	if network.dedicated or not resource_nodes.has(key): return
+	var entry: Dictionary=resource_nodes[key]
+	var kind: String=str(entry.kind)
+	if kind not in MINERAL_VISUALS.KINDS or not is_instance_valid(entry.node): return
+	var visual: MeshInstance3D=entry.node.get_node_or_null("MineralVisual")
+	if not is_instance_valid(visual): return
+	var stage: int=MINERAL_VISUALS.wear_stage(resource_left(key),int(entry.capacity))
+	if int(visual.get_meta("mineral_wear",0))==stage: return
+	visual.mesh=mineral_visuals.rock(kind,posmod(hash(key),MINERAL_VISUALS.VARIANTS),stage)
+	visual.set_meta("mineral_wear",stage)
+
 func exhaust_resource(key: String, animate: bool=false) -> void:
 	if not resource_nodes.has(key): return
 	var entry: Dictionary=resource_nodes[key]
@@ -183,6 +195,7 @@ func restore_resources(saved: Dictionary, dormant: Dictionary={}, planted: Dicti
 		spawn_resource_record(planted_trees[key])
 	for key in resource_nodes.keys():
 		if resource_left(key)<=0: exhaust_resource(key)
+		else: refresh_resource_visual(key)
 	# Older saves omitted depleted mineral nodes from the active deposit list.
 	for key in resource_remaining.keys():
 		if int(resource_remaining[key])>0 or resource_nodes.has(key) or dormant_resources.has(key): continue
@@ -268,6 +281,7 @@ func tick_regrowth(dt: float) -> void:
 		spawn_resource_record(entry)
 		if not resource_nodes.has(key): continue
 		resource_remaining.erase(key)
+		refresh_resource_visual(key)
 		dormant_resources.erase(key)
 		if sapling_markers.has(key):
 			var marker: Node3D=sapling_markers[key]
@@ -302,6 +316,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	if not ok: return {}
 	resource_remaining[key]=left-amount
 	if left==amount: exhaust_resource(key,true)
+	else: refresh_resource_visual(key)
 	return {"kind":kind,"amount":amount,"left":left-amount}
 
 const LOOT = preload("res://game/loot.gd")

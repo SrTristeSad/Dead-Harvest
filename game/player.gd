@@ -28,6 +28,7 @@ var camera_kick: float = 0.0
 var camera_kick_epoch: int = -1
 var locomotion := MOVEMENT.new()
 var sprinting: bool = false
+var swimming: bool = false
 var locomotion_epoch: int = -1
 var recoil := 0.0
 var switch_left := 0.0
@@ -397,6 +398,7 @@ func _physics_process(dt: float) -> void:
 		locomotion.reset(jump_down)
 		locomotion_epoch = pose_epoch
 	if driving:
+		swimming=false
 		locomotion.reset(jump_down)
 		sprinting = false
 		world.drive_vehicle(self,x,z,dt,"local")
@@ -406,14 +408,19 @@ func _physics_process(dt: float) -> void:
 	else:
 		var d := transform.basis * Vector3(x,0,z).normalized()
 		var grounded: bool = is_on_floor()
+		swimming=bool(world.rules.survival_mode) and world.terrain.swimming(global_position)
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
-		sprinting = captured and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
+		sprinting = captured and not swimming and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
 		if bool(world.rules.survival_mode):
 			speed = MOVEMENT.pace(speed, aim_blend, sprinting)
-		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded,dt,captured)
+		if swimming: speed=world.rules.walk_speed("local")*0.54
+		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded or swimming,dt,captured)
 		velocity.x = planar.x
 		velocity.z = planar.y
-		if locomotion.jump_requested(jump_down, grounded, captured, dt):
+		if swimming:
+			locomotion.reset(jump_down)
+			velocity.y=world.terrain.swim_vertical_speed(global_position,velocity.y,dt)
+		elif locomotion.jump_requested(jump_down, grounded, captured, dt):
 			velocity.y = MOVEMENT.JUMP_SPEED
 		elif not grounded:
 			velocity.y = maxf(-MOVEMENT.TERMINAL_SPEED,velocity.y - dt * MOVEMENT.GRAVITY)
@@ -421,7 +428,7 @@ func _physics_process(dt: float) -> void:
 			velocity.y = 0.0
 		var falling_speed: float=maxf(0.0,-velocity.y)
 		move_and_slide()
-		if not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
+		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
 		viewmodel.visible=not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	attack_timer=maxf(0,attack_timer-dt)

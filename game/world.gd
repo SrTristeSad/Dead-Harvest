@@ -1829,8 +1829,9 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 	for crate in loot_crates:
 		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
 		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
-		if player.global_position.distance_to(crate.global_position+Vector3(0,0.32,0))>LOOT.REACH: continue
-		var bounds := AABB(crate.global_position+INTERACTION.CRATE_BOUNDS.position,INTERACTION.CRATE_BOUNDS.size)
+		if player.global_position.distance_to(crate.global_position+Vector3.UP*(0.16 if loose_drop(crate) else 0.32))>LOOT.REACH: continue
+		var pickup: AABB=INTERACTION.pickup_bounds(loose_drop(crate))
+		var bounds := AABB(crate.global_position+pickup.position,pickup.size)
 		var distance := INTERACTION.segment_distance(bounds,origin,direction,reach)
 		if distance<best:
 			best=distance
@@ -1879,7 +1880,7 @@ func refresh_interaction_hint() -> void:
 		return
 	if is_instance_valid(nearby):
 		highlight_candidate=nearby
-		var heading: String="Suprimentos"
+		var heading: String="Item no chão" if loose_drop(nearby) else "Suprimentos"
 		if nearby.has_meta("exploration_event_id"): heading="Esconderijo"
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var index: int=int(nearby.get_meta("site_id"))
@@ -3052,10 +3053,66 @@ func drop_crafted_output(items: Dictionary) -> bool:
 	if not is_instance_valid(player) or loot_crates.size()>=LOOT.MAX_CRATES: return false
 	var clean: Dictionary=LOOT.ground_contents(items)
 	if clean.is_empty(): return false
-	var at: Vector3=player.global_position-player.global_transform.basis.z*0.65
+	# The player feet are a safe, reachable reference even on an upper floor.
+	var angle: float=float(loot_crates.size()%8)*TAU/8.0
+	var at: Vector3=player.global_position+Vector3(cos(angle),0,sin(angle))*0.24
 	at.y=maxf(terrain.surface_height_at(at.x,at.z),player.global_position.y-0.9)
 	var crate: Node3D=spawn_loot_crate(at,clean,0.0)
 	return is_instance_valid(crate)
+
+# Existing saves already distinguish permanent manual/crafted drops from
+# supplies and timed death crates. No new save field is required.
+func loose_drop(crate: Node3D) -> bool:
+	return rules.survival_mode and not bool(crate.get_meta("supply",false)) and float(crate.get_meta("expiry",0.0))<=0.0
+
+func refresh_loose_drop(crate: Node3D) -> void:
+	var previous := crate.get_node_or_null("LooseDropArt")
+	if is_instance_valid(previous):
+		crate.remove_child(previous)
+		previous.queue_free()
+	var art := Node3D.new()
+	art.name="LooseDropArt"
+	crate.add_child(art)
+	var payload: Dictionary=crate.get_meta("loot",{})
+	var item: Dictionary=payload.get("equipment",{})
+	var has_equipment: bool=not item.is_empty()
+	if has_equipment:
+		match str(item.kind):
+			"axe","pick":
+				var pivot := Node3D.new()
+				art.add_child(pivot)
+				pivot.position.y=0.13
+				pivot.rotation.x=PI/2.0
+				make_held_tool(pivot,str(item.kind)+"_0",int(item.tier))
+			"armor":
+				var vest := VEST_MODEL.new()
+				vest.name="VestDisplay"
+				art.add_child(vest)
+				vest.configure(int(item.tier),int(item.wear))
+				vest.scale=Vector3.ONE*0.82
+				vest.rotation.x=-PI/2.0
+				vest.position=Vector3(0,0.15,0.22)
+			"gun":
+				var paths := {"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k"}
+				var gun: Node3D=model(art,"res://assets/blaster/"+str(paths.get(item.model,"blaster-a"))+".glb",Vector3(0,0.04,0),0.18,0.48)
+				if not is_instance_valid(gun):
+					box(art,Vector3(0,0.09,0),Vector3(0.35,0.12,0.11),Color("41494a"))
+			"rod":
+				box(art,Vector3(-0.22,0.08,0),Vector3(0.26,0.055,0.055),Color("51483b"))
+				box(art,Vector3(0.04,0.08,0),Vector3(0.34,0.03,0.03),Color("96744c"))
+				box(art,Vector3(0.29,0.08,0),Vector3(0.18,0.018,0.018),Color("bca479"))
+				box(art,Vector3(-0.1,0.095,0.055),Vector3(0.09,0.09,0.075),Color("505b62"))
+	# Reuse the small resource props rather than rendering a box per stack.
+	# Limit representation to two kinds; the prompt always describes all contents.
+	var displayed: int=0
+	for kind in payload:
+		if kind=="equipment" or not HELD_RESOURCE.COLORS.has(kind): continue
+		if displayed>=2: break
+		var prop := HELD_RESOURCE.new()
+		art.add_child(prop)
+		prop.configure(str(kind))
+		prop.position=Vector3((-0.25+displayed*0.5) if has_equipment or payload.size()>1 else 0.0,0.12,0.24 if has_equipment else 0.0)
+		displayed+=1
 
 func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false) -> Node3D:
 	var crate := Node3D.new()
@@ -3068,6 +3125,9 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	crate.set_meta("supply",supply)
 	loot_crates.append(crate)
 	if not network.dedicated:
+		if loose_drop(crate):
+			refresh_loose_drop(crate)
+			return crate
 		if model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
 			box(crate,Vector3(0,0.23,0),Vector3(0.65,0.46,0.50),Color("a17c46"))
 		refresh_loot_vest(crate)
@@ -3085,6 +3145,9 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 func refresh_loot_vest(crate: Node3D) -> void:
 	if network.dedicated: return
 	if interaction_highlight.focused==crate: interaction_highlight.clear()
+	if loose_drop(crate):
+		refresh_loose_drop(crate)
+		return
 	var previous := crate.get_node_or_null("VestDisplay")
 	if is_instance_valid(previous):
 		crate.remove_child(previous)
@@ -3152,7 +3215,7 @@ func nearest_loot(actor: CharacterBody3D) -> Node3D:
 	for crate in loot_crates:
 		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
 		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
-		var endpoint: Vector3 = crate.global_position+Vector3(0,0.32,0)
+		var endpoint: Vector3 = crate.global_position+Vector3.UP*(0.16 if loose_drop(crate) else 0.32)
 		var distance := actor.global_position.distance_to(endpoint)
 		if distance>best: continue
 		var origin := actor.global_position+Vector3(0,0.25,0)
@@ -3199,7 +3262,7 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if not remaining.is_empty():
 		crate.set_meta("loot",remaining)
 		refresh_loot_vest(crate)
-		return "+ " + LOOT.describe(taken)+" | restante na caixa"
+		return "+ " + LOOT.describe(taken)+(" | restante no chão" if loose_drop(crate) else " | restante na caixa")
 	if rules.survival_mode and (bool(crate.get_meta("supply")) or float(crate.get_meta("expiry"))>0): rules.gain(state,5,0)
 	# Remove synchronously from the authority list before another request runs.
 	var site_feedback: String=""

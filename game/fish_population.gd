@@ -7,11 +7,16 @@ const RESPAWN_SECONDS := 240.0
 const CAST_RANGE := 12.0
 const HOOK_RANGE := 8.0
 const ROOT := "res://assets/fish/"
+const RIVER_SPECIES := ["Tetra","ArmoredCatfish","Koi"]
+const LAKE_SPECIES := ["Koi","Goldfish","Betta","FlowerHorn","Tetra","ArmoredCatfish"]
+const LENGTHS := {"Koi":0.48,"Tetra":0.22,"ArmoredCatfish":0.38,"Goldfish":0.30,"Betta":0.22,"FlowerHorn":0.38}
+const BODY_CLEARANCE := 0.26
 var world
 var terrain
 var slots: Dictionary = {}
 var visuals: Dictionary = {}
 var model_paths: Array[String] = []
+var named_models: Dictionary={}
 
 static func valid_record(data: Variant) -> bool:
 	if not data is Dictionary or data.get("version")!=1 or not data.get("slots") is Array: return false
@@ -46,7 +51,7 @@ func initialize(terrain_value,seed_value: int,saved: Dictionary={}) -> void:
 			if terrain.water_depth(anchor.x,anchor.y)<MIN_DEPTH:
 				anchor=anchor.lerp(terrain.lake_center,0.25)
 		if terrain.water_depth(anchor.x,anchor.y)<MIN_DEPTH: continue
-		slots[id]={"anchor":anchor,"phase":rng.randf_range(0.0,TAU-0.000001),"cooldown":0.0}
+		slots[id]={"anchor":anchor,"phase":rng.randf_range(0.0,TAU-0.000001),"cooldown":0.0,"species":species_for(id),"patrol":safe_patrol(anchor,id<24)}
 	if valid_record(saved):
 		for row in saved.slots:
 			if slots.has(int(row[0])):
@@ -57,15 +62,76 @@ func initialize(terrain_value,seed_value: int,saved: Dictionary={}) -> void:
 		for id in slots:
 			if alive(int(id)): create_visual(int(id))
 
+static func species_for(id: int) -> String:
+	var choices: Array=RIVER_SPECIES if id<24 else LAKE_SPECIES
+	return str(choices[posmod(id if id<24 else id-24,choices.size())])
+
 func find_models() -> void:
 	model_paths.clear()
-	# Explicit fish-only filenames. Never instantiate props or fishing equipment.
+	named_models.clear()
+	# Prefer the exact freshwater models from the original CC0 pack.
+	for species in LENGTHS:
+		for ext in ["fbx","glb","gltf"]:
+			var path: String=ROOT+str(species)+"."+ext
+			if ResourceLoader.exists(path):
+				named_models[species]=path
+				break
+	# Older optional numbered meshes remain supported.
 	for i in range(1,9):
 		for ext in ["glb","gltf","fbx"]:
 			var path: String=ROOT+"Fish_%02d." % i+ext
 			if ResourceLoader.exists(path):
 				model_paths.append(path)
 				break
+
+func visual_spec(id: int) -> Dictionary:
+	var species: String=species_for(id)
+	if named_models.has(species):
+		return {"path":named_models[species],"length":float(LENGTHS[species]),"yaw":PI,"species":species}
+	if not named_models.is_empty():
+		var choices: Array=named_models.keys()
+		var chosen: String=str(choices[posmod(id,choices.size())])
+		return {"path":named_models[chosen],"length":float(LENGTHS[chosen]),"yaw":PI,"species":chosen}
+	if not model_paths.is_empty():
+		return {"path":model_paths[posmod(id,model_paths.size())],"length":0.48,"yaw":0.0,"species":species}
+	return {}
+
+static func swim_clip(clips: PackedStringArray) -> String:
+	var fallback: String=""
+	for clip in clips:
+		var lower: String=clip.to_lower()
+		if not lower.contains("swim"): continue
+		if lower.contains("normal"): return clip
+		if not lower.contains("impulse") and not lower.contains("fast"): fallback=clip
+	return fallback
+
+func safe_patrol(anchor: Vector2,river: bool) -> Vector2:
+	var requested:=Vector2(0.75,2.35) if river else Vector2(1.55,1.85)
+	# The entire local route must remain in water. Shrink rather than jump
+	# back to the anchor when an individual sample reaches a bank.
+	for factor in [1.0,0.75,0.50,0.25,0.10]:
+		var radii: Vector2=requested*float(factor)
+		var clear: bool=true
+		for i in range(32):
+			var phase: float=TAU*float(i)/32.0
+			var point: Vector2=patrol_point(anchor,radii,phase,river)
+			if not wet_footprint(point):
+				clear=false
+				break
+		if clear: return radii
+	return Vector2.ZERO
+
+func patrol_point(anchor: Vector2,radii: Vector2,phase: float,river: bool) -> Vector2:
+	var point: Vector2=anchor+Vector2(cos(phase)*radii.x,sin(phase)*radii.y)
+	if river: point.x+=terrain.river_x(point.y)-terrain.river_x(anchor.y)
+	return point
+
+func wet_footprint(point: Vector2) -> bool:
+	if terrain.water_depth(point.x,point.y)<MIN_DEPTH: return false
+	for offset in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var sample: Vector2=point+offset*BODY_CLEARANCE
+		if terrain.water_depth(sample.x,sample.y)<0.30: return false
+	return true
 
 func alive(id: int) -> bool:
 	return slots.has(id) and float(slots[id].cooldown)<=0.0
@@ -81,10 +147,14 @@ func position_for(id: int) -> Vector3:
 	var entry: Dictionary=slots[id]
 	var anchor: Vector2=entry.anchor
 	var phase: float=float(entry.phase)
-	var point: Vector2=anchor+Vector2(cos(phase),sin(phase))*1.2
-	if terrain.water_depth(point.x,point.y)<MIN_DEPTH: point=anchor
+	var radii: Vector2=entry.patrol
+	var point: Vector2=patrol_point(anchor,radii,phase,id<24)
 	var depth: float=terrain.water_depth(point.x,point.y)
-	var below_surface: float=clampf(depth*0.48,0.22,0.85)
+	# Bottom-dwelling catfish stay near the bed; other freshwater fish
+	# cruise at different depths with small periodic vertical movement.
+	var species: String=str(entry.species)
+	var fraction: float=0.74 if species=="ArmoredCatfish" else (0.34 if species=="Koi" or species=="Goldfish" else 0.48)
+	var below_surface: float=clampf(depth*fraction+sin(phase*2.0+float(id))*0.07,0.16,maxf(0.16,depth-0.16))
 	return Vector3(point.x,terrain.WATER_Y-below_surface,point.y)
 
 func nearest_fish(at: Vector3,radius: float=HOOK_RANGE) -> int:
@@ -111,24 +181,28 @@ func catch_fish(id: int,at: Vector3) -> bool:
 	return true
 
 func create_visual(id: int) -> void:
-	if model_paths.is_empty() or not alive(id) or visuals.has(id): return
+	if not alive(id) or visuals.has(id): return
+	var spec: Dictionary=visual_spec(id)
+	if spec.is_empty(): return
 	var body:=Node3D.new()
 	add_child(body)
-	var art: Node3D=world.model(body,model_paths[id%model_paths.size()],Vector3.ZERO,0.22,0.48)
+	var art: Node3D=world.model(body,str(spec.path),Vector3.ZERO,0.22,float(spec.length))
 	if not is_instance_valid(art):
 		body.queue_free()
 		return
 	var dimensions: Vector3=art.get_meta("model_size",Vector3(0.48,0.22,0.2))
 	art.position.y=-dimensions.y*0.5
+	art.rotation.y=float(spec.yaw)
 	var players: Array=art.find_children("*","AnimationPlayer",true,false)
 	for item in players:
 		var player: AnimationPlayer=item
-		for clip in player.get_animation_list():
-			if "swim" in str(clip).to_lower():
-				player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
-				player.play(clip)
-				break
+		var clip: String=swim_clip(player.get_animation_list())
+		if not clip.is_empty():
+			player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+			player.play(clip)
+			player.speed_scale=0.85+float(id%5)*0.075
 	body.global_position=position_for(id)
+	body.set_meta("fish_species",str(spec.species))
 	visuals[id]=body
 
 func step(delta: float) -> void:

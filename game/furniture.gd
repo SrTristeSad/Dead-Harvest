@@ -212,7 +212,7 @@ func interaction_hint(hit: Dictionary) -> String:
 	var labels := {"chest":"abrir baú","bed":"definir renascimento","bench":"usar bancada","furnace":"usar fornalha","generator":"abastecer gerador","lamp":"ligar/desligar","sprinkler":"ligar/desligar"}
 	if item.kind=="chest": name+=" • %d itens" % total(item.stock)
 	if item.kind=="generator": name+=" • %ds de energia" % ceili(float(item.get("fuel_left",0.0)))
-	return name+"\nE • "+str(labels.get(item.kind,"interagir"))+" | F4 desmontar"
+	return name+"\nBotão direito • "+str(labels.get(item.kind,"interagir"))+" | F4 desmontar"
 
 func placement(hit: Dictionary, kind: String) -> Vector3:
 	if hit.is_empty() or hit.normal.y<0.9: return Vector3.INF
@@ -351,11 +351,19 @@ func use(kind: String) -> void:
 	var index := aimed_index(hit)
 	if index>=0 and index<pieces.size():
 		if pieces[index].kind!=kind:
-			w.message("Use E para interagir com o móvel na mira.")
+			w.message("Use o botão direito para interagir com o móvel na mira.")
 			return
 		interact_existing(index)
 		return
 	place_piece(kind,hit)
+
+static func recipe_cost(kind: String) -> Dictionary:
+	if POWER.COSTS.has(kind): return POWER.COSTS[kind].duplicate()
+	match kind:
+		"chest","bench": return {"wood":12}
+		"bed": return {"wood":16}
+		"furnace": return {"stone":20}
+	return {}
 
 func recipe_error(kind: String) -> String:
 	var cost: Dictionary=recipe_cost(kind)
@@ -387,7 +395,7 @@ func place_piece(kind: String,hit: Dictionary) -> bool:
 	if kind=="bed":
 		active_bed=pieces.size()-1
 		update_beds()
-	var hints: Dictionary={"chest":"Baú construído. Mire e use F2.","bench":"Bancada construída. Aproxime-se e use F8.","furnace":"Fornalha construída. Mire e use F9.","bed":"Cama instalada. Renascimento definido.","generator":"Gerador: F11 para abastecer com carvão","lamp":"Luminária: F12 liga/desliga","sprinkler":"Irrigador: Shift+F12 liga/desliga"}
+	var hints: Dictionary={"chest":"Baú construído. Mire e clique com o botão direito.","bench":"Bancada construída. Aproxime-se e clique com o botão direito.","furnace":"Fornalha construída. Mire e clique com o botão direito.","bed":"Cama instalada. Renascimento definido.","generator":"Gerador: botão direito para abastecer com carvão","lamp":"Luminária: botão direito liga/desliga","sprinkler":"Irrigador: botão direito liga/desliga"}
 	w.message(hints.get(kind,"Construído"))
 	return true
 

@@ -115,11 +115,11 @@ func configure_clips(animation_map: Dictionary) -> void:
 		clips[key]=chosen
 		animation.get_animation(chosen).loop_mode=Animation.LOOP_LINEAR if key in ["idle","walk","run"] else Animation.LOOP_NONE
 
-func play_clip(key: String) -> void:
+func play_clip(key: String, restart: bool = false) -> void:
 	if not is_instance_valid(animation): return
 	var clip: StringName = StringName(str(clips.get(key, "")))
 	if not animation.has_animation(clip): return
-	if animation.current_animation != clip or not animation.is_playing():
+	if restart or animation.current_animation != clip or not animation.is_playing():
 		animation.speed_scale=1.0
 		if key=="attack":
 			var duration: float=animation.get_animation(clip).length
@@ -128,6 +128,7 @@ func play_clip(key: String) -> void:
 			attack_pose_left=minf(duration,1.4)
 			animation.speed_scale=maxf(1.0,duration/1.4)
 		animation.play(clip)
+		if restart: animation.seek(0.0, true)
 
 func become_infected() -> void:
 	if infected: return
@@ -301,6 +302,8 @@ func _physics_process(delta: float) -> void:
 	attack_clock = maxf(0.0, attack_clock - delta)
 	attack_pose_left=maxf(0.0,attack_pose_left-delta)
 	provoked = maxf(0.0, provoked - delta)
+	if provoked <= 0.0 or not available(attacker_memory):
+		attacker_memory = null
 	var target_valid: bool = available(target)
 	var distance: float = INF
 	var direction: Vector3 = Vector3.ZERO
@@ -328,7 +331,7 @@ func _physics_process(delta: float) -> void:
 					if direction.length_squared() > 0.01:
 						rotation.y = atan2(-direction.x, -direction.z)
 					attack_clock = 1.4
-					play_clip("attack")
+					play_clip("attack", true)
 					attack_requested.emit(target, attack_damage)
 		POLICY.Intent.FOLLOW_MOTHER:
 			var offset: Vector3 = flat_offset(mother.global_position)

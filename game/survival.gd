@@ -474,6 +474,64 @@ func update_market() -> void:
 			skill_buttons[key].text="%s [%d/3] | %s" % [r.name,rank,r.desc]
 			skill_buttons[key].disabled=rank>=3 or int(p.skill_points)<=0
 
+# Shared authorisation and fabrication for inventory and workbench.
+func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
+	var p: Dictionary=world.rules.living("local")
+	if p.is_empty() or is_instance_valid(world.player.car): return "Jogador indisponível"
+	at_bench=at_bench and bench_access()
+	var drop := Callable(world,"drop_crafted_output")
+	var before_drops: int=world.loot_crates.size()
+	var result: String=""
+	if kind=="backpack":
+		result="Mochila equipada: %d espaços" % RULES.CARRY.pack_size(p) if RULES.CARRY.upgrade_pack(p) else "Materiais insuficientes ou mochila no nível máximo"
+	elif kind.begins_with("gear_"):
+		var key: String=kind.trim_prefix("gear_")
+		if RULES.GEAR.has(key) and RULES.GEAR[key].has("kind"):
+			var crafted: int=0
+			quantity=clampi(quantity,1,100)
+			for i in range(quantity):
+				var before_tools: int=world.rules.tool_items("local").size()
+				var drops: int=world.loot_crates.size()
+				result=world.rules.craft_gear("local",key,at_bench,drop)
+				if world.rules.tool_items("local").size()==before_tools and world.loot_crates.size()==drops: break
+				crafted+=1
+			if crafted>0: result="Fabricadas: %d/%d" % [crafted,quantity]
+		else:
+			result=world.rules.craft_gear("local",key,at_bench,drop)
+	elif kind.begins_with("mag_") and at_bench:
+		result=world.rules.upgrade_magazine("local",kind.trim_prefix("mag_"),true)
+	elif kind in RULES.ARMOR_RECIPES and at_bench:
+		result=world.rules.craft_armor("local",kind,true,drop)
+	elif kind=="repair_tool" and at_bench:
+		result=world.rules.repair_tool("local",true)
+	elif kind=="repair_armor" and at_bench:
+		result=world.rules.repair_armor("local",true)
+	else:
+		result=homestead.craft(kind,drop)
+	if world.loot_crates.size()>before_drops and not result.contains("chão"):
+		result+=" | Excedente no chão."
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+	world.refresh()
+	return result
+
+func craft_from_inventory(kind: String) -> String:
+	if not is_instance_valid(world.inventory) or not world.inventory.opened or market_open: return "Abra o inventário"
+	if world.rules.living("local").is_empty() or is_instance_valid(world.player.car): return "Jogador indisponível"
+	# Only catalogue recipes available without a bench are accepted here.
+	var allowed: bool=false
+	for item in CRAFT_GRID.catalogue():
+		if item.id==kind and not bool(item.bench):
+			allowed=true
+			break
+	if not allowed: return "Requer bancada de trabalho"
+	if kind.begins_with("place_"):
+		var furniture_kind: String=kind.trim_prefix("place_")
+		var error: String=furniture.recipe_error(furniture_kind)
+		if not error.is_empty(): return error
+		world.inventory.close()
+		return "Posicione o móvel" if furniture.begin_placement(furniture_kind) else "Não foi possível posicionar"
+	return fabricate(kind,false,1)
+
 func trade(kind: String) -> void:
 	if not market_open: return
 	if active_shop=="skills" and kind.begins_with("skill_"):
@@ -487,37 +545,9 @@ func trade(kind: String) -> void:
 		close_market()
 		furniture.begin_placement(furniture_kind)
 		return
-	elif active_shop in ["craft","bench"] and kind=="backpack":
-		var p: Dictionary=world.rules.living("local")
-		trade_feedback.text="Mochila equipada: %d espaços" % RULES.CARRY.pack_size(p) if RULES.CARRY.upgrade_pack(p) else "Materiais insuficientes ou mochila no nível máximo"
-	elif active_shop in ["craft","bench"] and kind.begins_with("gear_"):
-		var key := kind.trim_prefix("gear_")
-		if RULES.GEAR.has(key) and RULES.GEAR[key].has("kind"):
-			var crafted: int=0
-			var result: String=""
-			var quantity: int=int(tool_quantity.value) if is_instance_valid(tool_quantity) else 1
-			for i in range(quantity):
-				var before: int=world.rules.tool_items("local").size()
-				result=world.rules.craft_gear("local",key,bench_access())
-				if world.rules.tool_items("local").size()==before: break
-				crafted+=1
-			trade_feedback.text="Fabricadas: %d/%d | Tab: organize os espaços" % [crafted,quantity] if crafted>0 else result
-			if crafted>0:
-				world.player.tool_mode=true
-				world.player.build_mode=false
-		else:
-			trade_feedback.text=world.rules.craft_gear("local",key,bench_access())
-			if key in world.rules.players["local"].owned_weapons: world.player.tool_mode=false
-	elif active_shop=="bench" and kind.begins_with("mag_"):
-		trade_feedback.text=world.rules.upgrade_magazine("local",kind.trim_prefix("mag_"),bench_access())
-	elif active_shop=="bench" and kind in RULES.ARMOR_RECIPES:
-		trade_feedback.text=world.rules.craft_armor("local",kind,bench_access())
-	elif active_shop=="bench" and kind=="repair_tool":
-		trade_feedback.text=world.rules.repair_tool("local",bench_access())
-	elif active_shop=="bench" and kind=="repair_armor":
-		trade_feedback.text=world.rules.repair_armor("local",bench_access())
 	elif active_shop in ["craft","bench"]:
-		trade_feedback.text=homestead.craft(kind)
+		var quantity: int=int(tool_quantity.value) if is_instance_valid(tool_quantity) else 1
+		trade_feedback.text=fabricate(kind,bench_access(),quantity)
 	else: return
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
 	update_market()

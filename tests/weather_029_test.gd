@@ -40,12 +40,17 @@ func run() -> void:
 	multi.mesh=BoxMesh.new()
 	multi.instance_count=100
 	batch.multimesh=multi
+	var cover_material := ShaderMaterial.new()
+	cover_material.shader=preload("res://game/ground_cover.gdshader")
+	batch.material_override=cover_material
 	group.add_child(batch)
 	GRAPHICS.apply_cover(group,0)
 	check(multi.visible_instance_count==35 and batch.visibility_range_end==35.0,"low preset")
+	check(cover_material.get_shader_parameter("wind_enabled")==false,"low disables cosmetic grass wind")
 	GRAPHICS.apply_cover(group,2)
 	check(multi.visible_instance_count==100 and batch.visibility_range_end==80.0,"high restores full density")
 	check(multi.instance_count==100,"preset does not regenerate data")
+	check(cover_material.get_shader_parameter("wind_enabled")==true,"high restores grass wind")
 	group.free()
 	# Integration: ensure the visual sky is driven by the same clock and weather.
 	var world=load("res://game/main.tscn").instantiate()
@@ -69,6 +74,25 @@ func run() -> void:
 	world.graphics_quality=0
 	world.apply_daylight()
 	check(not world.daylight_sun.shadow_enabled,"low preset keeps sun shadows disabled")
+	var terrain_mat := ShaderMaterial.new()
+	terrain_mat.shader=preload("res://game/terrain.gdshader")
+	world.terrain_surface_material=terrain_mat
+	world.make_shrub(Vector3(0,0,0),1.0)
+	var shrub: MeshInstance3D=world.cosmetic_shrubs.back()
+	world.apply_graphics()
+	check(int(terrain_mat.get_shader_parameter("detail_level"))==0,"low terrain detail")
+	check(int(world.daylight_sky.get_shader_parameter("detail_level"))==0,"low sky detail")
+	check(shrub.visibility_range_end==GRAPHICS.SHRUB_RANGE[0],"low decorative shrub range")
+	check(shrub.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"low disables shrub shadows")
+	var shrub_transform: Transform3D=shrub.transform
+	world.graphics_quality=2
+	world.apply_graphics()
+	check(int(terrain_mat.get_shader_parameter("detail_level"))==2,"high restores terrain detail")
+	check(int(world.daylight_sky.get_shader_parameter("detail_level"))==2,"high restores sky detail")
+	check(shrub.visibility_range_end==0.0,"high restores unrestricted shrub range")
+	check(shrub.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON,"high restores shrub shadows")
+	check(shrub.transform==shrub_transform,"quality does not alter shrub position or dimensions")
+	check(is_equal_approx(world.daylight_sun.directional_shadow_max_distance,110.0),"high shadow distance")
 	world.free()
 	print("Weather and atmosphere failures: ",failures)
 	quit(1 if failures else 0)

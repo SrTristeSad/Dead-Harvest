@@ -1,6 +1,12 @@
+# Dead Harvest 0.81 — Iluminação e atmosfera
+
+**0.81:** céu procedural com nuvens móveis, halo solar, paletas de clima e horário, leve névoa em tempo limpo e distância de sombras por preset. Sem assets externos ou mudanças nos sistemas de sobrevivência e salvamentos. Teste de integração adicionado; validação automática desta versão e avaliação gráfica no Windows pendentes.
+
+[Notas da versão 0.81](docs/CHANGELOG_0.81.md)
+
 # Dead Harvest 0.80 — Terreno e vegetação
 
-**0.80:** primeira etapa de acabamento visual: terreno com vegetação seca, encostas rochosas, margens úmidas e estradas desgastadas; árvores, pedras, grama e samambaias com maior variedade. Sem assets externos ou mudanças de regras, colisões e formato de salvamento. Validação desta versão e avaliação gráfica no Windows pendentes.
+**0.80:** primeira etapa de acabamento visual: terreno com vegetação seca, encostas rochosas, margens úmidas e estradas desgastadas; árvores, pedras, grama e samambaias com maior variedade. Sem assets externos ou mudanças de regras, colisões e formato de salvamento. [Validação automática 0.80 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49182588389); avaliação gráfica no Windows pendente.
 
 [Notas da versão 0.80](docs/CHANGELOG_0.80.md)
 

@@ -6,7 +6,9 @@ const LIGHT := 1
 const DARK := 2
 const TRIM := 3
 
-static func boards(kind: int, center: Vector3, size: Vector3) -> Array:
+static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -> Array:
+	if material==1: return masonry(kind,size)
+	if material==2: return metal_panels(kind,size)
 	var result: Array=[]
 	if kind in [2,3,4]:
 		# Stagger end joints across the deck. Leave narrow seams rather than holes.
@@ -40,7 +42,7 @@ static func boards(kind: int, center: Vector3, size: Vector3) -> Array:
 			result.append([Vector3(0,y*size.y,side*(depth*0.5+rail_depth*0.5)),Vector3(size.x,rail_height,rail_depth),TRIM])
 	# Full-height framing gives walls and entrances visible structural posts.
 	# Every post stays inside the existing physical envelope, including jambs.
-	if kind in [0,1,5,6,7,8,9,10] and size.y>0.65:
+	if kind in [0,1,5,6,7,8,9,10,11] and size.y>0.65:
 		for side in [-1.0,1.0]:
 			result.append([Vector3(side*(size.x*0.5-0.07),0,0),Vector3(0.14,size.y,size.z),TRIM])
 	return result
@@ -79,3 +81,39 @@ static func mesh_for(entries: Array, material_index: int) -> ArrayMesh:
 		surface.append_from(shape,0,Transform3D(Basis.IDENTITY,item[0]))
 		added=true
 	return surface.commit() if added else null
+
+# Staggered blocks and horizontal mortar joints, batched by tone.
+static func masonry(kind: int,size: Vector3) -> Array:
+	var result: Array=[]
+	var slab: bool=kind in [2,3,4]
+	var rows: int=maxi(1,roundi((size.z if slab else size.y)/0.42))
+	var step: float=(size.z if slab else size.y)/rows
+	for row in range(rows):
+		var count: int=maxi(1,ceili(size.x/0.72))
+		var width: float=size.x/count
+		var cursor: float=-size.x/2.0
+		for col in range(count+1):
+			var length: float=minf(size.x/2.0-cursor,width*0.5 if row%2==1 and col==0 else width)
+			if length<=0.015: break
+			var axis: float=-rows*step/2.0+(row+0.5)*step
+			var at: Vector3=Vector3(cursor+length*0.5,0,axis) if slab else Vector3(cursor+length*0.5,axis,0)
+			var extent: Vector3=Vector3(length-0.012,size.y,step-0.012) if slab else Vector3(length-0.012,step-0.012,size.z)
+			result.append([at,extent,(row+col)%3])
+			cursor+=length
+	# Recessed continuous mortar backing keeps the wall visually closed.
+	var backing: Vector3=Vector3(size.x,size.y*0.64,size.z) if slab else Vector3(size.x,size.y,size.z*0.66)
+	result.append([Vector3.ZERO,backing,TRIM])
+	return result
+
+static func metal_panels(kind: int,size: Vector3) -> Array:
+	var result: Array=[]
+	var slab: bool=kind in [2,3,4]
+	var count: int=maxi(1,roundi(size.x/0.32))
+	var width: float=size.x/count
+	for i in range(count):
+		var center: float=-size.x/2.0+(i+0.5)*width
+		var extent: Vector3=Vector3(width-0.012,size.y*(0.90 if i%2==0 else 0.70),size.z) if slab else Vector3(width-0.012,size.y,size.z*(0.90 if i%2==0 else 0.70))
+		result.append([Vector3(center,0,0),extent,i%3])
+	var backing: Vector3=Vector3(size.x,size.y*0.5,size.z) if slab else Vector3(size.x,size.y,size.z*0.5)
+	result.append([Vector3.ZERO,backing,TRIM])
+	return result

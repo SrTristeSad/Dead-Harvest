@@ -73,13 +73,13 @@ func setup(w) -> void:
 	balance.add_theme_color_override("font_color",UI.MUTED)
 	column.add_child(balance)
 	var grid := GridContainer.new()
-	grid.columns=5
+	grid.columns=4
 	grid.add_theme_constant_override("h_separation",5)
 	grid.add_theme_constant_override("v_separation",5)
 	column.add_child(grid)
 	for i in range(BUILD.NAMES.size()):
 		var button := Button.new()
-		button.custom_minimum_size=Vector2(128,58)
+		button.custom_minimum_size=Vector2(158,54)
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override("font_size",12)
 		button.clip_text=true

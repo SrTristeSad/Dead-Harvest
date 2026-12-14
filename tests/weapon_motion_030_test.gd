@@ -1,4 +1,5 @@
 extends SceneTree
+const FX = preload("res://game/combat_fx.gd")
 const MOTION = preload("res://game/weapon_motion.gd")
 const RULES = preload("res://game/rules.gd")
 var failures := 0
@@ -21,6 +22,20 @@ func _initialize() -> void:
 	var hip := MOTION.sample(PI/2,1.0,0.0,0.0,0.0,0.0,false)
 	var aimed := MOTION.sample(PI/2,1.0,1.0,0.0,0.0,0.0,false)
 	check(absf(aimed.position.x)<absf(hip.position.x),"less motion while aiming")
+	check(FX.chip_budget(7,0)==3 and FX.chip_budget(7,1)==7 and FX.chip_budget(7,2)==9,"preset fragment budgets")
+	check(FX.dust_budget("wood",0)==0 and FX.dust_budget("stone",1)==2 and FX.dust_budget("copper",2)==3,"preset dust budgets")
+	check(FX.dust_budget("flesh",2)==0,"no dust on characters")
+	check(FX.dust_alpha(0.0)>FX.dust_alpha(0.2) and is_zero_approx(FX.dust_alpha(FX.DUST_LIFE)),"dust fades completely")
+	var effect := FX.new()
+	effect.spawn_dust("wood",Vector3.ZERO,Vector3.UP,Color("b88756"),2)
+	check(effect.dust_parts.size()==3,"high preset uses three dust puffs")
+	check(effect.dust_parts[0].mesh==effect.dust_parts[1].mesh,"dust geometry shared")
+	check(effect.dust_parts[0].material_override==effect.dust_parts[1].material_override,"dust material shared")
+	check(effect.find_children("*","CollisionShape3D",true,false).is_empty(),"dust is visual only")
+	var old_scale: Vector3=effect.dust_parts[0].scale
+	effect._process(0.1)
+	check(effect.dust_parts[0].scale.length()>old_scale.length() and effect.dust_material.albedo_color.a<FX.dust_alpha(0.0),"dust expands and fades")
+	effect.free()
 	var g=RULES.new()
 	g.join("local")
 	check(g.fire("local")==20 and g.reload("local"),"normal shot and reload")

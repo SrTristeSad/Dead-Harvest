@@ -68,12 +68,28 @@ func configure(kind: String) -> void:
 				mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				for i in range(entry.materials.size()):
 					if entry.materials[i]!=null: mesh.set_surface_override_material(i,entry.materials[i])
-		else: block(Vector3(0,0,-0.04),Vector3(0.20,0.09,0.14),tint)
+		elif kind=="bandage":
+			for x in [-0.052,0.052]:
+				var roll:=cylinder(Vector3(x,0.0,-0.04),0.047,0.09,tint)
+				roll.rotation.x=PI/2.0
+				var core:=cylinder(Vector3(x,0.0,0.006),0.018,0.004,Color("aa9575"))
+				core.rotation.x=PI/2.0
+		else:
+			block(Vector3(0,0,-0.04),Vector3(0.25,0.12,0.17),tint)
+			block(Vector3(0,0.062,-0.04),Vector3(0.10,0.004,0.025),Color("eee9dd"))
+			block(Vector3(0,0.063,-0.04),Vector3(0.025,0.004,0.10),Color("eee9dd"))
+			for x in [-0.082,0.082]:
+				block(Vector3(x,0.0,0.047),Vector3(0.025,0.035,0.008),Color("393d3d"))
 		return
 	if kind=="cloth":
 		for i in range(3):
-			var fold:=block(Vector3(0,-0.06+float(i)*0.025,-0.04),Vector3(0.24,0.028,0.15),tint.lightened(float(i)*0.045))
+			var fold:=block(Vector3(0,-0.06+float(i)*0.025,-0.04),Vector3(0.24-float(i)*0.012,0.025,0.15),tint.lightened(float(i)*0.045))
 			fold.rotation.y=float(i-1)*0.10
+			var edge:=cylinder(Vector3(0,-0.06+float(i)*0.025,0.032),0.013,0.22-float(i)*0.012,tint.darkened(0.12))
+			edge.rotation.z=PI/2.0
+		for i in range(7):
+			var stitch:=block(Vector3(-0.081+float(i)*0.027,0.004,0.018),Vector3(0.013,0.002,0.003),tint.darkened(0.24))
+			stitch.rotation.y=0.10
 		return
 	if TOOL_PARTS.PARTS.has(kind):
 		if kind=="part_plank":

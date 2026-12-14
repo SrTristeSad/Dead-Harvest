@@ -297,7 +297,7 @@ var ground_cover: Node3D
 var rain_particles
 var weather_state: Dictionary = {}
 var daylight_environment: Environment
-var daylight_sky: ProceduralSkyMaterial
+var daylight_sky: ShaderMaterial
 var daylight_sun: DirectionalLight3D
 var daylight_clock: Label
 var daylight_elapsed := 0.0
@@ -697,8 +697,8 @@ func make_daylight() -> void:
 	daylight_environment.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	var sky := Sky.new()
 	sky.radiance_size=Sky.RADIANCE_SIZE_32
-	daylight_sky=ProceduralSkyMaterial.new()
-	daylight_sky.sun_angle_max=20.0
+	daylight_sky=ShaderMaterial.new()
+	daylight_sky.shader=preload("res://game/atmosphere_sky.gdshader")
 	sky.sky_material=daylight_sky
 	daylight_environment.sky=sky
 	env.environment=daylight_environment
@@ -719,21 +719,36 @@ func apply_daylight() -> void:
 	var top: Color=state.top
 	var horizon: Color=state.horizon
 	var ground: Color=state.ground
-	var neutral := Color("293447").lerp(Color("84919b"),smoothstep(0.0,0.6,float(state.sun_energy)))
-	daylight_sky.sky_top_color=top.lerp(neutral,cloud*0.65)
-	daylight_sky.sky_horizon_color=horizon.lerp(neutral,cloud*0.55)
-	daylight_sky.ground_bottom_color=ground.lerp(neutral,cloud*0.25)
-	daylight_sky.ground_horizon_color=daylight_sky.sky_horizon_color
-	daylight_environment.ambient_light_color=state.ambient_color
-	daylight_environment.ambient_light_energy=float(state.ambient_energy)*(1.0-cloud*0.15)
-	daylight_environment.fog_enabled=float(weather_state.fog)>0.0001
-	daylight_environment.fog_light_color=daylight_sky.sky_horizon_color
-	daylight_environment.fog_sun_scatter=0.0
-	daylight_environment.fog_density=float(weather_state.fog)
+	var day_amount: float=smoothstep(0.0,0.8,float(state.sun_energy))
+	var neutral := Color("252c3b").lerp(Color("82909a"),day_amount)
+	var sky_top: Color=top.lerp(neutral,cloud*0.78)
+	var sky_horizon: Color=horizon.lerp(neutral,cloud*0.60)
+	var sky_ground: Color=ground.lerp(neutral,cloud*0.35)
+	var cloud_tint: Color=Color("34425b").lerp(Color("d7dde0"),day_amount)
+	cloud_tint=cloud_tint.lerp(sky_horizon,0.24+cloud*0.18)
 	daylight_sun.rotation_degrees=Vector3(-float(state.elevation),float(state.azimuth),0.0)
+	daylight_sky.set_shader_parameter("top_color",sky_top)
+	daylight_sky.set_shader_parameter("horizon_color",sky_horizon)
+	daylight_sky.set_shader_parameter("ground_color",sky_ground)
+	daylight_sky.set_shader_parameter("sun_color",state.sun_color)
+	daylight_sky.set_shader_parameter("cloud_color",cloud_tint)
+	daylight_sky.set_shader_parameter("sun_direction",daylight_sun.transform.basis.z.normalized())
+	daylight_sky.set_shader_parameter("sunlight",clampf(float(state.sun_energy),0.0,1.0))
+	daylight_sky.set_shader_parameter("cloud_cover",cloud)
+	daylight_sky.set_shader_parameter("drift",daylight_elapsed*0.002)
+	var ambient_tint: Color=state.ambient_color
+	daylight_environment.ambient_light_color=ambient_tint.lerp(neutral,cloud*0.14)
+	daylight_environment.ambient_light_energy=float(state.ambient_energy)*(1.0-cloud*0.15)
+	# Subtle distance haze on clear days; retain the original weather fog when stronger.
+	var haze: float=maxf(float(weather_state.fog),0.0008)
+	daylight_environment.fog_enabled=true
+	daylight_environment.fog_light_color=sky_horizon
+	daylight_environment.fog_sun_scatter=0.0
+	daylight_environment.fog_density=haze
 	daylight_sun.light_color=state.sun_color
 	daylight_sun.light_energy=float(state.sun_energy)*(1.0-cloud*0.65)
 	daylight_sun.shadow_enabled=GRAPHICS.SUN_SHADOWS[graphics_quality] and float(state.sun_energy)>0.01
+	daylight_sun.directional_shadow_max_distance=80.0 if graphics_quality==1 else 110.0
 	if is_instance_valid(daylight_clock):
 		daylight_clock.text="%s | %s" % [DAY_CYCLE.clock_text(daylight_elapsed),weather_state.label]
 

@@ -10,6 +10,7 @@ const DAIRY = preload("res://game/wildlife_dairy.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
 const PEN = preload("res://game/wildlife_pen.gd")
+const NEEDS = preload("res://game/wildlife_needs.gd")
 var pen = PEN.new()
 const INTERACTION = preload("res://game/interaction_target.gd")
 const LOOT = preload("res://game/loot.gd")
@@ -68,6 +69,9 @@ func load_animal(entry: Dictionary) -> void:
 	actor.set("milk_rest",float(entry.get("milk_rest",0.0)))
 	actor.set("trust",int(entry.get("trust",0)))
 	actor.set("feed_rest",float(entry.get("feed_rest",0.0)))
+	actor.set("satiety",float(entry.get("satiety",100.0)))
+	actor.set("hydration",float(entry.get("hydration",100.0)))
+	actor.set("deprivation",float(entry.get("deprivation",0.0)))
 	if bool(entry.dead):
 		actor.call("set_corpse",entry.remaining,float(entry.corpse_time),true)
 
@@ -236,12 +240,12 @@ func healthy_for_breeding(animal: Node3D) -> bool:
 
 func update_breeding() -> void:
 	for animal in animals.duplicate():
-		if not healthy_for_breeding(animal): continue
+		if not healthy_for_breeding(animal) or not bool(animal.call("nutrition_ready")): continue
 		if bool(animal.get("juvenile")) and float(animal.get("growth_age"))>=BREEDING.MATURITY_SECONDS:
 			try_mature(animal)
 	var counts: Vector2i=population_counts()
 	for cow in animals.duplicate():
-		if not healthy_for_breeding(cow) or bool(cow.get("juvenile")) or str(cow.get("model_id"))!="Cow": continue
+		if not healthy_for_breeding(cow) or not bool(cow.call("nutrition_ready")) or bool(cow.get("juvenile")) or str(cow.get("model_id"))!="Cow": continue
 		if has_dependent(int(cow.get("wildlife_id"))): continue
 		if counts.x>=BREEDING.MAX_CATTLE or counts.y>=BREEDING.MAX_LIVING or animals.size()+deferred.size()>=STATE.MAX_ANIMALS: continue
 		var progress: float=float(cow.get("gestation"))
@@ -418,6 +422,7 @@ func milk_error(cow: Node3D) -> String:
 	if not living_animal(cow) or cow not in animals: return "Animal indisponível"
 	if world.player.swimming or world.player.aquatic.underwater: return "Volte à margem"
 	if world.player.global_position.distance_to(cow.global_position)>DAIRY.REACH: return "Aproxime-se da vaca"
+	if not bool(cow.call("nutrition_ready")): return "Vaca precisa de alimento e água"
 	var calf: Node3D=cow.get("calf")
 	if not living_animal(calf) or not DAIRY.eligible(cow.call("save_record"),calf.call("save_record")): return "Vaca sem leite disponível"
 	if float(cow.get("provoked"))>0.0 or bool(cow.get("defend_calf")) or is_instance_valid(cow.get("target")): return "A vaca está assustada"
@@ -493,6 +498,7 @@ func feed_or_guide(animal: Node3D) -> String:
 		if not HUSBANDRY.feed(state,entry,food): return "Alimento indisponível"
 		animal.set("trust",int(entry.trust))
 		animal.set("feed_rest",float(entry.feed_rest))
+		animal.set("satiety",float(entry.satiety))
 		animal.set("guide_left",HUSBANDRY.GUIDE_SECONDS)
 		animal.set("following",true)
 		animal.set("target",null)
@@ -510,6 +516,7 @@ func care_hint(animal: Node3D) -> String:
 	if bool(animal.get("following")): status+=" | Seguindo"
 	var trust: int=int(animal.get("trust"))
 	var text: String=title+status+" | Confiança %d/%d" % [trust,HUSBANDRY.TRUST_MAX]
+	text+="\nAlimentação %d%% | Hidratação %d%%" % [roundi(float(animal.get("satiety"))),roundi(float(animal.get("hydration")))]
 	text+="\nShift + botão direito: alimentar / conduzir"
 	if str(animal.get("model_id"))=="Cow":
 		text+="\n"+milk_hint(animal)

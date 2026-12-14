@@ -1,6 +1,7 @@
 extends RefCounted
 ## Feeding builds trust, not immunity to danger. No new animal models.
 const CARRY = preload("res://game/carry_slots.gd")
+const NEEDS = preload("res://game/wildlife_needs.gd")
 const FEED_KEYS := ["greens","carrot","tomato"]
 const TRUST_MAX := 3
 const FEED_REST := 20.0
@@ -16,6 +17,7 @@ static func feed(state: Dictionary, entry: Dictionary, food: String) -> bool:
 	if CARRY.selected_stack_kind(state)!=food or not CARRY.try_change(state,{food:-1}): return false
 	entry.trust=mini(TRUST_MAX,int(entry.get("trust",0))+1)
 	entry.feed_rest=FEED_REST
+	entry.satiety=minf(100.0,float(entry.get("satiety",100.0))+NEEDS.FEED_GAIN)
 	return true
 
 static func tame(entry: Dictionary) -> bool:

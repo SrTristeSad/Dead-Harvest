@@ -1,0 +1,54 @@
+extends SceneTree
+const NEEDS = preload("res://game/wildlife_needs.gd")
+const STATE = preload("res://game/wildlife_state.gd")
+const ACTOR = preload("res://game/wildlife_actor.gd")
+const BREEDING = preload("res://game/wildlife_breeding.gd")
+const DAIRY = preload("res://game/wildlife_dairy.gd")
+var failures: int=0
+
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures+=1
+		printerr("FAIL: ",label)
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	check(is_equal_approx(NEEDS.level(100.0,100.0,true,false),90.0),"confined hunger")
+	check(is_equal_approx(NEEDS.level(100.0,100.0,true,true),85.0),"confined thirst")
+	check(NEEDS.level(50.0,100.0,false,true)==100.0,"wild nutrition recovers")
+	var stock: Dictionary={"carrot":2}
+	check(NEEDS.consume("trough_feed",stock) and stock.carrot==1,"one portion used")
+	check(not NEEDS.consume("trough_water",stock),"food cannot supply water")
+	var tank: Dictionary={}
+	var fraction: float=NEEDS.rain_fill(tank,0.0,1.0,12.5,true)
+	check(tank.get("water",0)==1 and is_zero_approx(fraction),"rain adds water")
+	NEEDS.rain_fill(tank,0.0,1.0,100.0,false)
+	check(tank.water==1,"roof blocks collection")
+	NEEDS.rain_fill(tank,0.0,1.0,1000.0,true)
+	check(tank.water==NEEDS.CAPACITY,"rain respects capacity")
+	var cow: Dictionary=STATE.make_record(1,"Cow",false,Vector3.ZERO)
+	var bull: Dictionary=STATE.make_record(2,"Bull",false,Vector3.ONE)
+	var calf: Dictionary=STATE.make_record(3,"Cow",false,Vector3.ONE,true,1)
+	cow.hydration=10.0
+	check(not BREEDING.can_conceive(cow,bull,false,2.0,3,3),"dehydration prevents breeding")
+	check(not DAIRY.eligible(cow,calf),"dehydration prevents milking")
+	check(STATE.valid({"version":1,"next_id":4,"animals":[cow,bull,calf]}),"needs persisted")
+	cow.hydration=-1.0
+	check(not STATE.valid({"version":1,"next_id":4,"animals":[cow,bull,calf]}),"invalid need rejected")
+	var animal=ACTOR.new()
+	root.add_child(animal)
+	animal.set_physics_process(false)
+	animal.model_id="Cow"
+	animal.pen_cells={Vector2i.ZERO:true}
+	animal.hydration=0.0
+	animal.gestation=50.0
+	animal.tick_breeding(10.0)
+	check(animal.gestation==50.0,"dehydration pauses gestation")
+	var hp_before: int=animal.hp
+	animal.tick_needs(25.0)
+	check(animal.hp==hp_before-2,"prolonged deprivation damages animal")
+	animal.free()
+	print("Wildlife nutrition failures: ",failures)
+	quit(1 if failures else 0)

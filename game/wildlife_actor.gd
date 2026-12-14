@@ -7,6 +7,12 @@ const HARVEST = preload("res://game/wildlife_harvest.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
 const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
+const NEEDS = preload("res://game/wildlife_needs.gd")
+var satiety: float = 100.0
+var hydration: float = 100.0
+var deprivation: float = 0.0
+var seeking_supply: bool = false
+var supply_direction: Vector3 = Vector3.ZERO
 var trust: int = 0
 var feed_rest: float = 0.0
 var guide_left: float = 0.0
@@ -105,6 +111,8 @@ func become_infected() -> void:
 	guide_left=0.0
 	following=false
 	guide_direction=Vector3.ZERO
+	deprivation=0.0
+	seeking_supply=false
 	infection_changed.emit(self)
 
 func tick_ecology(delta: float) -> void:
@@ -112,6 +120,22 @@ func tick_ecology(delta: float) -> void:
 	if incubation_left>0.0:
 		incubation_left=maxf(0.0,incubation_left-delta)
 		if incubation_left<=0.0: become_infected()
+
+func nutrition_ready() -> bool:
+	return satiety>=NEEDS.MIN_PRODUCTION and hydration>=NEEDS.MIN_PRODUCTION
+
+func tick_needs(delta: float) -> void:
+	if dead or infected or not NEEDS.cattle(model_id): return
+	var confined: bool=not pen_cells.is_empty()
+	satiety=NEEDS.level(satiety,delta,confined,false)
+	hydration=NEEDS.level(hydration,delta,confined,true)
+	if satiety<=0.0 or hydration<=0.0:
+		deprivation+=delta
+		if deprivation>=NEEDS.DAMAGE_INTERVAL:
+			deprivation=0.0
+			receive_damage(2)
+	else:
+		deprivation=0.0
 
 func tick_breeding(delta: float) -> void:
 	if dead or infected: return
@@ -123,6 +147,7 @@ func tick_breeding(delta: float) -> void:
 	if incubation_left>0.0:
 		gestation=0.0
 		return
+	if not nutrition_ready(): return
 	if juvenile:
 		growth_age=BREEDING.tick_progress(growth_age,delta,BREEDING.MATURITY_SECONDS)
 	elif gestation>0.0:
@@ -194,6 +219,8 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 	guide_left=0.0
 	following=false
 	guide_direction=Vector3.ZERO
+	deprivation=0.0
+	seeking_supply=false
 	harvest_remaining=remaining.duplicate(true)
 	corpse_ground=global_position-Vector3.UP*body_height*0.5
 	corpse_time=seconds
@@ -209,7 +236,7 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 
 func save_record() -> Dictionary:
 	var at: Vector3=corpse_ground if dead else global_position-Vector3.UP*body_height*0.5
-	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest,"growth_age":growth_age,"gestation":gestation,"breed_rest":breed_rest,"milk_rest":milk_rest,"trust":trust,"feed_rest":feed_rest}
+	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest,"growth_age":growth_age,"gestation":gestation,"breed_rest":breed_rest,"milk_rest":milk_rest,"trust":trust,"feed_rest":feed_rest,"satiety":satiety,"hydration":hydration,"deprivation":deprivation}
 
 
 func _physics_process(delta: float) -> void:
@@ -265,6 +292,9 @@ func _physics_process(delta: float) -> void:
 					var angle: float = randf() * TAU
 					wander_direction = Vector3(sin(angle), 0.0, cos(angle)) if randf() > 0.4 else Vector3.ZERO
 				motion = wander_direction * walk_speed
+	if seeking_supply and not infected and not following and intent in [POLICY.Intent.IDLE,POLICY.Intent.FOLLOW_MOTHER]:
+		motion=supply_direction*walk_speed
+		moving_fast=false
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta

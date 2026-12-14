@@ -5,6 +5,7 @@ const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
 const DAIRY = preload("res://game/wildlife_dairy.gd")
 const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
+const NEEDS = preload("res://game/wildlife_needs.gd")
 const MAX_ANIMALS := 128
 const MODELS := {
 	"Deer":["deer",1.25], "Stag":["deer",1.55], "Wolf":["wolf",0.85],
@@ -21,7 +22,7 @@ static func max_health(model: String, juvenile: bool) -> int:
 	return 30 if juvenile else roundi(45.0+height_for(model,false)*25.0)
 
 static func make_record(id: int, model: String, infected: bool, at: Vector3, juvenile: bool=false, mother_id: int=0) -> Dictionary:
-	return {"id":id,"model":model,"infected":infected,"juvenile":juvenile,"at":at,"yaw":0.0,"hp":max_health(model,juvenile),"mother_id":mother_id,"dead":false,"corpse_time":0.0,"remaining":{},"incubation":0.0,"hunt_rest":0.0,"growth_age":0.0,"gestation":0.0,"breed_rest":0.0,"milk_rest":0.0,"trust":0,"feed_rest":0.0}
+	return {"id":id,"model":model,"infected":infected,"juvenile":juvenile,"at":at,"yaw":0.0,"hp":max_health(model,juvenile),"mother_id":mother_id,"dead":false,"corpse_time":0.0,"remaining":{},"incubation":0.0,"hunt_rest":0.0,"growth_age":0.0,"gestation":0.0,"breed_rest":0.0,"milk_rest":0.0,"trust":0,"feed_rest":0.0,"satiety":100.0,"hydration":100.0,"deprivation":0.0}
 
 static func finite_number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -75,6 +76,12 @@ static func valid(value: Variant) -> bool:
 		var feed_rest: Variant=item.get("feed_rest",0.0)
 		if not trust is int or trust<0 or trust>HUSBANDRY.TRUST_MAX or not finite_number(feed_rest) or float(feed_rest)<0.0 or float(feed_rest)>HUSBANDRY.FEED_REST: return false
 		if not HUSBANDRY.eligible(item) and (trust>0 or float(feed_rest)>0.0): return false
+		for key in ["satiety","hydration"]:
+			var value_at: Variant=item.get(key,100.0)
+			if not finite_number(value_at) or float(value_at)<0.0 or float(value_at)>100.0: return false
+		var deprivation: Variant=item.get("deprivation",0.0)
+		if not finite_number(deprivation) or float(deprivation)<0.0 or float(deprivation)>=NEEDS.DAMAGE_INTERVAL: return false
+		if (item.dead or item.infected or not NEEDS.cattle(str(model))) and float(deprivation)>0.0: return false
 		var seconds: float=float(item.corpse_time)
 		if item.dead:
 			if seconds<=0.0 or seconds>HARVEST.CORPSE_SECONDS: return false

@@ -2092,7 +2092,7 @@ func refresh_interaction_hint() -> void:
 				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
 				elif piece.gate_open: interaction_hint.text+=" | Botão direito fechar"
 				else: interaction_hint.text+=" | Botão direito abrir | Shift+G trancar"
-			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
+			if piece.kind<=1: interaction_hint.text+="\nG %s (%d %s)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST,BUILD.repair_label(piece.kind,piece.material_kind)]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
 	if rules.survival_mode and not player.swimming and not player.aquatic.underwater:

@@ -112,6 +112,7 @@ func run() -> void:
 	world.player.aquatic.air=0.0
 	world.player.aquatic.drown_clock=0.99
 	for frame in range(4): await physics_frame
+	print("Drown fixture: HP ",old_hp," -> ",world.rules.players["local"].hp,", air=",world.player.aquatic.air,", clock=",world.player.aquatic.drown_clock,", underwater=",world.player.aquatic.underwater,", safe=",world.safe)
 	check(int(world.rules.players["local"].hp)==old_hp-5,"oxygen exhaustion damages actual player")
 	check(int(world.rules.players["local"].get("armor_wear",0))==old_armor_wear,"drowning ignores armor")
 	world.rules.players["local"].hp=old_hp

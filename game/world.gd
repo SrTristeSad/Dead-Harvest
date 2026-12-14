@@ -2272,11 +2272,14 @@ func make_starter_panel(overlay: Control,style: StyleBoxFlat) -> void:
 
 func update_starter_panel() -> void:
 	if not is_instance_valid(starter_panel): return
-	var active: bool=is_instance_valid(survival) and is_instance_valid(player) and bool(data.get("alive",false)) and not gameplay_ui_open() and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car)
+	var active: bool=is_instance_valid(survival) and is_instance_valid(player) and bool(data.get("alive",false)) and not gameplay_ui_open() and not furniture_placement_active() and not is_instance_valid(player.car)
 	if not active or survival.starter_guide.current.is_empty():
 		starter_panel.hide()
 		return
 	var view: Dictionary=survival.starter_guide.current
+	if player.build_mode and str(view.id)!="shelter":
+		starter_panel.hide()
+		return
 	if view!=last_starter_view:
 		last_starter_view=view.duplicate(true)
 		starter_heading.text="PRIMEIROS PASSOS %d/%d\n%s" % [int(view.done)+1,int(view.total),view.title]

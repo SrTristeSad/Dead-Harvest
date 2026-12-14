@@ -3,6 +3,7 @@ extends Node3D
 const ACTOR = preload("res://game/wildlife_actor.gd")
 const ROOT := "res://assets/wildlife/"
 const HARVEST = preload("res://game/wildlife_harvest.gd")
+const STATE = preload("res://game/wildlife_state.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
 const LOOT = preload("res://game/loot.gd")
 const CORPSE_REACH := 3.0
@@ -18,24 +19,70 @@ const HERD := [
 ]
 var world
 var animals: Array[Node3D] = []
+var deferred: Array[Dictionary] = []
+var next_id: int = 1
+var initialized: bool = false
 
 func initial_population() -> void:
-	if not animals.is_empty():
-		return
+	if initialized: return
+	initialized=true
 	for entry in HERD:
-		var point: Vector3 = find_spawn()
-		if point == Vector3.INF:
-			continue
-		var animal: Node3D = spawn_animal(str(entry[0]),str(entry[1]),float(entry[2]),bool(entry[3]),point)
-		if is_instance_valid(animal) and entry[0] == "cow" and not bool(entry[3]):
-			var calf_point: Vector3 = point + Vector3(3.0,0.0,0.0)
+		var point: Vector3=find_spawn()
+		if point==Vector3.INF: continue
+		var id: int=next_id
+		next_id+=1
+		load_animal(STATE.make_record(id,str(entry[1]),bool(entry[3]),point))
+		if entry[0]=="cow" and not bool(entry[3]):
+			var calf_point: Vector3=point+Vector3(3.0,0.0,0.0)
 			if not world.landscape_open(calf_point,0.7) or not world.spawn_is_clear(calf_point,0.7):
-				calf_point = point + Vector3(-3.0,0.0,0.0)
+				calf_point=point+Vector3(-3.0,0.0,0.0)
 			if world.landscape_open(calf_point,0.7) and world.spawn_is_clear(calf_point,0.7):
-				var young: Node3D = spawn_animal("cow","Cow",0.75,false,world.terrain.grounded(calf_point),true)
-				if is_instance_valid(young):
-					animal.set("calf",young)
-					young.set("mother",animal)
+				load_animal(STATE.make_record(next_id,"Cow",false,world.terrain.grounded(calf_point),true,id))
+				next_id+=1
+	link_families()
+
+func load_animal(entry: Dictionary) -> void:
+	var model: String=str(entry.model)
+	var actor: Node3D=spawn_animal(str(STATE.MODELS[model][0]),model,STATE.height_for(model,bool(entry.juvenile)),bool(entry.infected),entry.at,bool(entry.juvenile))
+	if not is_instance_valid(actor):
+		deferred.append(entry.duplicate(true))
+		return
+	actor.set("wildlife_id",int(entry.id))
+	actor.set("mother_id",int(entry.mother_id))
+	actor.rotation.y=float(entry.yaw)
+	actor.set("hp",int(entry.hp))
+	if bool(entry.dead):
+		actor.call("set_corpse",entry.remaining,float(entry.corpse_time),true)
+
+func link_families() -> void:
+	var by_id: Dictionary={}
+	for animal in animals:
+		if is_instance_valid(animal): by_id[int(animal.get("wildlife_id"))]=animal
+	for animal in animals:
+		if not is_instance_valid(animal): continue
+		var mother: Node3D=by_id.get(int(animal.get("mother_id")))
+		animal.set("mother",mother)
+		if is_instance_valid(mother): mother.set("calf",animal)
+
+func restore_population(saved: Dictionary) -> void:
+	if initialized: return
+	initialized=true
+	if not STATE.valid(saved):
+		push_warning("Invalid wildlife save block; population not regenerated.")
+		return
+	next_id=int(saved.next_id)
+	for entry in saved.animals:
+		load_animal(entry)
+	link_families()
+
+func record() -> Dictionary:
+	var entries: Array=deferred.duplicate(true)
+	for animal in animals:
+		if not is_instance_valid(animal) or animal.is_queued_for_deletion(): continue
+		if bool(animal.get("dead")) and float(animal.get("corpse_time"))<=0.0: continue
+		entries.append(animal.call("save_record"))
+	STATE.orphan_missing(entries)
+	return {"version":1,"next_id":next_id,"animals":entries}
 
 func find_spawn() -> Vector3:
 	for attempt in range(12):
@@ -48,6 +95,12 @@ func find_spawn() -> Vector3:
 				clear = false
 				break
 		if clear:
+			for entry in deferred:
+				var at: Vector3=entry.at
+				if at.distance_to(point)<7.0:
+					clear=false
+					break
+		if clear:
 			return point
 	return Vector3.INF
 
@@ -57,9 +110,11 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 		return null
 	var animal = ACTOR.new()
 	animal.species = kind
+	animal.model_id = file_name
+	animal.body_height = height
 	animal.infected = sick
 	animal.juvenile = young
-	animal.hp = 30 if young else roundi(45.0 + height * 25.0)
+	animal.hp = STATE.max_health(file_name,young)
 	animal.attack_damage = roundi(7.0 + height * 6.0)
 	animal.walk_speed = 1.3 if not young else 1.1
 	animal.run_speed = 4.0 if not young else 3.2

@@ -10,6 +10,7 @@ const MAX_BYTES := 32*1024*1024
 const MAX_REVISION := 1000000000000
 const MIN_SCHEMA := 9
 const MAX_SCHEMA := 21
+const WILDLIFE_STATE = preload("res://game/wildlife_state.gd")
 
 static func paths() -> Array[String]:
 	return [SAVE,TEMP,WRITING,BACKUP]
@@ -35,6 +36,7 @@ static func valid_record(record: Variant) -> bool:
 	for key in ["time","yaw","seeds","crops","hunger","thirst","harvested"]:
 		if not number(record.get(key)): return false
 	if record.has("air") and (not number(record.air) or float(record.air)<0.0 or float(record.air)>30.0): return false
+	if record.has("wildlife") and not WILDLIFE_STATE.valid(record.wildlife): return false
 	if not record.get("player") is Dictionary: return false
 	var p: Dictionary=record.player
 	for key in ["hp","iron","wood","food","xp","score","level","ammo","clip","legend_clip","stone","last_shot","reload_at","reload_duration","evolution_stage"]:

@@ -434,7 +434,10 @@ func start_match(replica: bool) -> bool:
 			wildlife=WILDLIFE.new()
 			wildlife.set("world",self)
 			add_child(wildlife)
-			wildlife.call("initial_population")
+			if saved.has("wildlife"):
+				wildlife.call("restore_population",saved.wildlife)
+			else:
+				wildlife.call("initial_population")
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()

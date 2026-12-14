@@ -1,6 +1,9 @@
 extends SceneTree
 const STORE = preload("res://game/save_store.gd")
 const RULES = preload("res://game/rules.gd")
+const WILDLIFE = preload("res://game/wildlife_state.gd")
+const HARVEST = preload("res://game/wildlife_harvest.gd")
+const ANIMAL = preload("res://game/wildlife_actor.gd")
 var slot: Array[String]=["user://test_076.save","user://test_076.tmp","user://test_076.writing","user://test_076.backup"]
 var checks: int=0
 var failures: int=0
@@ -34,6 +37,7 @@ func run() -> void:
 	clean()
 	check(STORE.inspect(slot).best.is_empty(),"empty slot")
 	var record: Dictionary=fixture()
+	test_wildlife(record)
 	var incomplete: Dictionary=record.duplicate(true)
 	incomplete.erase("pieces")
 	check(not STORE.valid_record(incomplete),"missing required field rejected")
@@ -105,3 +109,49 @@ func run() -> void:
 	clean()
 	print("Save recovery 0.76 checks: ",checks,"; failures: ",failures)
 	quit(1 if failures else 0)
+
+func test_wildlife(base: Dictionary) -> void:
+	var record: Dictionary=base.duplicate(true)
+	var mother: Dictionary=WILDLIFE.make_record(1,"Cow",false,Vector3(20,0,20))
+	var calf: Dictionary=WILDLIFE.make_record(2,"Cow",false,Vector3(23,0,20),true,1)
+	var wolf: Dictionary=WILDLIFE.make_record(3,"Wolf",true,Vector3(30,0,30))
+	var body: Dictionary=WILDLIFE.make_record(4,"Deer",false,Vector3(40,0,40))
+	body.hp=0
+	body.dead=true
+	body.corpse_time=125.0
+	body.remaining={"raw_meat":2}
+	record.wildlife={"version":1,"next_id":5,"animals":[mother,calf,wolf,body]}
+	check(STORE.valid_record(record),"wildlife save block with family, infection and partial corpse")
+	check(STORE.save(record,slot).ok,"wildlife record written through real save store")
+	var restored: Dictionary=STORE.inspect(slot).best.record.wildlife
+	check(restored==record.wildlife,"wildlife record roundtrip preserves all fields")
+	clean()
+	var invalid: Dictionary=record.duplicate(true)
+	invalid.wildlife.animals[3].remaining.raw_meat=99
+	check(not STORE.valid_record(invalid),"corpse cannot gain extra resources from invalid save")
+	invalid=record.duplicate(true)
+	invalid.wildlife.animals[1].mother_id=99
+	check(not STORE.valid_record(invalid),"dangling mother rejected")
+	invalid=record.duplicate(true)
+	invalid.wildlife.animals[0].model="../unknown"
+	check(not STORE.valid_record(invalid),"unknown model rejected")
+	var empty: Dictionary=record.duplicate(true)
+	empty.wildlife.animals=[]
+	check(STORE.valid_record(empty),"empty fauna remains a valid saved population")
+	var entries: Array=[calf.duplicate(true)]
+	WILDLIFE.orphan_missing(entries)
+	check(entries[0].mother_id==0,"expired mother reference removed")
+	var actor=ANIMAL.new()
+	root.add_child(actor)
+	actor.wildlife_id=4
+	actor.model_id="Deer"
+	actor.species="deer"
+	actor.body_height=WILDLIFE.height_for("Deer",false)
+	actor.global_position=body.at+Vector3.UP*actor.body_height*0.5
+	actor.set_corpse(body.remaining,125.0,true)
+	check(actor.save_record()==body,"restored actor does not regenerate harvested resources")
+	actor.free()
+	var full: Dictionary={"alive":true,"carry_slots":[],"backpack":false,"wood":32,"stone":32}
+	var loot: Dictionary={"raw_meat":2,"hide":1}
+	check(HARVEST.take(full,loot).is_empty() and loot=={"raw_meat":2,"hide":1},"full inventory preserves animal resources")
+	check(HARVEST.resources("wolf",true,false).is_empty(),"infected animal supplies no edible resources")

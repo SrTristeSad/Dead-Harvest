@@ -4,6 +4,10 @@ signal attack_requested(target: Node3D, damage: int)
 signal died(animal: Node3D)
 const POLICY = preload("res://game/wildlife_policy.gd")
 const HARVEST = preload("res://game/wildlife_harvest.gd")
+var wildlife_id: int = 0
+var model_id: String = ""
+var mother_id: int = 0
+var body_height: float = 1.0
 var harvest_remaining: Dictionary = {}
 var corpse_ground: Vector3 = Vector3.ZERO
 var corpse_size: Vector3 = Vector3.ONE
@@ -74,16 +78,29 @@ func receive_damage(amount: int, attacker: Node3D = null) -> void:
 	if available(attacker):
 		target = attacker
 	if hp == 0:
-		dead = true
-		harvest_remaining = HARVEST.resources(species,infected,juvenile)
-		corpse_ground = global_position - Vector3.UP * corpse_size.y * 0.5
-		corpse_time = HARVEST.CORPSE_SECONDS
-		set_meta("wildlife_dead", true)
-		velocity = Vector3.ZERO
-		collision_layer = 0
-		collision_mask = 0
-		play_clip("death")
+		set_corpse(HARVEST.resources(species,infected,juvenile),HARVEST.CORPSE_SECONDS)
 		died.emit(self)
+
+func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> void:
+	hp=0
+	dead=true
+	harvest_remaining=remaining.duplicate(true)
+	corpse_ground=global_position-Vector3.UP*body_height*0.5
+	corpse_time=seconds
+	set_meta("wildlife_dead",true)
+	velocity=Vector3.ZERO
+	collision_layer=0
+	collision_mask=0
+	play_clip("death")
+	if restored and is_instance_valid(animation) and animation.has_animation(StringName(str(clips.get("death","")))):
+		var death_clip: StringName=StringName(str(clips["death"]))
+		animation.seek(animation.get_animation(death_clip).length,true)
+		animation.pause()
+
+func save_record() -> Dictionary:
+	var at: Vector3=corpse_ground if dead else global_position-Vector3.UP*body_height*0.5
+	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {}}
+
 
 func _physics_process(delta: float) -> void:
 	if dead:

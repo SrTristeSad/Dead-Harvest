@@ -28,6 +28,13 @@ func run() -> void:
 			var lines: PackedVector3Array=GUIDE.guide_lines(cell,kind,turn,0)
 			check(lines.size()>=8 and lines.size()%2==0,"guide line pairs")
 			for point in lines: check(point.is_finite(),"finite guide vertex")
+	check(BUILD.nearest_edge_turn(center+Vector3(1.8,0,0),cell,0)==3,"auto snaps east edge")
+	check(BUILD.nearest_edge_turn(center+Vector3(0,0,-1.8),cell,2)==0,"auto snaps north edge")
+	check(BUILD.nearest_edge_turn(center,cell,1)==1,"center preserves rotation")
+	check(BUILD.is_wall(BUILD.WINDOW) and BUILD.valid(cell,BUILD.WINDOW,0,1),"window supports upper storeys")
+	check(GUIDE.costs(0,1)=={"stone":12,"wood":2},"stone costs differ from wood")
+	check(GUIDE.costs(0,2)=={"iron":8,"wood":2},"metal costs differ from wood")
+	check(GUIDE.costs(0,0)=={"wood":8},"old wood costs retained")
 	check(GUIDE.costs(8)=={"wood":10,"iron":6,"copper":4},"electric fence exact costs")
 	check(GUIDE.costs(BUILD.REINFORCED_DOOR)=={"wood":18,"iron":10},"reinforced door exact costs")
 	check(GUIDE.material_text(8,{"wood":2,"iron":3})=="madeira 2/10 | ferro 3/6 | cobre 0/4","all material quantities displayed")
@@ -72,6 +79,27 @@ func run() -> void:
 	check(not world.build_guide.visible,"guide hides with preview")
 	world.destroy_build_piece(world.piece_at(BUILD.key(cell,0,0,0)))
 	check(world.build_pieces.size()==1 and not is_instance_valid(world.piece_at(BUILD.key(cell,3,0,0))),"unsupported roof collapses as before")
+	# A masonry window can replace the removed wall in the same edge slot.
+	p.stone=30
+	p.iron=30
+	var wood_before: int=int(p.wood)
+	check(world.try_build_piece(world.player,"local",cell,BUILD.WINDOW,0,0,1).contains("construída"),"stone window placed")
+	var window=world.piece_at(BUILD.key(cell,BUILD.WINDOW,0))
+	check(window.material_kind==1 and window.hp==BUILD.max_health(BUILD.WINDOW,1),"masonry strength")
+	check(p.stone==15 and p.wood==wood_before-2,"stone window paid exact materials")
+	check(window.save_record().size()==9 and window.save_record()[8]==1,"material in compatible optional save field")
+	var duplicate_cost: int=int(p.stone)
+	check(not world.try_build_piece(world.player,"local",cell,BUILD.WINDOW,0,0,1).contains("construída") and p.stone==duplicate_cost,"occupied slot does not charge")
+	check(world.roof_supports(cell,"local",0)==2,"window supports roof like a wall")
+	var menu=world.build_menu
+	menu.open()
+	check(menu.opened and world.gameplay_ui_open(),"construction palette owns mouse input")
+	menu.select_material(2)
+	menu.select_level(0)
+	check(menu.piece_buttons[0].text.contains("ferro") and menu.piece_buttons[8].disabled,"metal costs and special-defense restrictions")
+	menu.choose(BUILD.DOOR)
+	check(not menu.opened and world.player.build_mode and world.player.build_material==2 and world.player.build_kind==BUILD.DOOR,"one click selects exact piece and material")
+	world.player.build_mode=false
 	world.free()
 	await process_frame
 	print("Construction placement 0.78 checks: ",checks,"; failures: ",failures)

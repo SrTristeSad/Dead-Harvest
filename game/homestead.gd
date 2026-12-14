@@ -119,14 +119,31 @@ func near_camp() -> bool:
 		if is_instance_valid(camp) and camp.position.distance_to(survival.world.player.position)<3.0: return true
 	return false
 
-func craft(kind: String) -> String:
+# Transaction: consume ingredients only if the result fits or is placed on the ground.
+func cook_output(p: Dictionary, inputs: Dictionary, drop_output: Callable) -> bool:
+	var changes: Dictionary=inputs.duplicate()
+	changes.food=1
+	if RULES.CARRY.try_change(p,changes): return true
+	var trial: Dictionary=p.duplicate(true)
+	if not RULES.CARRY.try_change(trial,inputs): return false
+	if not drop_output.is_valid() or not bool(drop_output.call({"food":1})): return false
+	p.merge(trial,true)
+	return true
+
+func craft(kind: String, drop_output: Callable=Callable()) -> String:
 	var p := state()
 	if p.is_empty(): return "Jogador indisponivel"
 	match kind:
 		"rod":
 			if p.get("rod_slots",false):
 				if int(p.wood)<6 or int(p.iron)<2: return "Vara: 6 madeira e 2 ferro"
-				if not RULES.CARRY.craft_rod(p): return "Sem espaço para a vara de pesca"
+				if not RULES.CARRY.craft_rod(p):
+					var trial: Dictionary=p.duplicate(true)
+					if not RULES.CARRY.try_change(trial,{"wood":-6,"iron":-2}): return "Materiais insuficientes"
+					if not drop_output.is_valid() or not bool(drop_output.call({"equipment":{"kind":"rod","tier":0,"wear":0}})): return "Sem espaço para a vara de pesca"
+					p.merge(trial,true)
+					survival.world.rules.gain(p,8,0)
+					return "Vara fabricada! Resultado no chão."
 				survival.world.rules.gain(p,8,0)
 				return "Vara fabricada. Equipe na barra rápida e use P na margem."
 			if rod: return "Voce ja possui uma vara"
@@ -140,9 +157,9 @@ func craft(kind: String) -> String:
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
 			var crop := kind.trim_prefix("cook_")
 			if survival.crop_count(crop)<2: return "Precisa de 2 vegetais"
-			var changes: Dictionary={"food":1}
+			var changes: Dictionary={}
 			changes[crop]=-2
-			if not RULES.CARRY.try_change(p,changes): return "Sem espaço para a refeição"
+			if not cook_output(p,changes,drop_output): return "Sem espaço para a refeição ou materiais insuficientes"
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"cook_fish", "cook_egg":
@@ -150,9 +167,9 @@ func craft(kind: String) -> String:
 			var product: String="fish" if kind=="cook_fish" else "eggs"
 			if product_count(product)<=0: return "Sem peixe" if product=="fish" else "Sem ovos"
 			if p.get("homestead_slots",false):
-				var change: Dictionary={"food":1}
+				var change: Dictionary={}
 				change[product]=-1
-				if not RULES.CARRY.try_change(p,change): return "Sem espaço para a refeição"
+				if not cook_output(p,change,drop_output): return "Sem espaço para a refeição ou materiais insuficientes"
 			else:
 				if product=="fish": fish-=1
 				else: eggs-=1
@@ -160,9 +177,9 @@ func craft(kind: String) -> String:
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
 		"ammo":
-			var reason: String=survival.world.rules.survival_ammo_error("local",survival.bench_access())
+			var reason: String=survival.world.rules.survival_ammo_error("local",survival.bench_access(),drop_output.is_valid())
 			if not reason.is_empty(): return reason
-			return "+%d balas na reserva" % RULES.SURVIVAL_AMMO_BATCH if survival.world.rules.craft("local",true) else "Munição não fabricada"
+			return "%d balas fabricadas" % RULES.SURVIVAL_AMMO_BATCH if survival.world.rules.craft("local",true,drop_output) else "Munição não fabricada"
 	return "Receita desconhecida"
 
 func oval(parent: Node3D, at: Vector3, scale_value: Vector3, tint: Color) -> void:

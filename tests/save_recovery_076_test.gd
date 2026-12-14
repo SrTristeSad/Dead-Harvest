@@ -38,6 +38,13 @@ func run() -> void:
 	check(STORE.inspect(slot).best.is_empty(),"empty slot")
 	var record: Dictionary=fixture()
 	test_wildlife(record)
+	var wound_record: Dictionary=record.duplicate(true)
+	wound_record.player.wounds={"severity":2,"remaining":42.0,"credit":2.5}
+	check(STORE.valid_record(wound_record),"valid wound state accepted")
+	wound_record.player.wounds.remaining=INF
+	check(not STORE.valid_record(wound_record),"nonfinite wound duration rejected")
+	wound_record.player.wounds={"severity":4,"remaining":42.0,"credit":0.0}
+	check(not STORE.valid_record(wound_record),"invalid wound severity rejected")
 	var incomplete: Dictionary=record.duplicate(true)
 	incomplete.erase("pieces")
 	check(not STORE.valid_record(incomplete),"missing required field rejected")

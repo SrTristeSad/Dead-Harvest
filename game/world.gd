@@ -353,6 +353,7 @@ const DAY_CYCLE = preload("res://game/day_cycle.gd")
 const NIGHT_LIGHT = preload("res://game/night_lighting.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const MEDICAL = preload("res://game/medical.gd")
+const WOUNDS = preload("res://game/wounds.gd")
 const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
 var graphics_quality := 1
@@ -1702,13 +1703,19 @@ func mob_dead(a, killer: String) -> void:
 			if is_instance_valid(survival): survival.objectives.kills+=1
 			message("%s eliminado | +%d XP" % [a.type_label,a.reward_xp])
 	refresh()
-func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void:
-	if safe>0: return
+func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
+	if safe>0 or amount<=0: return
 	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
-	if amount>0 and is_instance_valid(survival) and survival.medical_active(): survival.cancel_medical("Tratamento interrompido pelo dano.",false)
+	if source!="bleeding" and is_instance_valid(survival) and survival.medical_active(): survival.cancel_medical("Tratamento interrompido pelo dano.",false)
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
+	var p: Dictionary=rules.living("local")
+	var hp_before: int=int(p.get("hp",0))
 	var died=rules.hurt("local", amount, killer,use_armor)
+	if rules.survival_mode and not died and source=="melee" and not p.is_empty():
+		var previous: int=WOUNDS.severity(p)
+		var level: int=WOUNDS.add_contact(p,hp_before-int(p.hp))
+		if level>previous: message(WOUNDS.description(p)+": use um curativo ou kit médico.")
 	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (botão direito).")
 	if died==true:
 		drop_death_loot("local",player.global_position)

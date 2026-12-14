@@ -332,7 +332,7 @@ func refresh() -> void:
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
-	if selected=="bandage": lines.append("Recupera até 18 de vida em 1,8 s. Equipe e use botão direito.")
+	if selected=="bandage": lines.append("Recupera até 18 de vida e reduz 1 grau de sangramento em 1,8 s. Equipe e use botão direito.")
 	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	if TOOL_PARTS.PARTS.has(selected): lines.append("Componente físico: pode ser guardado, largado e usado na montagem.")

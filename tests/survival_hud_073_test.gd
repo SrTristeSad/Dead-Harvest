@@ -48,6 +48,12 @@ func run() -> void:
 	check(panel.meters.air.row.visible and panel.meters.air.bar.value==100.0,"full breath shown during swimming")
 	panel.update_view(state,own,Vector2(100,100),60,{"name":"Mãos livres"})
 	check(not panel.meters.air.row.visible,"breath hidden after leaving water")
+	own.wounds={"severity":2,"remaining":45.0,"credit":0.0}
+	panel.update_view(state,own,Vector2(100,100),60,{"name":"Mãos livres"})
+	check(panel.warning_label.visible and panel.warning_label.text.contains("Sangramento moderado"),"visible active wound warning")
+	own.erase("wounds")
+	panel.update_view({"hp":150,"max_hp":150,"level":4},own,Vector2(100,100),60,{"name":"Mãos livres"})
+	check(not panel.warning_label.text.contains("Sangramento"),"wound warning clears after treatment")
 	panel.free()
 	print("Survival HUD 0.73 checks: ",checks,"; failures: ",failures)
 	quit(1 if failures else 0)

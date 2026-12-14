@@ -372,7 +372,7 @@ func _on_attack(target: Node3D, damage: int, source: Node3D) -> void:
 	if Vector2(offset.x,offset.z).length()>float(source.get("attack_range"))+0.15 or absf(offset.y)>=1.5: return
 	if not world.clear_shot(source,target): return
 	if target==world.player:
-		world.hurt_player(damage,"")
+		world.hurt_player(damage,"",true,"melee")
 		return
 	if target.is_in_group("zombie_human"):
 		# A defensive kill is not a player kill and does not award XP.

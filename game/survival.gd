@@ -8,6 +8,7 @@ const RULES = preload("res://game/rules.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const REST_RECOVERY = preload("res://game/rest_recovery.gd")
 const MEDICAL = preload("res://game/medical.gd")
+const WOUNDS = preload("res://game/wounds.gd")
 var rest_session: Dictionary={}
 var medical_session: Dictionary={}
 const BLUEPRINTS = preload("res://game/blueprints.gd")
@@ -663,6 +664,7 @@ func tick(dt: float) -> void:
 	var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
 	hunger=maxf(0.0,hunger-dt*0.045*consumption)
 	thirst=maxf(0.0,thirst-dt*0.075*consumption)
+	tick_wounds(dt)
 	tick_medical(dt)
 	tick_rest(dt)
 	damage_clock+=dt
@@ -674,7 +676,7 @@ func tick(dt: float) -> void:
 			for node in camps:
 				if is_instance_valid(node) and node.position.distance_to(world.player.position)<3.0:
 					var p: Dictionary=world.rules.living("local")
-					if not p.is_empty(): p.hp=mini(world.rules.max_health("local"),int(p.hp)+1)
+					if not p.is_empty() and WOUNDS.severity(p)==0: p.hp=mini(world.rules.max_health("local"),int(p.hp)+1)
 					break
 		# One warning and a nearby group per night, only if the player has built a base.
 		var night := floori((world.rules.time+240.0)/720.0)
@@ -788,6 +790,7 @@ func restore(record: Dictionary) -> void:
 	exploration_events.restore_state(record.get("exploration_events",{}),world.rules.time)
 	world.rules.players["local"]=record.player
 	var restored_player: Dictionary=world.rules.players["local"]
+	if restored_player.has(WOUNDS.KEY) and WOUNDS.state(restored_player).is_empty(): restored_player.erase(WOUNDS.KEY)
 	if not restored_player.get("mag_upgrades",[]) is Array: restored_player.mag_upgrades=[]
 	else: restored_player.mag_upgrades=restored_player.get("mag_upgrades",[])
 	world.rules.ensure_tools("local")
@@ -923,6 +926,9 @@ func begin_rest(item: Dictionary) -> bool:
 		stop_rest("Descanso encerrado.")
 		return false
 	if p.is_empty() or rest_blocked() or medical_active(): return false
+	if WOUNDS.severity(p)>0:
+		world.message("Controle o sangramento antes de descansar.")
+		return false
 	if world.player.global_position.distance_to(node.global_position)>REST_RECOVERY.REACH:
 		world.message("Aproxime-se para descansar.")
 		return false
@@ -963,7 +969,7 @@ func tick_rest(dt: float) -> void:
 	if not rest_active(): return
 	var p: Dictionary=world.rules.living("local")
 	var node: Variant=rest_session.get("node")
-	if p.is_empty() or rest_blocked() or not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion():
+	if p.is_empty() or WOUNDS.severity(p)>0 or rest_blocked() or not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion():
 		stop_rest("Descanso interrompido.")
 		return
 	var player=world.player
@@ -1000,7 +1006,7 @@ func begin_medical(kind: String) -> bool:
 	var max_hp: int=world.rules.max_health("local")
 	var key: String=MEDICAL.selected_key(p)
 	if not MEDICAL.can_use(p,key,kind,max_hp):
-		world.message("Vida já completa ou suprimento não equipado.")
+		world.message("Sem necessidade de tratamento ou suprimento não equipado.")
 		return false
 	var player=world.player
 	medical_session={"kind":kind,"key":key,"elapsed":0.0,"epoch":player.pose_epoch}
@@ -1030,8 +1036,22 @@ func tick_medical(dt: float) -> void:
 		return
 	medical_session.elapsed=float(medical_session.elapsed)+maxf(0.0,dt)
 	if float(medical_session.elapsed)<float(MEDICAL.ITEMS[kind].duration): return
+	var old_level: int=WOUNDS.severity(p)
 	var restored: int=MEDICAL.complete(p,key,kind,max_hp)
+	var level: int=WOUNDS.severity(p)
 	cancel_medical("",false)
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
-	world.message("+%d de vida" % restored if restored>0 else "Tratamento interrompido.")
+	var feedback: String="+%d de vida" % restored if restored>0 else ""
+	if level<old_level:
+		if not feedback.is_empty(): feedback+=" | "
+		feedback+="Sangramento controlado." if level==0 else WOUNDS.description(p)+"; trate novamente."
+	world.message(feedback if not feedback.is_empty() else "Tratamento interrompido.")
 	world.refresh()
+
+func tick_wounds(dt: float) -> void:
+	var p: Dictionary=world.rules.living("local")
+	if p.is_empty() or WOUNDS.severity(p)==0 or world.safe>0.0: return
+	var damage: int=WOUNDS.advance(p,dt)
+	# Internal bleeding is not a new attack: do not create another wound or
+	# restart/cancel an ongoing medical application.
+	if damage>0: world.hurt_player(damage,"",false,"bleeding")

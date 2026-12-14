@@ -27,6 +27,10 @@ func _initialize() -> void:
 	select_kind(p,"bandage")
 	assert(MED.complete(p,MED.selected_key(p),"bandage",60)==0 and p.bandage==1)
 	assert(MED.craft_bandage(p).contains("inventário") and p.cloth==2 and p.bandage==2)
+	MED.WOUNDS.add_contact(p,16)
+	assert(MED.can_use(p,MED.selected_key(p),"bandage",60))
+	assert(MED.complete(p,MED.selected_key(p),"bandage",60)==0 and p.bandage==1 and MED.WOUNDS.severity(p)==1)
+	assert(MED.complete(p,MED.selected_key(p),"bandage",60)==0 and p.bandage==0 and MED.WOUNDS.severity(p)==0)
 	var full: Dictionary={"alive":true,"hp":10,"cloth":16,"wood":32,"backpack":false,"carry_slots":[]}
 	CARRY.sync(full)
 	assert(MED.craft_bandage(full,func(_payload: Dictionary): return false).contains("Sem espaço"))

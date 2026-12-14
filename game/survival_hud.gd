@@ -3,6 +3,7 @@ extends VBoxContainer
 const CARRY = preload("res://game/carry_slots.gd")
 const PROTECTION = preload("res://game/protection.gd")
 const AQUATIC = preload("res://game/aquatic_movement.gd")
+const WOUNDS = preload("res://game/wounds.gd")
 const LOW_THRESHOLD: float=25.0
 const DANGER_THRESHOLD: float=10.0
 const COLORS := {"health":Color("84c895"),"food":Color("e1b66e"),"water":Color("77b9dd"),"xp":Color("b4a5e0"),"armor":Color("a9b7c2"),"tool":Color("a6c3a6"),"air":Color("8ad5dc")}
@@ -53,6 +54,8 @@ static func view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equi
 	var air: float=clampf(float(equipment.get("air",AQUATIC.MAX_AIR)),0.0,AQUATIC.MAX_AIR)
 	var show_air: bool=bool(equipment.get("underwater",false)) or bool(equipment.get("swimming",false)) or air<AQUATIC.MAX_AIR-0.01
 	var warning: String=warnings(health_pct,food,water,armor_pct,tool_pct,used>=capacity)
+	var bleeding: String=WOUNDS.description(own)
+	if not bleeding.is_empty(): warning=bleeding+" • Use curativo"+(" • "+warning if not warning.is_empty() else "")
 	if air<=5.0 and show_air: warning+=(" • " if not warning.is_empty() else "")+("Sem oxigênio!" if air<=0.0 else "Oxigênio crítico")
 	return {"hp":hp,"max_hp":max_hp,"health_pct":health_pct,"food":food,"water":water,"xp":clampf(xp,0.0,100.0),"level":int(state.get("level",1)),"points":int(own.get("skill_points",0)),"armor":armor,"armor_left":armor_left,"armor_life":armor_life,"armor_pct":armor_pct,"tool_max":tool_max,"tool_left":tool_left,"tool_pct":tool_pct,"equipment":str(equipment.get("name","Mãos livres")),"detail":str(equipment.get("detail","")),"used":used,"capacity":capacity,"pack":CARRY.PACK_NAMES[CARRY.pack_tier(own)],"warning":warning,"air":ceili(air),"air_pct":meter_value(air,AQUATIC.MAX_AIR),"show_air":show_air}
 

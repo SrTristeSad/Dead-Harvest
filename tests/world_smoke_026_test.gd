@@ -249,6 +249,20 @@ func run() -> void:
 		world.player.cancel_consumption()
 		world.survival.tick_medical(5.0)
 		check(not world.survival.medical_active() and player_state.bandage==1,"cancelled rig prevents healing")
+		var safe_before_wound: float=world.safe
+		world.safe=0.0
+		world.hurt_player(3,"",false)
+		check(world.WOUNDS.severity(player_state)==0,"ordinary need damage does not bleed")
+		world.hurt_player(8,"",false,"melee")
+		check(world.WOUNDS.severity(player_state)==1 and world.survival_hud.warning_label.text.contains("Sangramento leve"),"real contact creates visible wound")
+		world.execute_contextual_interaction()
+		check(world.survival.medical_active(),"wounded player can treat")
+		var before_pulse: int=int(player_state.hp)
+		world.survival.tick_wounds(6.0)
+		check(world.survival.medical_active() and int(player_state.hp)==before_pulse-1,"bleeding pulse never cancels its own treatment")
+		world.survival.tick_medical(1.9)
+		check(world.WOUNDS.severity(player_state)==0 and player_state.bandage==0 and int(player_state.hp)==before_pulse+17,"curative stops bleeding and heals once")
+		world.safe=safe_before_wound
 	# Water surface plane must be within reach and not behind geometry.
 	var water_point: Vector2=world.terrain.lake_center
 	world.player.global_position=Vector3(water_point.x,world.TERRAIN.WATER_Y+1.0,water_point.y)
@@ -640,6 +654,8 @@ func run() -> void:
 	player_state.bandage=2
 	player_state.medkit=1
 	player_state.cloth=3
+	world.WOUNDS.add_contact(player_state,16)
+	world.WOUNDS.advance(player_state,2.25)
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
 	world.RULES.CARRY.sync(player_state)
@@ -726,6 +742,8 @@ func run() -> void:
 	check(int(loaded.get("furniture_bed",0))==1,"uninstalled furniture remains in saved inventory")
 	check(int(loaded.get("part_plank",0))==3 and int(loaded.get("part_axe_steel",0))==1,"wood and metal components survive save recovery")
 	check(int(loaded.get("bandage",0))==2 and int(loaded.get("medkit",0))==1 and int(loaded.get("cloth",0))==3 and not world.survival.medical_active(),"medical supplies persist without an offline treatment")
+	check(loaded.get("wounds",{})==expected_player.get("wounds",{}) and world.WOUNDS.severity(loaded)==2,"remaining bleeding duration and tick phase survive reload")
+	loaded.erase("wounds")
 	var furniture_drops: int=0
 	for crate in world.loot_crates:
 		if crate.get_meta("loot",{})==saved_furniture_payload: furniture_drops+=1

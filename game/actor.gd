@@ -164,6 +164,8 @@ func strike_prey(n: Variant,reach: float) -> bool:
 	if not attack_contact(n,reach): return false
 	if n.is_in_group("wildlife"):
 		n.call("receive_damage",attack_damage,self,true)
+	elif n==world.player and world.rules.survival_mode:
+		world.hurt_player(attack_damage,"",true,"melee")
 	else:
 		world.hurt_competitor("local" if n==world.player else str(n.get("player_id")),attack_damage)
 	return true

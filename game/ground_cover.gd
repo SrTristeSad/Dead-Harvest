@@ -69,6 +69,19 @@ static func leaf(st: SurfaceTool, angle: float, height: float, width: float, rea
 	triangle(st,b,d,c,tint)
 	triangle(st,c,d,tip,tint.lightened(0.12))
 
+static func fern_frond(st: SurfaceTool,angle: float,height: float,reach: float,tint: Color) -> void:
+	var forward:=Vector3(sin(angle),0,cos(angle))
+	var right:=Vector3(cos(angle),0,-sin(angle))
+	# Central rib and paired leaflets produce a recognizable fern silhouette.
+	leaf(st,angle,height,0.022,reach,tint.darkened(0.1))
+	for i in range(1,4):
+		var t: float=float(i)/4.0
+		var root: Vector3=forward*reach*t+Vector3.UP*height*sin(t*PI*0.5)
+		var width: float=0.16*sin(t*PI)
+		for side in [-1.0,1.0]:
+			var tip: Vector3=root+right*width*float(side)+forward*0.09+Vector3.UP*0.025
+			triangle(st,root-forward*0.06,root+forward*0.055,tip,tint.lightened(0.04*float(i)))
+
 static func make_mesh(kind: String) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -76,8 +89,8 @@ static func make_mesh(kind: String) -> ArrayMesh:
 		for i in range(8):
 			leaf(st,TAU*i/8.0,0.32+0.12*(i%3),0.032+0.009*(i%2),0.20+0.055*(i%3),Color("63883f").lerp(Color("95a653"),float(i%3)/4.0))
 	elif kind=="fern":
-		for i in range(9):
-			leaf(st,TAU*i/9.0,0.37+0.095*(i%3),0.085+0.018*(i%2),0.48+0.065*(i%3),Color("3f8045").lerp(Color("71934a"),float(i%3)/4.0))
+		for i in range(7):
+			fern_frond(st,TAU*i/7.0,0.38+0.10*(i%3),0.48+0.065*(i%3),Color("3f8045").lerp(Color("71934a"),float(i%3)/4.0))
 	else:
 		leaf(st,0.0,0.24,0.025,0.11,Color("659447"))
 		leaf(st,PI,0.23,0.025,0.12,Color("659447"))

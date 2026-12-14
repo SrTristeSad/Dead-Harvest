@@ -114,6 +114,8 @@ const RESOURCE_DISTRIBUTION = preload("res://game/resource_distribution.gd")
 var resource_layout: int=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT
 const NATURE_MESHES = preload("res://game/nature_mesh_cache.gd")
 var nature_meshes := NATURE_MESHES.new()
+const VEGETATION = preload("res://game/vegetation_visuals.gd")
+var vegetation := VEGETATION.new()
 var dormant_resources: Dictionary = {}
 var planted_trees: Dictionary = {}
 var sapling_markers: Dictionary = {}
@@ -1089,29 +1091,24 @@ func make_woods(r: Rect2, dense: bool) -> void:
 		if landscape_open(p,0.8): make_shrub(p,layout.rng.randf_range(0.32,0.7))
 
 func make_shrub(p: Vector3, radius: float) -> void:
-	var shrub := MeshInstance3D.new()
-	shrub.mesh=nature_meshes.mesh_for("shrub")
-	shrub.scale=Vector3.ONE*radius
+	# Keep the legacy RNG draw so decoration never shifts resource coordinates.
 	var shade: float=layout.rng.randf_range(0.0,0.18)
-	shrub.material_override=nature_meshes.material_for(Color("49633a").lightened(roundf(shade/0.03)*0.03))
+	if network.dedicated: return
+	var seed_value: int=hash(resource_key("shrub",p))+roundi(shade*100.0)
+	var shrub := MeshInstance3D.new()
+	shrub.mesh=vegetation.shrub(posmod(seed_value,VEGETATION.SHRUB_VARIANTS))
+	shrub.scale=Vector3.ONE*radius
 	cosmetic_shrubs.append(shrub)
 	GRAPHICS.apply_shrub(shrub,graphics_quality)
 	add_child(shrub)
-	shrub.position=p+Vector3(0,radius*0.36,0)
+	shrub.position=p
+	shrub.rotation.y=deg_to_rad(float(posmod(seed_value,360)))
 
 func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> void:
 	var root := Node3D.new()
 	add_child(root)
 	root.position=p
-	var trunk := MeshInstance3D.new()
 	var trunk_height: float=height*0.73
-	trunk.mesh=nature_meshes.mesh_for("trunk")
-	trunk.scale=Vector3(1,trunk_height/0.73,1)
-	var visual_seed: int=hash(resource_key("wood",p))
-	var bark: Array[Color]=[Color("69503b"),Color("795a3e"),Color("84674a")]
-	trunk.material_override=nature_meshes.material_for(bark[posmod(visual_seed,bark.size())])
-	root.add_child(trunk)
-	trunk.position=Vector3(0,trunk_height/2,0)
 	var center := p+Vector3(0,trunk_height/2,0)
 	var trunk_size := Vector3(0.54,trunk_height,0.54)
 	var tree_body := collider(root,center-p,trunk_size)
@@ -1119,30 +1116,17 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 	mark_solid(center,trunk_size)
 	root.set_meta("resource_shape",{"height":height,"pine":pine})
 	register_resource("wood",root,tree_body,p,36,building_bounds.back())
-	var greens := [Color("376747"),Color("4e793e"),Color("638b46"),Color("467e58")]
-	var tint: Color = greens[posmod(hash(resource_key("wood",p)),greens.size()) if renewing else layout.rng.randi_range(0,greens.size()-1)]
-	if pine:
-		for i in range(3):
-			var crown := MeshInstance3D.new()
-			crown.mesh=nature_meshes.mesh_for("pine%d" % i)
-			crown.scale=Vector3.ONE*height
-			crown.material_override=nature_meshes.material_for(tint.lightened(i*0.06))
-			root.add_child(crown)
-			crown.position=Vector3(0,height*(0.48+i*0.16),0)
-			crown.rotation.y=float(posmod(visual_seed+i*23,360))*PI/180.0
-			crown.scale.x*=1.0+float(posmod(visual_seed+i*7,9)-4)*0.025
-			crown.scale.z*=1.0+float(posmod(visual_seed+i*13,9)-4)*0.025
-	else:
-		for offset in [Vector3.ZERO,Vector3(0.72,-0.25,0.1),Vector3(-0.55,-0.2,-0.4)]:
-			var crown := MeshInstance3D.new()
-			crown.mesh=nature_meshes.mesh_for("crown")
-			crown.scale=Vector3.ONE*height
-			crown.material_override=nature_meshes.material_for(tint)
-			root.add_child(crown)
-			var yaw: float=float(posmod(visual_seed,360))*PI/180.0
-			crown.position=Vector3(0,height*0.79,0)+offset.rotated(Vector3.UP,yaw)
-			crown.rotation.y=yaw
-			crown.scale.y*=0.85+float(posmod(visual_seed,7))*0.05
+	# The original generator consumed one palette draw per non-renewing tree.
+	# Retain it even on dedicated hosts; the new art is keyed by position.
+	if not renewing: layout.rng.randi_range(0,3)
+	if network.dedicated: return
+	var visual_seed: int=hash(resource_key("wood",p))
+	var visual:=MeshInstance3D.new()
+	visual.name="TreeVisual"
+	visual.mesh=vegetation.tree(pine,posmod(visual_seed,VEGETATION.VARIANTS))
+	visual.scale=Vector3.ONE*height
+	visual.rotation.y=deg_to_rad(float(posmod(visual_seed,360)))
+	root.add_child(visual)
 
 func make_rock(p: Vector3, scale_value: float) -> void:
 	var root := Node3D.new()

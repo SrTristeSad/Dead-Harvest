@@ -245,12 +245,12 @@ func request(command: String) -> void:
 	pending=command
 
 func hint() -> String:
-	if homestead.bite>0.0: return "FISGADA! P para recolher (%d s)" % ceili(homestead.bite)
-	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | P cancela"
+	if homestead.bite>0.0: return "FISGADA! E para recolher (%d s)" % ceili(homestead.bite)
+	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | E cancela"
 	var plot := nearest_plot()
 	if not plot.is_empty():
 		var left := maxf(0.0,float(CROPS[plot.kind].grow)-(world.rules.time-float(plot.planted)))
-		return "I: colher " + str(CROPS[plot.kind].name) if left<=0 else "%s | pronta em %d s" % [CROPS[plot.kind].name,ceili(left)]
+		return "E: colher " + str(CROPS[plot.kind].name) if left<=0 else "%s | pronta em %d s" % [CROPS[plot.kind].name,ceili(left)]
 	return ""
 
 func nearest_plot() -> Dictionary:

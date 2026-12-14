@@ -1,9 +1,10 @@
 extends "res://game/craft_grid.gd"
-## Materials are reserved visually, not removed from inventory until the result is clicked.
-## Selecting a recipe disambiguates tools that have identical material costs.
+## Material portions are reserved visually and paid only by the authoritative recipe.
+const PARTS = preload("res://game/recipe_parts.gd")
+const CELL = preload("res://game/craft_ingredient_button.gd")
 var picker: OptionButton
 var ingredients: Array[Button]=[]
-var ingredient_kinds: Array[String]=[]
+var components: Array[Dictionary]=[]
 var reserved: Dictionary={}
 var feedback: Label
 var recipe_signature: String=""
@@ -19,7 +20,8 @@ func setup(controller) -> void:
 	picker=OptionButton.new()
 	picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(picker)
-	for item in recipes: picker.add_item(str(item.title))
+	for item in recipes:
+		picker.add_icon_item(texture_for(str(item.icon)),str(item.title))
 	picker.item_selected.connect(choose_recipe)
 	var fill := Button.new()
 	fill.text="Preencher"
@@ -34,18 +36,21 @@ func setup(controller) -> void:
 	squares.add_theme_constant_override("v_separation",4)
 	line.add_child(squares)
 	for i in range(4):
-		var cell := Button.new()
-		cell.custom_minimum_size=Vector2(92,48)
+		var cell := CELL.new()
+		cell.panel=self
+		cell.ingredient_index=i
+		cell.custom_minimum_size=Vector2(124,66)
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		cell.add_theme_constant_override("icon_max_width",24)
+		cell.add_theme_font_size_override("font_size",12)
 		cell.pressed.connect(click_ingredient.bind(i))
 		squares.add_child(cell)
 		ingredients.append(cell)
 	var arrow := label_for(line,"→",26)
 	arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	action=Button.new()
-	action.custom_minimum_size=Vector2(154,100)
+	action.custom_minimum_size=Vector2(158,136)
 	action.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	action.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 	action.add_theme_constant_override("icon_max_width",44)
@@ -56,18 +61,18 @@ func setup(controller) -> void:
 	line.add_child(column)
 	status=label_for(column,"",14)
 	feedback=label_for(column,"",14)
-	label_for(column,"Selecione a receita e preencha, ou selecione uma pilha abaixo e clique no quadrado. Clique no resultado para fabricar.",13)
+	label_for(column,"Arraste uma pilha para o componente indicado ou use Preencher. Botão direito limpa o quadrado. Clique no resultado para fabricar.",13)
 	add_child(HSeparator.new())
 	var initial: int=0
 	for i in range(recipes.size()):
 		if recipes[i].id=="gear_wood_pick":
 			initial=i
 			break
-	picker.select(initial)
 	choose_recipe(initial)
 
 func choose_recipe(index: int) -> void:
 	if index<0 or index>=recipes.size(): return
+	picker.select(index)
 	selected=str(recipes[index].id)
 	reserved.clear()
 	recipe_signature=""
@@ -83,45 +88,76 @@ func costs() -> Dictionary:
 	return {} if item.is_empty() else costs_for(item,state())
 
 func reconcile_costs(cost: Dictionary) -> void:
-	var signature: String=str(cost)
+	var signature: String=selected+str(cost)
 	if recipe_signature==signature: return
 	recipe_signature=signature
 	reserved.clear()
-	ingredient_kinds.clear()
-	for kind in cost: ingredient_kinds.append(str(kind))
+	components=PARTS.layout(selected,cost)
 
 func fill_ingredients() -> void:
 	var p: Dictionary=state()
 	var cost: Dictionary=costs()
 	reconcile_costs(cost)
-	for kind in cost: reserved[kind]=mini(int(cost[kind]),int(p.get(kind,0)))
+	reserved=PARTS.filled(components,p)
+	last_signature=""
+	refresh()
+
+func can_place_stack(index: int, slot: int) -> bool:
+	if index<0 or index>=components.size() or components[index].is_empty(): return false
+	var inventory=survival.world.inventory
+	if not inventory.opened or not inventory.valid_slot(slot): return false
+	var cell: Dictionary=components[index]
+	var p: Dictionary=state()
+	var stack: Dictionary=CARRY.stack(p,inventory.slot_key(slot))
+	return str(stack.get("kind",""))==str(cell.kind) and int(stack.get("count",0))>0 and int(reserved.get(index,0))<int(cell.amount)
+
+func place_stack(index: int, slot: int) -> void:
+	if not can_place_stack(index,slot): return
+	var inventory=survival.world.inventory
+	var p: Dictionary=state()
+	var cell: Dictionary=components[index]
+	var stack: Dictionary=CARRY.stack(p,inventory.slot_key(slot))
+	var available: int=maxi(0,int(p.get(cell.kind,0))-PARTS.reserved_for(components,reserved,str(cell.kind),index))
+	var amount: int=mini(int(cell.amount),mini(available,int(reserved.get(index,0))+int(stack.count)))
+	if amount>0: reserved[index]=amount
+	inventory.move_from=-1
+	inventory.carry_signature=""
+	last_signature=""
+	inventory.update_view()
+	refresh()
+
+func clear_cell(index: int) -> void:
+	reserved.erase(index)
 	last_signature=""
 	refresh()
 
 func click_ingredient(index: int) -> void:
-	if index>=ingredient_kinds.size(): return
-	var kind: String=ingredient_kinds[index]
+	if index>=components.size() or components[index].is_empty(): return
 	var inventory=survival.world.inventory
-	var p: Dictionary=state()
-	var stack: Dictionary=CARRY.stack(p,inventory.slot_key(inventory.move_from))
-	if stack.is_empty():
-		reserved.erase(kind)
-	elif str(stack.kind)==kind:
-		var cost: Dictionary=costs()
-		reserved[kind]=mini(int(cost[kind]),mini(int(p.get(kind,0)),int(reserved.get(kind,0))+int(stack.count)))
-		inventory.move_from=-1
-		inventory.carry_signature=""
-		inventory.update_view()
+	if inventory.move_from<0:
+		clear_cell(index)
+	elif can_place_stack(index,int(inventory.move_from)):
+		place_stack(index,int(inventory.move_from))
 	else:
-		feedback.text="Este quadrado pede "+str(LABELS.get(kind,kind))
-	last_signature=""
-	refresh()
+		feedback.text="Este componente pede "+str(LABELS.get(components[index].kind,components[index].kind))
 
 func prepared(cost: Dictionary,p: Dictionary) -> bool:
-	if cost.size()>4: return false
-	for kind in cost:
-		if int(reserved.get(kind,0))<int(cost[kind]) or int(p.get(kind,0))<int(cost[kind]): return false
-	return true
+	if PARTS.sum_parts(components)!=cost: return false
+	for i in range(components.size()):
+		if components[i].is_empty(): continue
+		if int(reserved.get(i,0))<int(components[i].amount): return false
+	return PARTS.missing(cost,p).is_empty()
+
+func destination(item: Dictionary,p: Dictionary,cost: Dictionary) -> String:
+	if str(item.id).begins_with("place_"): return "Posicione no mundo; os materiais só serão pagos ao colocar."
+	if item.id=="backpack": return "Resultado: mochila equipada."
+	if str(item.id).begins_with("gear_") or item.id=="rod":
+		var trial: Dictionary=p.duplicate(true)
+		for kind in cost: trial[kind]=int(trial.get(kind,0))-int(cost[kind])
+		if not CARRY.room(trial):
+			return "Resultado: no chão (sem espaço livre)."
+		return "Resultado: inventário."
+	return "O resultado que não couber será largado no chão."
 
 func refresh() -> void:
 	if not is_instance_valid(action): return
@@ -132,29 +168,44 @@ func refresh() -> void:
 		return
 	var cost: Dictionary=costs_for(item,p)
 	reconcile_costs(cost)
-	for kind in cost: reserved[kind]=mini(int(reserved.get(kind,0)),mini(int(cost[kind]),int(p.get(kind,0))))
+	reserved=PARTS.clamp_reservations(components,reserved,p)
 	var error: String=recipe_error(item,p)
 	if is_instance_valid(survival.world.player.car): error="Saia do veículo para fabricar."
 	var ready: bool=error.is_empty() and prepared(cost,p)
-	var signature: String=str(selected)+str(cost)+str(reserved)+error+str(ready)
+	var missing: Dictionary=PARTS.missing(cost,p)
+	var signature: String=str(selected)+str(cost)+str(reserved)+str(missing)+error+str(ready)
+	if ready: signature+=str(p.get("carry_slots",[]))+str(p.get("carry_stacks",{}))+str(p.get("carry_overflow",[]))
 	if signature==last_signature: return
 	last_signature=signature
 	for i in range(ingredients.size()):
 		var cell: Button=ingredients[i]
-		cell.disabled=i>=ingredient_kinds.size()
+		var component: Dictionary=components[i]
+		cell.disabled=component.is_empty()
 		if cell.disabled:
 			cell.text="—"
 			cell.icon=null
+			cell.tooltip_text=""
+			cell.modulate=Color(0.55,0.59,0.56)
 			continue
-		var kind: String=ingredient_kinds[i]
+		var kind: String=component.kind
 		var icon_key: String=kind if ResourceLoader.exists("res://assets/ui/%s.svg" % kind) else "tool"
 		cell.icon=texture_for(icon_key)
-		cell.text="%s %d/%d" % [LABELS.get(kind,kind),reserved.get(kind,0),cost[kind]]
-		cell.tooltip_text="Clique para preencher com a pilha selecionada ou limpar."
+		var placed: int=int(reserved.get(i,0))
+		var needed: int=int(component.amount)
+		cell.text="%s\n%s %d/%d" % [component.purpose,LABELS.get(kind,kind),placed,needed]
+		cell.tooltip_text="%s: %d unidades de %s. Possui %d no total. Arraste uma pilha ou use Preencher." % [component.purpose,needed,LABELS.get(kind,kind),int(p.get(kind,0))]
+		cell.modulate=Color("b9dfa9") if placed>=needed else (Color("e5a592") if missing.has(kind) else Color.WHITE)
 	action.icon=texture_for(str(item.icon))
 	action.text=str(item.title)
 	action.disabled=not ready
-	status.text=error if not error.is_empty() else ("Clique no resultado. Sem espaço? O item cai no chão." if ready else "Coloque os materiais ou use Preencher.")
+	if not missing.is_empty():
+		var shortages := PackedStringArray()
+		for kind in missing: shortages.append("%d %s" % [missing[kind],LABELS.get(kind,kind)])
+		status.text="Falta: "+" + ".join(shortages)
+		if not error.is_empty() and error!="Materiais insuficientes.": status.text+="\n"+error
+	elif not error.is_empty(): status.text=error
+	elif ready: status.text=destination(item,p,cost)
+	else: status.text="Materiais disponíveis. Complete os componentes."
 	status.modulate=Color("9fd6a6") if ready else Color("d6b575")
 
 func execute_selected() -> void:
@@ -162,7 +213,6 @@ func execute_selected() -> void:
 	if action.disabled: return
 	var result: String=survival.craft_from_inventory(selected)
 	feedback.text=result
-	# Nothing is held in these visual squares; the authoritative recipe paid once.
 	reserved.clear()
 	last_signature=""
 	refresh()

@@ -145,6 +145,7 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 	for site in sites:
 		world.spawn_exclusions.append(site.area)
 		var node := Node3D.new()
+		node.name="ExplorationSite_%d" % int(site.id)
 		world.add_child(node)
 		node.position=site.at
 		render_site(node,int(site.id),layout_version)

@@ -19,8 +19,10 @@ static func sample(phase: float, moving: float, aim: float, recoil: float, switc
 	var lowered := smooth_step(switch_left/SWITCH_TIME)
 	var reload_weight := reload_pose(reload_progress) if reloading else 0.0
 	var down := maxf(lowered,reload_weight)
-	var bob := Vector3(sin(phase)*0.012*stride,cos(phase*2.0)*0.010*stride,0.0)
-	var idle := Vector3(0.0,sin(phase*0.31)*0.002*(1.0-aim),0.0)
+	var bob := Vector3(sin(phase)*0.012*stride,sin(phase*2.0)*0.009*stride,cos(phase*2.0)*0.004*stride)
+	# Subtle breathing at rest; fade out while walking or using the sights.
+	var breath: float=(1.0-clampf(moving,0.0,1.0))*(1.0-clampf(aim,0.0,1.0))
+	var idle := Vector3(0.0,sin(phase*0.31)*0.0025*breath,sin(phase*0.23)*0.0015*breath)
 	return {"position":bob+idle+Vector3(0.045*reload_weight,-0.34*lowered-0.18*reload_weight,recoil*lerpf(1.0,0.65,aim)),"rotation":Vector3(-0.48*down+recoil*1.2,0.23*reload_weight,sin(phase)*0.018*stride-0.23*reload_weight)}
 
 # Offsets affect the held model only, never the camera or combat rays.

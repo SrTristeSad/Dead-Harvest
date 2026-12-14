@@ -720,6 +720,8 @@ func update_view() -> void:
 	v.hide=int(own.get("hide",0))
 	v.milk=int(own.get("milk",0))
 	v.water=int(own.get("water",0))
+	for kind in CARRY.LIMITS:
+		if str(kind).begins_with("furniture_"): v[kind]=int(own.get(kind,0))
 	v.light=bool(p.flashlight_enabled)
 	if is_instance_valid(world.survival):
 		var survival=world.survival

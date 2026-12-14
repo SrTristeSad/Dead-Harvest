@@ -413,7 +413,12 @@ func use(kind: String) -> void:
 			return
 		interact_existing(index)
 		return
-	place_piece(kind,hit)
+	# Shortcuts obey the same portable-item workflow as crafting menus.
+	var pack: Dictionary=w.rules.living("local")
+	if int(pack.get("furniture_"+kind,0))>0:
+		begin_placement(kind,true)
+	else:
+		w.message(survival.fabricate("place_"+kind))
 
 static func recipe_cost(kind: String) -> Dictionary:
 	if POWER.COSTS.has(kind): return POWER.COSTS[kind].duplicate()

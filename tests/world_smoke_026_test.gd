@@ -302,14 +302,25 @@ func run() -> void:
 	craft_panel.choose_recipe(bench_recipe)
 	craft_panel.fill_ingredients()
 	craft_panel.execute_selected()
-	check(world.furniture_placement_active() and player_state.wood==48,"placement mode does not charge")
+	check(world.inventory.opened and not world.furniture_placement_active() and player_state.wood==36 and int(player_state.get("furniture_bench",0))==1,"craft bench as portable item")
+	var bench_slot: int=-1
+	for i in range(player_state.carry_slots.size()):
+		if world.RULES.CARRY.stack(player_state,player_state.carry_slots[i]).get("kind","")=="furniture_bench": bench_slot=i
+	check(bench_slot>=0,"crafted bench occupies physical slot")
+	if bench_slot>=0:
+		world.RULES.CARRY.swap(player_state,bench_slot,0)
+		player_state.carry_selected=0
+	world.inventory.apply_selected()
+	world.inventory.close()
+	check(world.execute_contextual_interaction() and world.furniture_placement_active(),"selected bench begins placement with contextual action")
+	check(world.survival.furniture.placement_precrafted and player_state.wood==36,"placement preview does not spend again")
 	var rotate_key := InputEventKey.new()
 	rotate_key.keycode=KEY_Q
 	rotate_key.pressed=true
 	world._input(rotate_key)
 	check(world.survival.furniture.placement_turn==1,"Q rotates furniture placement")
 	world.survival.furniture.cancel_placement()
-	check(not world.furniture_placement_active() and player_state.wood==48,"cancel is free")
+	check(not world.furniture_placement_active() and player_state.wood==36 and int(player_state.get("furniture_bench",0))==1,"cancel retains the crafted bench")
 	var ground: Node3D=world.get_node("NaturalTerrain")
 	# The old world-generation reservation rejected every point inside these houses.
 	var house_room_found: bool=false
@@ -323,10 +334,12 @@ func run() -> void:
 	check(house_room_found,"a real abandoned house has a valid interior bench position")
 	var bench_hit: Dictionary={"collider":ground,"position":Vector3(3,0,0),"normal":Vector3.UP}
 	var chest_hit: Dictionary={"collider":ground,"position":Vector3(-3,0,0),"normal":Vector3.UP}
-	check(not world.survival.furniture.place_piece("bench",{}) and player_state.wood==48,"invalid placement is free")
-	check(world.survival.furniture.place_piece("bench",bench_hit,1) and player_state.wood==36,"bench placed and charged once")
+	check(not world.survival.furniture.place_piece("bench",{},0,true) and player_state.wood==36 and int(player_state.get("furniture_bench",0))==1,"invalid installation retains item")
+	check(world.survival.furniture.place_piece("bench",bench_hit,1,true) and player_state.wood==36 and int(player_state.get("furniture_bench",0))==0,"bench installed from item without duplicate material charge")
 	check(world.survival.furniture.pieces[0].turn==1 and is_equal_approx(world.survival.furniture.pieces[0].node.rotation.y,PI/2.0),"placed bench rotated")
-	check(world.survival.furniture.place_piece("chest",chest_hit) and player_state.wood==24,"chest placed and charged once")
+	check(world.survival.fabricate("place_chest").contains("inventário") and int(player_state.get("furniture_chest",0))==1 and player_state.wood==24,"chest crafted as portable item")
+	check(world.survival.furniture.place_piece("chest",chest_hit,0,true) and player_state.wood==24 and int(player_state.get("furniture_chest",0))==0,"chest installed and consumed once")
+	world.inventory.apply_selected()
 	world.survival.furniture.pieces[1].stock={"ammo":9,"steel":2}
 	world.player.position=Vector3(0,0.95,0)
 	var storage=world.survival.furniture
@@ -457,6 +470,10 @@ func run() -> void:
 	var saved_drop_payload: Dictionary={"equipment":{"kind":"axe","tier":1,"wear":17}}
 	var saved_drop_at := Vector3(0.2,0,0.4)
 	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
+	var saved_furniture_payload: Dictionary={"furniture_bench":1}
+	world.spawn_loot_crate(Vector3(1.2,0,0.4),saved_furniture_payload,0.0)
+	player_state.furniture_bed=1
+	world.RULES.CARRY.sync(player_state)
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
@@ -523,6 +540,11 @@ func run() -> void:
 		check(crate.position.distance_to(saved_drop_at)<0.01,"loose item position restored")
 		check(world.loose_drop(crate) and is_instance_valid(crate.get_node_or_null("LooseDropArt")),"loose appearance reconstructed after restore")
 	check(loaded_drops==1,"exactly one saved loose item restored")
+	check(int(loaded.get("furniture_bed",0))==1,"uninstalled furniture remains in saved inventory")
+	var furniture_drops: int=0
+	for crate in world.loot_crates:
+		if crate.get_meta("loot",{})==saved_furniture_payload: furniture_drops+=1
+	check(furniture_drops==1,"uninstalled furniture remains collectible after reload")
 	for frame in range(12):
 		await physics_frame
 	await process_frame

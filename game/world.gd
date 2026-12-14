@@ -2254,6 +2254,11 @@ func refresh_interaction_hint() -> void:
 	if is_instance_valid(survival) and (survival.homestead.bite>0.0 or survival.homestead.fishing>0.0):
 		interaction_hint.text=survival.hint()
 		return
+	if rules.survival_mode and not player.swimming and not player.aquatic.underwater and not is_instance_valid(player.car):
+		var item: String=RULES.CARRY.selected_stack_kind(rules.living("local"))
+		if item.begins_with("furniture_"):
+			interaction_hint.text=LOOT.describe({item:1})+" | Botão direito: posicionar"
+			return
 	if target.get("kind")=="milk_cow" and is_instance_valid(wildlife):
 		interaction_hint.text=str(wildlife.call("care_hint",target.node))
 		return

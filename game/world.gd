@@ -988,13 +988,10 @@ func update_night_lights() -> void:
 			if is_instance_valid(light): light.visible=car in selected_cars
 
 func make_water_surface() -> void:
-	# A flat opaque surface lies below dry ground, visible only in carved basins.
-	# No collision: the riverbed remains the walking/driving surface.
+	# Water is non-solid. Natural terrain owns bottom collision; UV.x carries depth.
 	var water := MeshInstance3D.new()
 	water.name="WaterSurface"
-	var plane := PlaneMesh.new()
-	plane.size=Vector2(MAP_EDGE*2,MAP_EDGE*2)
-	water.mesh=plane
+	water.mesh=terrain.make_water_mesh()
 	var material := ShaderMaterial.new()
 	material.shader=preload("res://game/water.gdshader")
 	water.material_override=material

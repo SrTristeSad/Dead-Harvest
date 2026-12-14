@@ -205,7 +205,7 @@ func _ready() -> void:
 	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,14.0,7,1))
 	middle.add_child(frame)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation",8)
+	outer.add_theme_constant_override("separation",5)
 	frame.add_child(outer)
 	var header := HBoxContainer.new()
 	outer.add_child(header)
@@ -214,17 +214,18 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	add_button(header,"basic_craft","Receitas",open_basic_craft)
 	buttons.basic_craft.custom_minimum_size=Vector2(130,38)
+	buttons.basic_craft.size_flags_horizontal=Control.SIZE_SHRINK_END
 	add_button(header,"close","Voltar [E / Esc]",close)
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
 	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=UI.MUTED
 	var scroll := ScrollContainer.new()
 	inventory_scroll=scroll
-	scroll.custom_minimum_size=Vector2(875,500)
+	scroll.custom_minimum_size=Vector2(875,520)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(scroll)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",8)
+	body.add_theme_constant_override("separation",5)
 	scroll.add_child(body)
 	craft_host=VBoxContainer.new()
 	body.add_child(craft_host)
@@ -250,7 +251,7 @@ func _ready() -> void:
 		var button=SLOT_BUTTON.new()
 		button.inventory=self
 		button.slot_index=i
-		button.custom_minimum_size=Vector2(101,76)
+		button.custom_minimum_size=Vector2(101,64)
 		button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width",28)

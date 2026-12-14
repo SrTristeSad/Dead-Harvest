@@ -79,6 +79,7 @@ static func valid_record(record: Variant) -> bool:
 		if not item is Array or item.size()<3 or not item[0] is String or not point(item[1]) or not item[2] is Dictionary: return false
 		if item.size()>=5 and (not number(item[3]) or not number(item[4])): return false
 		if item.size()>=8 and not number(item[6]): return false
+		if item.size()>8 and (not item[8] is int or int(item[8])<0 or int(item[8])>3): return false
 	var homestead: Dictionary=record.get("homestead",{})
 	if not homestead.get("pens",[]) is Array: return false
 	for item in homestead.get("pens",[]):

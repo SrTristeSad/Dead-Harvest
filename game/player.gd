@@ -55,6 +55,7 @@ var attack_timer := 0.0
 var tap_serial := 0
 var preview_tap := false
 var suppress_attack_until_release: bool = false
+var right_interaction_consumed: bool=false
 var preview_age := 10.0
 const RULES = preload("res://game/rules.gd")
 var car: Node3D
@@ -77,6 +78,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			rotate_y(-event.screen_relative.x*sensitivity)
 			camera.rotation.x = clampf(camera.rotation.x-event.screen_relative.y*sensitivity,-1.45,1.45)
 	if world.furniture_placement_active(): return
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not build_mode:
+		world.submit_interaction(event.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed and world.rules.survival_mode and is_instance_valid(world.inventory) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		world.inventory.cycle_slot(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 		get_viewport().set_input_as_handled()
@@ -94,7 +99,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2:
 				build_mode=false
 				if world.rules.gun_owned("local"): tool_mode=false
-				else: world.message("Fabrique uma arma na bancada (E)")
+				else: world.message("Fabrique uma arma na bancada (botão direito)")
 			KEY_L:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 					flashlight_enabled=not flashlight_enabled
@@ -140,7 +145,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T: world.submit_loot()
 			KEY_C:
 				if not world.rules.survival_mode: world.action("craft")
-				else: world.message("Munição: use a bancada de trabalho (E)")
+				else: world.message("Munição: use a bancada de trabalho (botão direito)")
 			KEY_R: world.action("reload")
 			KEY_F: world.action("eat")
 			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
@@ -162,9 +167,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build_mode: build_level=mini(BUILD.MAX_LEVEL,build_level+1)
 			KEY_3: world.choose_evolution(0)
 			KEY_4: world.choose_evolution(1)
-			KEY_E:
-				world.submit_interaction(event.shift_pressed)
-				get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		suppress_attack_until_release=true
@@ -335,7 +337,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -353,6 +355,7 @@ func update_aim(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if is_instance_valid(consumption_node) and not world.gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		cancel_consumption()
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): right_interaction_consumed=false
 	update_aim(dt)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): suppress_support_until_release=false
 	elif bool(world.gameplay_ui_open()) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or build_mode or is_instance_valid(car): suppress_support_until_release=true
@@ -425,7 +428,7 @@ func _physics_process(dt: float) -> void:
 		attack_timer=0.45 if tool_mode else 0.06
 
 	# One shared cooldown: dual tools are convenient, not twice as fast.
-	elif not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and attack_timer<=0 and switch_left<=0.0:
+	elif not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
 		if world.attack_support(): attack_timer=0.45
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not world.can_attack_support():
 		suppress_support_until_release=true

@@ -24,11 +24,16 @@ func run() -> void:
 	layout.generate(12345)
 	var rng_before := layout.rng.state
 	var total := 0
+	var old_total: int=0
+	var allowed_total: int=0
 	for lot in layout.lots:
 		var first := COVER.samples(12345,lot,terrain,clear)
 		var second := COVER.samples(12345,lot,terrain,clear)
 		check(first==second,"decoration deterministic")
 		var budget: Vector3i=COVER.BUDGET[lot.kind]
+		var old: Vector3i=COVER.OLD_BUDGET[lot.kind]
+		old_total+=old.x+old.y+old.z
+		allowed_total+=budget.x+budget.y+budget.z
 		for k in range(COVER.KINDS.size()):
 			var items: Array=first[COVER.KINDS[k]]
 			check(items.size()<=budget[k],"sector budget")
@@ -41,7 +46,10 @@ func run() -> void:
 				check(terrain.dry_area(point,0.35),"dry ground")
 				check(clear(p,0.45),"static obstacle exclusion")
 				check(is_equal_approx(p.y,terrain.height_at(p.x,p.z)),"matches terrain")
-	check(total>0 and total<=36*220,"bounded global cover")
+	check(total>old_total*2 and total<=allowed_total,"more than twice previous maximum density within new budget")
+	check(COVER.make_mesh("grass").get_aabb().size.y>=0.54,"taller grass geometry")
+	check(COVER.make_mesh("fern").get_aabb().size.y>=0.55,"taller fern geometry")
+	print("Dense cover instances: ",total," / ",allowed_total," (previous budget ",old_total,")")
 	check(layout.rng.state==rng_before,"layout RNG unchanged")
 	var group := Node3D.new()
 	root.add_child(group)

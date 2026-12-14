@@ -177,7 +177,11 @@ func run() -> void:
 		if world.RULES.CARRY.stack(player_state,str(player_state.carry_slots[i])).get("kind","")=="food": food_slot=i
 	check(food_slot>=0,"meal fits second hand without backpack")
 	if food_slot>=0:
-		world.inventory.activate_slot(food_slot)
+		# Headless tests cannot capture the physical mouse. Set the same active
+		# slot and apply it without bypassing the production consumption logic.
+		player_state.carry_selected=food_slot
+		world.inventory.apply_selected()
+		check(world.RULES.CARRY.selected_stack_kind(player_state)=="food","meal is equipped before contextual use")
 		world.survival.hunger=40.0
 		world.player.camera.look_at(world.player.camera.global_position+Vector3(0,1,-0.1))
 		check(world.execute_contextual_interaction(),"right mouse consumes selected food")

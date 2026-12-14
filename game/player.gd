@@ -54,6 +54,8 @@ var build_mode := false
 var build_kind := 0
 var build_turn := 0
 var build_level := 0
+var build_material: int=0
+var build_auto_snap: bool=true
 const BUILD = preload("res://game/build_layout.gd")
 var current_model := ""
 var attack_timer := 0.0
@@ -143,8 +145,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if is_instance_valid(world.survival): world.survival.request("replant" if event.shift_pressed else "forage")
 			KEY_K:
 				if is_instance_valid(world.survival): world.survival.request("camp")
-			KEY_U:
-				if is_instance_valid(world.survival): world.survival.request("drink")
+			KEY_U: pass
 			KEY_F5:
 				if is_instance_valid(world.survival): world.survival.request("save")
 			KEY_T: world.submit_loot()
@@ -152,7 +153,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not world.rules.survival_mode: world.action("craft")
 				else: world.message("Munição: use a bancada de trabalho (botão direito)")
 			KEY_R: world.action("reload")
-			KEY_F: world.action("eat")
+			KEY_F:
+				if not world.rules.survival_mode: world.action("eat")
 			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
 			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:
@@ -162,9 +164,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					build_turn=posmod(roundi(rotation.y/(PI/2.0)),4)
 					build_level=clampi(floori(global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
 			KEY_V:
-				if build_mode: build_kind=posmod(build_kind+(-1 if event.shift_pressed else 1),BUILD.NAMES.size())
+				if build_mode:
+					build_kind=posmod(build_kind+(-1 if event.shift_pressed else 1),BUILD.NAMES.size())
+					build_material=BUILD.normalize_material(build_kind,build_material)
+					build_auto_snap=true
 			KEY_Q:
-				if build_mode: build_turn=(build_turn+1)%4
+				if build_mode:
+					build_turn=(build_turn+1)%4
+					build_auto_snap=false
 				elif world.rules.survival_mode and is_instance_valid(world.inventory): world.inventory.switch_hand()
 			KEY_Z:
 				if build_mode: build_level=maxi(0,build_level-1)

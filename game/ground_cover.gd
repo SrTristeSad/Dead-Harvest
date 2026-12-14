@@ -157,6 +157,7 @@ static func make_mesh(kind: String) -> ArrayMesh:
 static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clear: Callable, habitat: Image=null) -> int:
 	var material := ShaderMaterial.new()
 	material.shader=WIND_SHADER
+	parent.set_meta("wind_material",material)
 	var kinds: Array=KINDS.duplicate()
 	if habitat!=null: kinds.append("reed")
 	var meshes: Dictionary={}
@@ -188,6 +189,7 @@ static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clea
 			batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			batch.visibility_range_end=RANGE
 			batch.visibility_range_end_margin=8.0
+			batch.extra_cull_margin=0.3
 			parent.add_child(batch)
 			batch.position=origin
 			# Retain immutable source samples for local construction clearing.

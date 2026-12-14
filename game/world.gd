@@ -119,6 +119,7 @@ var resource_layout: int=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT
 const NATURE_MESHES = preload("res://game/nature_mesh_cache.gd")
 var nature_meshes := NATURE_MESHES.new()
 const VEGETATION = preload("res://game/vegetation_visuals.gd")
+const VEGETATION_WIND = preload("res://game/vegetation_wind.gd")
 var vegetation := VEGETATION.new()
 var dormant_resources: Dictionary = {}
 var planted_trees: Dictionary = {}
@@ -729,6 +730,7 @@ func make_world() -> void:
 		terrain_material.set_shader_parameter("habitat_enabled",true)
 		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open,habitat)
 		GRAPHICS.apply_cover(ground_cover,graphics_quality)
+		update_vegetation_wind()
 
 func make_rural_bridge() -> void:
 	var bridge: Dictionary=terrain.bridge
@@ -786,6 +788,7 @@ func apply_daylight() -> void:
 	var state := DAY_CYCLE.sample(daylight_elapsed)
 	ambient_sun_energy=float(state.sun_energy)
 	weather_state=WEATHER.sample(map_seed,daylight_elapsed)
+	update_vegetation_wind()
 	var cloud: float=weather_state.cloud
 	var top: Color=state.top
 	var horizon: Color=state.horizon
@@ -822,6 +825,14 @@ func apply_daylight() -> void:
 	daylight_sun.directional_shadow_max_distance=GRAPHICS.SUN_SHADOW_DISTANCE[graphics_quality]
 	if is_instance_valid(daylight_clock):
 		daylight_clock.text="%s | %s" % [DAY_CYCLE.clock_text(daylight_elapsed),weather_state.label]
+
+func update_vegetation_wind() -> void:
+	if network.dedicated: return
+	var wind: Dictionary=VEGETATION_WIND.sample(map_seed,daylight_elapsed,weather_state)
+	VEGETATION_WIND.apply(vegetation.wind_material(),wind,graphics_quality)
+	if is_instance_valid(ground_cover):
+		var material: ShaderMaterial=ground_cover.get_meta("wind_material",null)
+		VEGETATION_WIND.apply(material,wind,graphics_quality)
 
 func settings_open() -> bool:
 	return is_instance_valid(settings_menu) and settings_menu.opened
@@ -1109,6 +1120,8 @@ func make_shrub(p: Vector3, radius: float) -> void:
 	var seed_value: int=hash(resource_key("shrub",p))+roundi(shade*100.0)
 	var shrub := MeshInstance3D.new()
 	shrub.mesh=vegetation.shrub(posmod(seed_value,VEGETATION.SHRUB_VARIANTS))
+	shrub.material_override=vegetation.wind_material()
+	shrub.extra_cull_margin=0.15
 	shrub.scale=Vector3.ONE*radius
 	cosmetic_shrubs.append(shrub)
 	GRAPHICS.apply_shrub(shrub,graphics_quality)
@@ -1136,6 +1149,8 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 	var visual:=MeshInstance3D.new()
 	visual.name="TreeVisual"
 	visual.mesh=vegetation.tree(pine,posmod(visual_seed,VEGETATION.VARIANTS))
+	visual.material_override=vegetation.wind_material()
+	visual.extra_cull_margin=0.35
 	visual.scale=Vector3.ONE*height
 	visual.rotation.y=deg_to_rad(float(posmod(visual_seed,360)))
 	root.add_child(visual)

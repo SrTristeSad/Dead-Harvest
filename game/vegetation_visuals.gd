@@ -4,6 +4,13 @@ const VARIANTS := 3
 const SHRUB_VARIANTS := 4
 var meshes: Dictionary = {}
 var shared_material: StandardMaterial3D
+var shared_wind_material: ShaderMaterial
+
+func wind_material() -> ShaderMaterial:
+	if shared_wind_material==null:
+		shared_wind_material=ShaderMaterial.new()
+		shared_wind_material.shader=preload("res://game/tree_wind.gdshader")
+	return shared_wind_material
 
 func material() -> StandardMaterial3D:
 	if shared_material==null:

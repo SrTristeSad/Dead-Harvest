@@ -184,7 +184,12 @@ func refresh_objectives() -> void:
 		if item.kind=="lamp" and POWER.is_powered(item,furniture.pieces): powered=true
 	objective_progress=objectives.values(state,facilities,harvested,recovered_sites.size(),powered)
 	var result: Dictionary=objectives.evaluate(objective_progress)
-	starter_guide.update(state,facilities,not camps.is_empty(),hunger,thirst,objectives.completed)
+	var structure: Array=[]
+	if "shelter" not in starter_guide.completed:
+		for piece in world.build_pieces:
+			if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.builder_id!="local": continue
+			structure.append({"cell":piece.cell,"kind":piece.kind,"turn":piece.turn,"level":piece.level})
+	starter_guide.update(state,facilities,not camps.is_empty(),hunger,thirst,objectives.completed,structure)
 	if int(result.xp)>0:
 		world.rules.gain(state,int(result.xp),0)
 		var titles: Array=result.labels

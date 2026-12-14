@@ -3046,6 +3046,17 @@ func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
 
 
 # Crates are non-solid. The authority alone creates, expires and grants loot.
+# Non-expiring crafted overflow uses the same persistent loot payload as dropped items.
+# Refuse before spending ingredients if the world has reached the existing crate cap.
+func drop_crafted_output(items: Dictionary) -> bool:
+	if not is_instance_valid(player) or loot_crates.size()>=LOOT.MAX_CRATES: return false
+	var clean: Dictionary=LOOT.ground_contents(items)
+	if clean.is_empty(): return false
+	var at: Vector3=player.global_position-player.global_transform.basis.z*0.65
+	at.y=maxf(terrain.surface_height_at(at.x,at.z),player.global_position.y-0.9)
+	var crate: Node3D=spawn_loot_crate(at,clean,0.0)
+	return is_instance_valid(crate)
+
 func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false) -> Node3D:
 	var crate := Node3D.new()
 	add_child(crate)

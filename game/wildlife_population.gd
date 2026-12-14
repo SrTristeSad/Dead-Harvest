@@ -1,6 +1,8 @@
 extends Node3D
 ## Offline wildlife population. No placeholder meshes when original assets are missing.
 const ACTOR = preload("res://game/wildlife_actor.gd")
+const INFECTED_ART = preload("res://game/wildlife_infected.gd")
+var infection_mottling: NoiseTexture2D
 const ROOT := "res://assets/wildlife/"
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const STATE = preload("res://game/wildlife_state.gd")
@@ -177,18 +179,17 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	return animal
 
 func tint_infected(art: Node3D) -> void:
-	# Preserve the original mesh, skeleton, surface details and animations.
+	# Apply once, including infections that happen during play.
+	if art.has_meta("infection_visual_applied"): return
+	if infection_mottling==null: infection_mottling=INFECTED_ART.lesion_texture()
 	for node in art.find_children("*","MeshInstance3D",true,false):
-		var mesh: MeshInstance3D = node as MeshInstance3D
-		if mesh.mesh == null:
-			continue
+		var mesh: MeshInstance3D=node as MeshInstance3D
+		if mesh.mesh==null: continue
 		for i in range(mesh.mesh.get_surface_count()):
-			var original: Material = mesh.get_active_material(i)
+			var original: Material=mesh.get_active_material(i)
 			if original is BaseMaterial3D:
-				var material: BaseMaterial3D = original.duplicate() as BaseMaterial3D
-				var color: Color = material.albedo_color
-				material.albedo_color = Color(color.r*0.52,color.g*0.83,color.b*0.45,color.a)
-				mesh.set_surface_override_material(i,material)
+				mesh.set_surface_override_material(i,INFECTED_ART.material_for(original,infection_mottling))
+	art.set_meta("infection_visual_applied",true)
 
 func _on_infection(animal: Node3D) -> void:
 	var art: Node3D=animal.get("visual_root")

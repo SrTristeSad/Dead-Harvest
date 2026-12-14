@@ -11,6 +11,7 @@ var zombie_art := ZOMBIE_ART.new()
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const REMOTE = preload("res://game/network_avatar.gd")
 const NETWORK = preload("res://game/network.gd")
+const UI = preload("res://game/ui_identity.gd")
 const RETICLE = preload("res://game/reticle.gd")
 var reticle
 const COMBAT_FX = preload("res://game/combat_fx.gd")
@@ -2058,6 +2059,7 @@ func make_hud() -> void:
 	var canvas:=CanvasLayer.new()
 	add_child(canvas)
 	var overlay:=Control.new()
+	UI.apply(overlay)
 	canvas.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -2070,7 +2072,9 @@ func make_hud() -> void:
 	overlay.add_child(status_panel)
 	status_panel.position=Vector2(16,16)
 	var panel_style:=StyleBoxFlat.new()
-	panel_style.bg_color=Color(0.055,0.08,0.11,0.9)
+	panel_style.bg_color=Color(0.08,0.12,0.095,0.91)
+	panel_style.border_color=UI.EDGE
+	panel_style.set_border_width_all(1)
 	panel_style.corner_radius_top_left=10
 	panel_style.corner_radius_top_right=10
 	panel_style.corner_radius_bottom_left=10
@@ -2084,7 +2088,7 @@ func make_hud() -> void:
 	status_panel.add_child(stack)
 	daylight_clock=Label.new()
 	stack.add_child(daylight_clock)
-	daylight_clock.add_theme_color_override("font_color",Color("cad9ef"))
+	daylight_clock.add_theme_color_override("font_color",UI.ACCENT)
 	health_bar=make_bar(stack,Color("68c991"))
 	hud=Label.new()
 	stack.add_child(hud)
@@ -2181,7 +2185,7 @@ func make_hud() -> void:
 	interaction_panel.custom_minimum_size=Vector2(440,0)
 	interaction_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var hint_style: StyleBoxFlat=panel_style.duplicate()
-	hint_style.bg_color=Color(0.045,0.065,0.07,0.84)
+	hint_style.bg_color=Color(0.07,0.10,0.08,0.9)
 	hint_style.content_margin_top=7
 	hint_style.content_margin_bottom=7
 	interaction_panel.add_theme_stylebox_override("panel",hint_style)
@@ -2277,9 +2281,11 @@ func make_bar(parent: Control, color: Color) -> ProgressBar:
 	bar.custom_minimum_size=Vector2(205,10)
 	bar.show_percentage=false
 	var bg:=StyleBoxFlat.new()
-	bg.bg_color=Color("34404c")
+	bg.bg_color=Color("354237")
+	bg.set_corner_radius_all(3)
 	var fill:=StyleBoxFlat.new()
 	fill.bg_color=color
+	fill.set_corner_radius_all(3)
 	bar.add_theme_stylebox_override("background",bg)
 	bar.add_theme_stylebox_override("fill",fill)
 	return bar
@@ -2424,6 +2430,7 @@ func draw_map() -> void:
 	var p=map_pos(player.position)
 	minimap.draw_circle(p,5,Color("ff4242") if data.get("legend",false) else Color("73dcff"))
 	if data.get("legend",false): minimap.draw_arc(p,11,0,TAU,32,Color("ff4242"),2)
+	minimap.draw_rect(Rect2(Vector2.ZERO,Vector2(170,170)),UI.EDGE,false,2.0)
 func map_pos(p: Vector3) -> Vector2:
 	return Vector2(clampf((p.x+MAP_EDGE)/(MAP_EDGE*2),0,1),clampf((p.z+MAP_EDGE)/(MAP_EDGE*2),0,1))*170
 

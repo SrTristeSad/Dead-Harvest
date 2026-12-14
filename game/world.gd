@@ -2510,24 +2510,42 @@ func make_fishing_rod(parent: Node3D) -> Node3D:
 	tip.position=Vector3(0,1.19,0)
 	return rod
 
+func clear_fishing_presentation() -> void:
+	if is_instance_valid(fishing_line): fishing_line.clear()
+	if is_instance_valid(fish_population): fish_population.clear_fishing_visual()
+
 func update_fishing_line() -> void:
 	if network.dedicated or client_mode: return
 	if not is_instance_valid(survival) or not is_instance_valid(player) or rules.living("local").is_empty():
-		if is_instance_valid(fishing_line): fishing_line.clear()
+		clear_fishing_presentation()
 		return
 	var fishing=survival.homestead
 	if not is_instance_valid(player.viewmodel) or player.current_model!="rod_0" or not player.viewmodel.is_visible_in_tree() or player.swimming or player.aquatic.underwater or player.build_mode or is_instance_valid(player.car) or fishing.fishing_rod<0 or fishing.equipped_rod()!=fishing.fishing_rod or not fishing.cast_at.is_finite() or maxf(maxf(fishing.cast_left,fishing.fishing),maxf(fishing.bite,fishing.reel_left))<=0.0:
-		if is_instance_valid(fishing_line): fishing_line.clear()
+		clear_fishing_presentation()
 		return
 	var tip: Marker3D=player.viewmodel.get_node_or_null("FishingRod/LineTip")
 	if not is_instance_valid(tip):
-		if is_instance_valid(fishing_line): fishing_line.clear()
+		clear_fishing_presentation()
 		return
 	if not is_instance_valid(fishing_line):
 		fishing_line=FISHING_LINE.new()
 		fishing_line.name="LocalFishingLine"
 		add_child(fishing_line)
-	fishing_line.update_line(tip.global_position,fishing.cast_at,fishing.cast_left,fishing.fishing,fishing.bite,fishing.reel_left,player.motion_phase)
+	var fish_id: int=-1
+	var fish_at: Vector3=Vector3.INF
+	var reeling: bool=fishing.reel_left>0.0
+	if is_instance_valid(fish_population):
+		if reeling and fishing.reel_fish>=0 and not fish_population.alive(fishing.reel_fish):
+			fish_id=fishing.reel_fish
+			fish_at=fishing.reel_fish_at
+		elif fishing.bite>0.0 and fish_population.alive(fishing.hook_fish):
+			fish_id=fishing.hook_fish
+			fish_at=fish_population.position_for(fish_id)
+	fishing_line.update_line(tip.global_position,fishing.cast_at,fishing.cast_left,fishing.fishing,fishing.bite,fishing.reel_left,player.motion_phase,fish_at)
+	if is_instance_valid(fish_population):
+		if fish_id>=0 and fishing_line.visible and fishing_line.fish_position.is_finite():
+			fish_population.show_fishing_visual(fish_id,fishing_line.fish_position,player.motion_phase,reeling)
+		else: fish_population.clear_fishing_visual()
 
 func update_fishing_viewmodel() -> void:
 	if client_mode or not is_instance_valid(survival): return

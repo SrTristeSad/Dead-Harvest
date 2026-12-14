@@ -18,6 +18,8 @@ var bite := 0.0
 var fishing_at := Vector3.ZERO
 var fishing_rod := -1
 var hook_fish: int = -1
+var reel_fish: int = -1
+var reel_fish_at: Vector3 = Vector3.INF
 var cast_at: Vector3 = Vector3.INF
 var clock := 0.0
 
@@ -79,6 +81,8 @@ func cancel_fishing() -> void:
 	reel_left=0.0
 	fishing_rod=-1
 	hook_fish=-1
+	reel_fish=-1
+	reel_fish_at=Vector3.INF
 	cast_at=Vector3.INF
 
 func fishing_pose(phase: float) -> Dictionary:
@@ -95,6 +99,7 @@ func start_fishing() -> void:
 		cancel_fishing()
 		w.message("Equipe uma vara de pesca na barra rápida (N: fabricar)")
 		return
+	if reel_left>0.0: return
 	if bite>0.0:
 		bite=0.0
 		if w.player.global_position.distance_to(fishing_at)<=0.9:
@@ -108,7 +113,11 @@ func start_fishing() -> void:
 				hook_fish=-1
 				w.message("Sem espaço para o peixe. Ele escapou.")
 				return
-			if is_instance_valid(w.fish_population): w.fish_population.call("catch_fish",hook_fish,cast_at)
+			if is_instance_valid(w.fish_population):
+				var catch_at: Vector3=w.fish_population.call("position_for",hook_fish)
+				if bool(w.fish_population.call("catch_fish",hook_fish,cast_at)):
+					reel_fish=hook_fish
+					reel_fish_at=catch_at
 			hook_fish=-1
 			w.message("+1 peixe. Cozinhe na fogueira.")
 			var p := state()

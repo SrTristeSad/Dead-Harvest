@@ -25,6 +25,7 @@ var named_models: Dictionary={}
 var schools: Dictionary={}
 var startled: Dictionary={}
 var phase_rates: Dictionary={}
+var displayed_fish: int=-1
 
 static func valid_record(data: Variant) -> bool:
 	if not data is Dictionary or data.get("version")!=1 or not data.get("slots") is Array: return false
@@ -41,6 +42,7 @@ static func valid_record(data: Variant) -> bool:
 
 func initialize(terrain_value,seed_value: int,saved: Dictionary={}) -> void:
 	terrain=terrain_value
+	clear_fishing_visual()
 	for node in visuals.values():
 		if is_instance_valid(node): node.queue_free()
 	slots.clear()
@@ -256,6 +258,35 @@ func create_visual(id: int) -> void:
 	body.global_position=position_for(id)
 	body.set_meta("fish_species",str(spec.species))
 	visuals[id]=body
+
+func clear_fishing_visual() -> void:
+	var id: int=displayed_fish
+	displayed_fish=-1
+	if not visuals.has(id) or not is_instance_valid(visuals[id]): return
+	var body: Node3D=visuals[id]
+	body.rotation.x=0.0
+	body.rotation.z=0.0
+	if alive(id):
+		body.global_position=position_for(id)
+		body.show()
+	else: body.hide()
+	for animator in body.get_meta("swim_animators",[]):
+		if is_instance_valid(animator): animator.speed_scale=0.85+float(id%5)*0.075
+
+func show_fishing_visual(id: int,at: Vector3,phase: float,reeling: bool) -> void:
+	if not at.is_finite() or not slots.has(id) or alive(id)==reeling or not visuals.has(id) or not is_instance_valid(visuals[id]):
+		clear_fishing_visual()
+		return
+	if displayed_fish!=id:
+		clear_fishing_visual()
+		displayed_fish=id
+	var body: Node3D=visuals[id]
+	body.global_position=at
+	body.rotation.x=sin(phase*9.0)*0.28 if not reeling else sin(phase*9.0)*0.46
+	body.rotation.z=sin(phase*12.0)*0.34 if not reeling else sin(phase*12.0)*0.58
+	body.show()
+	for animator in body.get_meta("swim_animators",[]):
+		if is_instance_valid(animator): animator.speed_scale=1.7
 
 func escape_score(driver: int,phase: float,threat: Vector3) -> float:
 	var nearest: float=INF

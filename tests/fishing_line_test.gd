@@ -55,15 +55,18 @@ func run() -> void:
 	assert(fx.bobber.global_position.distance_to(cast)<0.02)
 	assert(fx.find_children("*","CollisionObject3D",true,false).is_empty())
 	var multi: MultiMesh=fx.line.multimesh
-	assert(multi.instance_count==LINE.SEGMENTS and multi.visible_instance_count==LINE.SEGMENTS)
+	assert(multi.instance_count==LINE.MAX_SEGMENTS and multi.visible_instance_count==LINE.SEGMENTS)
+	assert(fx.segment_transforms.size()==LINE.SEGMENTS)
 	var last_end: Vector3=Vector3.ZERO
 	for i in range(LINE.SEGMENTS):
-		var tr: Transform3D=multi.get_instance_transform(i)
+		# Dummy rendering servers may not implement transform readback.
+		var tr: Transform3D=fx.segment_transforms[i]
+		if DisplayServer.get_name()!="headless": assert(multi.get_instance_transform(i).is_equal_approx(tr))
 		var a: Vector3=tr.origin-tr.basis.y*0.5
 		var b: Vector3=tr.origin+tr.basis.y*0.5
-		assert(tr.is_finite() and a.is_equal_approx(last_end))
+		assert(tr.is_finite() and a.distance_to(last_end)<0.0001)
 		last_end=b
-	assert(last_end.is_equal_approx(fx.bobber.position))
+	assert(last_end.distance_to(fx.bobber.position)<0.0001)
 	world.player.viewmodel.rotation.x=0.24
 	world.update_fishing_line()
 	assert(world.fishing_line==fx)

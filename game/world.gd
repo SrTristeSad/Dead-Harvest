@@ -7,6 +7,7 @@ const PLAYER = preload("res://game/player.gd")
 const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
 const ZOMBIE_ART = preload("res://game/zombie_appearance.gd")
+const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
 var zombie_art := ZOMBIE_ART.new()
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const REMOTE = preload("res://game/network_avatar.gd")
@@ -454,15 +455,30 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 	car.rotation.y=orientation_rng.randf_range(-PI,PI)
 	var car_names := ["sedan","hatchback-sports","truck"]
 	var lengths := [4.0,3.8,4.6]
-	var visual := model(car,"res://assets/car/"+car_names[car_index]+".glb",Vector3.ZERO,1.5,lengths[car_index])
+	var visual: Node3D
+	var upgraded: bool=false
+	var upgrade_wheels: Array[Node3D]=[]
+	var next_path: String=VISUAL_UPGRADE.car_path(car_index)
+	if not next_path.is_empty() and ResourceLoader.exists(next_path):
+		visual=model(car,next_path,Vector3.ZERO,1.5,lengths[car_index])
+		if is_instance_valid(visual):
+			upgrade_wheels=VISUAL_UPGRADE.vehicle_wheels(visual)
+			upgraded=VISUAL_UPGRADE.normalize_vehicle_facing(visual,upgrade_wheels)
+			if not upgraded:
+				car.remove_child(visual)
+				visual.queue_free()
+				visual=null
+	if not upgraded:
+		visual=model(car,"res://assets/car/"+car_names[car_index]+".glb",Vector3.ZERO,1.5,lengths[car_index])
+	car.set_meta("upgraded_art",upgraded)
 	var size := Vector3(1.9,1.65,lengths[car_index])
 	if visual != null:
 		size = visual.get_meta("model_size",size)
 		size.y = maxf(1.3,size.y)
 		car.set_meta("visual",visual)
-		var wheels := visual.find_children("wheel*","Node3D",true,false)
+		var wheels: Array=upgrade_wheels if upgraded else visual.find_children("wheel*","Node3D",true,false)
 		car.set_meta("wheels",wheels)
-		var radius := 0.3*float(visual.get_meta("model_scale",1.0))
+		var radius: float=VISUAL_UPGRADE.wheel_radius(visual,upgrade_wheels) if upgraded else 0.3*float(visual.get_meta("model_scale",1.0))
 		car.set_meta("wheel_radius",radius)
 		var half_track := 0.0
 		var half_wheelbase := 0.0
@@ -1117,7 +1133,21 @@ func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
 	a.wander_time=randf_range(0.3,2.0)
 	a.repath=randf_range(0,0.5)
 	make_mob_health(a,sh.height/2+0.25)
-	var art = model(a,"res://assets/characters/"+("Zombie_Chubby" if is_boss or a.zombie_kind=="brute" else "Zombie_Basic")+".gltf",Vector3(0,-sh.height/2,0),sh.height)
+	var art: Node3D
+	var next_path: String=VISUAL_UPGRADE.zombie_path(a.zombie_kind,p)
+	if ResourceLoader.exists(next_path):
+		art=model(a,next_path,Vector3(0,-sh.height/2,0),sh.height)
+		if is_instance_valid(art) and not VISUAL_UPGRADE.has_zombie_clips(art):
+			a.remove_child(art)
+			art.queue_free()
+			art=null
+	if is_instance_valid(art):
+		a.set_meta("upgraded_art",true)
+		if a.zombie_kind in ["brute","boss"]:
+			art.scale.x*=1.12
+			art.scale.z*=1.08
+	else:
+		art=model(a,"res://assets/characters/"+("Zombie_Chubby" if is_boss or a.zombie_kind=="brute" else "Zombie_Basic")+".gltf",Vector3(0,-sh.height/2,0),sh.height)
 	if art!=null:
 		zombie_art.apply(art,a.zombie_kind,ZOMBIE_ART.variant_at(a.zombie_kind,p))
 		var anims=art.find_children("*","AnimationPlayer",true,false)
@@ -1477,7 +1507,7 @@ func set_vehicle_wheels(car: Node3D, spin: float, steering: float) -> void:
 	for wheel in car.get_meta("wheels",[]):
 		if is_instance_valid(wheel):
 			var rest: Basis=wheel.get_meta("rest_basis",Basis.IDENTITY)
-			var turn := -steering*0.35 if "front" in str(wheel.name) else 0.0
+			var turn := -steering*0.35 if "front" in str(wheel.name).to_lower() else 0.0
 			wheel.basis=Basis(Vector3.UP,turn)*rest*Basis(Vector3.RIGHT,spin)
 
 func vehicle_contact(car: Node3D, origin: Vector3, yaw: float) -> Dictionary:

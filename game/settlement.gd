@@ -11,6 +11,7 @@ const COMMUNITY_LAYOUT := 8
 const FINISH = preload("res://game/site_finish.gd")
 const COMMUNITY = preload("res://game/community_sites.gd")
 const HOUSES = preload("res://game/rural_houses.gd")
+const SITE_DOOR = preload("res://game/site_door.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
 const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada","Casa rural abandonada","Residencia da fazenda","Posto de combustivel abandonado","Escola rural abandonada"]
 const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6},{"food":4,"wood":4,"seed_carrot":2},{"food":3,"seed_greens":3,"seed_tomato":2,"wood":4},{"fuel":8,"iron":8,"food":2},{"wood":10,"food":4,"seed_greens":2}]
@@ -31,6 +32,7 @@ static func reward_for(id: int) -> Dictionary:
 static func xp_for(id: int) -> int:
 	return int(SITE_XP[id]) if id>=0 and id<SITE_XP.size() else 0
 var sites: Array[Dictionary]=[]
+var doors: Dictionary={}
 var world
 
 func part(parent: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
@@ -149,6 +151,43 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 		world.add_child(node)
 		node.position=site.at
 		render_site(node,int(site.id),layout_version)
+		add_site_door(node,int(site.id),layout_version)
+
+func add_site_door(parent: Node3D,id: int,layout_version: int) -> void:
+	var width: float=0.0
+	var z: float=0.0
+	if id in [0,1,2,3,8]:
+		width=2.4
+		z=2.5
+	elif layout_version>=RESIDENTIAL_LAYOUT and id in HOUSES.IDS:
+		width=2.0
+		z=3.8
+	elif layout_version>=COMMUNITY_LAYOUT and id==COMMUNITY.SCHOOL:
+		width=2.4
+		z=3.95
+	if width<=0.0: return
+	var door := SITE_DOOR.new()
+	door.name="EntryDoor"
+	parent.add_child(door)
+	door.position=Vector3(0,0,z+0.14)
+	door.configure(world,width)
+	doors[id]=door
+
+func door_record() -> Dictionary:
+	var result: Dictionary={}
+	for id in doors:
+		if is_instance_valid(doors[id]): result[str(id)]=bool(doors[id].open)
+	return result
+
+func restore_doors(record: Dictionary) -> void:
+	for id in doors:
+		doors[id].apply_open(bool(record.get(str(id),true)))
+
+func door_bounds() -> Array:
+	var result: Array=[]
+	for door in doors.values():
+		if is_instance_valid(door): result.append_array(door.nav_rects())
+	return result
 
 static func loot_offset(site_id: int) -> Vector3:
 	if site_id in COMMUNITY.IDS: return COMMUNITY.LOOT_AT

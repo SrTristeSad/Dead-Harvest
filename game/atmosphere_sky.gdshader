@@ -10,6 +10,7 @@ uniform vec3 sun_direction = vec3(0.0,0.5,0.866);
 uniform float sunlight = 1.0;
 uniform float cloud_cover = 0.0;
 uniform float drift = 0.0;
+uniform int detail_level = 1;
 
 float hash2(vec2 p) {
 	return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
@@ -33,7 +34,14 @@ void sky() {
 
 	// A shallow projected layer fades at the horizon instead of stretching into stripes.
 	vec2 p=EYEDIR.xz/max(h+0.28,0.28)*3.6+vec2(drift,drift*0.38);
-	float shape=noise2(p)*0.58+noise2(p*2.13+vec2(13.0,8.0))*0.28+noise2(p*4.37)*0.14;
+	float broad_cloud=noise2(p);
+	float shape=broad_cloud;
+	if (detail_level > 0) {
+		shape=broad_cloud*0.72+noise2(p*2.13+vec2(13.0,8.0))*0.28;
+		if (detail_level == 2) {
+			shape+=0.14*(noise2(p*4.37)-broad_cloud);
+		}
+	}
 	float threshold=mix(0.68,0.31,cloud_cover);
 	float clouds=smoothstep(threshold,threshold+0.16,shape)*smoothstep(0.015,0.18,h);
 	vec3 lit_cloud=cloud_color.rgb*mix(0.76,1.12,smoothstep(0.36,0.78,shape));

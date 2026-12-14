@@ -1,3 +1,7 @@
+# Dead Harvest 0.89.6 — Controles e construção
+
+Botão direito para comer (comida equipada) e beber (mirando a água), menu de construção por B com escolha de peças, materiais e andares, encaixe automático de paredes, alvenaria, metal e parede com janela. Compatível com o pacote de modelos 0.89.2. [Notas da versão](docs/CHANGELOG_0.89.6.md).
+
 # Dead Harvest 0.89.5 — Natação e mergulho
 
 WASD nada, Ctrl mergulha e Espaço retorna à superfície. Oxigênio, dano por afogamento, visão subaquática e braçadas em primeira pessoa. Pacote de modelos 0.89.2 permanece compatível. [Notas da versão](docs/CHANGELOG_0.89.5.md).

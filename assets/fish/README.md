@@ -1,0 +1,7 @@
+# Original fish assets
+
+Optional visual assets belong here. Use individual fish scenes from a licensed original pack (not fishing rods, props or preview meshes). Name selected fish models Fish_01.glb through Fish_08.glb, or use the matching .gltf or .fbx extension with all external textures and buffers preserved. Import them in Godot and retain the source license and credits. The game normalizes their maximum horizontal extent to 0.48 m and expects the forward direction to be -Z. A swim animation is used if its imported clip name contains "swim". Check scale, axes, textures and animation in the editor.
+
+The external Cute Fish Pack archive was not accessible during this change; no mesh or license from it has been copied. No geometric substitute fish are generated. Fishing, stock and cooldowns work independently of the assets.
+
+The population is seeded from the terrain river/lake layout. Up to 32 fish slots are initially available. Each fish swims within its local water region. Caught fish are removed for 240 active simulation seconds; their return represents local replenishment, not a simulated breeding event. Saved cooldowns and phases preserve availability. Older saves initialize the population once when loaded. Cast toward open water from the shore. A bite requires a live fish near the cast and successful catch requires inventory capacity. Fishing time and the rod interaction are unchanged.

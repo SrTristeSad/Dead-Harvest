@@ -101,6 +101,8 @@ var minimap_cadence := PRESENTATION_CADENCE.new()
 var boss_actor
 var mobs: Array = []
 const WILDLIFE = preload("res://game/wildlife_population.gd")
+const FISH_POPULATION = preload("res://game/fish_population.gd")
+var fish_population: Node3D
 var wildlife: Node3D
 var cars: Array = []
 var deposits: Array = []
@@ -438,6 +440,10 @@ func start_match(replica: bool) -> bool:
 				wildlife.call("restore_population",saved.wildlife)
 			else:
 				wildlife.call("initial_population")
+			fish_population=FISH_POPULATION.new()
+			fish_population.set("world",self)
+			add_child(fish_population)
+			fish_population.call("initialize",terrain,map_seed,saved.get("aquatic_fauna",{}))
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()

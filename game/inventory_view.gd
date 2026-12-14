@@ -21,6 +21,8 @@ const VEST_MODEL = preload("res://game/vest_model.gd")
 const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
 var survivor_parent: HBoxContainer
 var survivor_view: SubViewport
+var survivor_art: Node3D
+var survivor_pack_tier: int=-1
 var vest_view: SubViewport
 var vest_preview: VEST_MODEL
 var vest_preview_key: Vector2i = Vector2i(-1,-1)
@@ -601,6 +603,8 @@ func ensure_survivor_preview() -> void:
 		container.queue_free()
 		survivor_view=null
 		return
+	survivor_art=art
+	survivor_pack_tier=-1
 	var animations: Array=art.find_children("*","AnimationPlayer",true,false)
 	if not animations.is_empty():
 		var animator: AnimationPlayer=animations[0]
@@ -625,6 +629,14 @@ func ensure_survivor_preview() -> void:
 	fill_light.rotation_degrees=Vector3(-20,-60,0)
 	fill_light.light_energy=0.7
 	stage.add_child(fill_light)
+
+func refresh_survivor_equipment(own: Dictionary) -> void:
+	if not opened or not is_instance_valid(survivor_art) or not is_instance_valid(survivor_view): return
+	var tier: int=CARRY.pack_tier(own)
+	if survivor_pack_tier==tier: return
+	survivor_pack_tier=tier
+	VISUAL_UPGRADE.show_survivor_pack(survivor_art,tier)
+	survivor_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func make_vest_preview(parent: Control) -> void:
 	var container := SubViewportContainer.new()
@@ -726,6 +738,7 @@ func update_view() -> void:
 	v.backpack=bool(own.backpack)
 	v.backpack_tier=CARRY.pack_tier(own)
 	if opened:
+		refresh_survivor_equipment(own)
 		if is_instance_valid(inventory_craft): inventory_craft.refresh()
 		buttons.backpack.disabled=not v.can_equip or not CARRY.can_upgrade_pack(own)
 		refresh_armor_slot(bool(v.can_equip))

@@ -1,3 +1,7 @@
+# Dead Harvest 0.89.7 — Telhados e acabamento das casas
+
+Telhado modular de duas águas em madeira, pedra ou metal, encaixe assistido nas paredes, janelas com molduras e peitoris e saldo de materiais no menu de construção. [Notas da versão](docs/CHANGELOG_0.89.7.md). O pacote de modelos 0.89.2 continua compatível.
+
 # Dead Harvest 0.89.6 — Controles e construção
 
 Botão direito para comer (comida equipada) e beber (mirando a água), menu de construção por B com escolha de peças, materiais e andares, encaixe automático de paredes, alvenaria, metal e parede com janela. Compatível com o pacote de modelos 0.89.2. [Notas da versão](docs/CHANGELOG_0.89.6.md).

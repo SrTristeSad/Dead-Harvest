@@ -56,5 +56,17 @@ func run() -> void:
 	check(FURNITURE.transfer(pack,water,"water",1,true,NEEDS.CAPACITY)==1 and pack.water==1 and water.water==1,"water deposit conserves resource")
 	check(FURNITURE.recipe_cost("trough_feed")=={"wood":8},"feeder recipe")
 	check(FURNITURE.recipe_cost("trough_water")=={"wood":6,"iron":2},"water trough recipe")
+	var collector: Dictionary={}
+	var partial: float=NEEDS.rain_fill(collector,0.0,1.0,2.0,true,FURNITURE.RAIN_COLLECTOR_CAPACITY,FURNITURE.RAIN_COLLECTOR_RATE)
+	check(is_equal_approx(partial,0.5) and collector.is_empty(),"collector keeps fractional rainfall")
+	partial=NEEDS.rain_fill(collector,partial,1.0,2.0,false,36,0.25)
+	check(is_equal_approx(partial,0.5),"roof blocks rain collector")
+	partial=NEEDS.rain_fill(collector,partial,1.0,2.0,true,36,0.25)
+	check(collector.water==1 and is_zero_approx(partial),"collector adds untreated water")
+	NEEDS.rain_fill(collector,partial,1.0,1000.0,true,36,0.25)
+	check(collector.water==36 and not collector.has("clean_water"),"collector capacity and water quality")
+	var supplies: Dictionary={"alive":true,"wood":8,"iron":4,"cloth":2,"backpack":true,"carry_slots":[]}
+	FURNITURE.CARRY.sync(supplies)
+	check(FURNITURE.craft_item(supplies,"rain_collector").contains("inventário") and supplies.furniture_rain_collector==1,"collector recipe")
 	print("Wildlife nutrition failures: ",failures)
 	quit(1 if failures else 0)

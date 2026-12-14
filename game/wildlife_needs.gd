@@ -36,10 +36,10 @@ static func consume(kind: String,stock: Dictionary) -> bool:
 	if int(stock[key])==0: stock.erase(key)
 	return true
 
-static func rain_fill(stock: Dictionary,partial: float,rain: float,delta: float,exposed: bool) -> float:
-	if int(stock.get("water",0))>=CAPACITY: return 0.0
+static func rain_fill(stock: Dictionary,partial: float,rain: float,delta: float,exposed: bool,capacity: int=CAPACITY,rate: float=RAIN_RATE) -> float:
+	if int(stock.get("water",0))>=capacity: return 0.0
 	if not exposed: return partial
-	var amount: float=partial+clampf(rain,0.0,1.0)*maxf(delta,0.0)*RAIN_RATE
-	var added: int=mini(floori(amount),CAPACITY-int(stock.get("water",0)))
+	var amount: float=partial+clampf(rain,0.0,1.0)*maxf(delta,0.0)*rate
+	var added: int=mini(floori(amount),capacity-int(stock.get("water",0)))
 	if added>0: stock.water=int(stock.get("water",0))+added
-	return 0.0 if int(stock.get("water",0))>=CAPACITY else amount-float(added)
+	return 0.0 if int(stock.get("water",0))>=capacity else amount-float(added)

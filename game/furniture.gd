@@ -4,6 +4,8 @@ const CAPACITY := 240
 const SHELF_CAPACITY := 120
 const DECOR_COSTS := {"table":{"wood":10},"chair":{"wood":6},"shelf":{"wood":14},"sofa":{"wood":12,"hide":4}}
 const LIMIT := 24
+const RAIN_COLLECTOR_CAPACITY := 36
+const RAIN_COLLECTOR_RATE := 0.25
 const POWER = preload("res://game/power.gd")
 const TORCH = preload("res://game/torch_light.gd")
 var torch_phase: float=0.0
@@ -18,8 +20,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","furniture_rain_collector","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","furniture_rain_collector":"Coletor de chuva","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -215,6 +217,8 @@ func interaction_hint(hit: Dictionary) -> String:
 	if index<0 or index>=pieces.size(): return ""
 	var item: Dictionary=pieces[index]
 	var distance: float=survival.world.player.global_position.distance_to(item.at)
+	if item.kind=="rain_collector":
+		return "Coletor de chuva | %d/%d porções de água não tratada\nBotão direito: retirar • Shift + botão direito: depositar" % [int(item.stock.get("water",0)),RAIN_COLLECTOR_CAPACITY] if distance<=3.5 else "Aproxime-se do coletor"
 	if item.kind in ["trough_feed","trough_water"]:
 		var title: String="Cocho" if item.kind=="trough_feed" else "Bebedouro"
 		return "%s | %d/%d porções\nBotão direito: abastecer • Shift + botão direito: retirar" % [title,total(item.stock),NEEDS.CAPACITY] if distance<=3.5 else "Aproxime-se: "+title
@@ -317,6 +321,7 @@ func piece_size(kind: String) -> Vector3:
 		"lamp": return Vector3(0.38,2.2,0.38)
 		"sprinkler": return Vector3(0.48,0.85,0.48)
 		"trough_feed","trough_water": return Vector3(1.65,0.65,0.85)
+		"rain_collector": return FURNITURE_ART.SIZES[kind]
 	return Vector3(0.95,0.48,1.8)
 
 func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> void:
@@ -372,6 +377,12 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 		node.add_child(head)
 		head.position.y=0.76
 		w.box(head,Vector3.ZERO,Vector3(0.48,0.12,0.12),Color("4b99a8"))
+	elif kind=="rain_collector":
+		FURNITURE_ART.attach(node,kind)
+		var gauge: Node3D=w.box(node,Vector3(0.32,0.63,-0.49),Vector3(0.10,0.58,0.035),Color("333b40"))
+		gauge.name="RainGauge"
+		var level: Node3D=w.box(node,Vector3(0.32,0.36,-0.515),Vector3(0.075,0.52,0.025),Color("8ab8cd"))
+		level.name="RainLevel"
 	elif kind in ["trough_feed","trough_water"]:
 		var color: Color=Color("987044") if kind=="trough_feed" else Color("697f85")
 		w.box(node,Vector3(0,0.19,0),Vector3(1.6,0.18,0.8),color.darkened(0.2))
@@ -398,11 +409,13 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	node.add_child(label)
 	label.hide()
 	var clean := clean_stock(stock)
+	if kind=="rain_collector": clean={"water":clampi(int(clean.get("water",0)),0,RAIN_COLLECTOR_CAPACITY)}
 	if kind in ["trough_feed","trough_water"]:
 		for key in clean.keys():
 			if not NEEDS.accepts(kind,str(key)): clean.erase(key)
 	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":kind!="torch","label":label,"body":body,"turn":posmod(turn,4),"bounds":footprint(at,size,turn),"rain_fill":0.0})
 	if kind in ["trough_feed","trough_water"]: update_trough(pieces.back())
+	if kind=="rain_collector": update_rain_collector(pieces.back())
 	w.navigation_dirty=true
 
 # Contextual E only interacts with an existing piece; it never places furniture.
@@ -422,6 +435,7 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 		"table": w.message(str(LABELS["furniture_"+kind])+" | Móvel decorativo. F4 desmonta.")
 		"chair","sofa": survival.begin_rest(item)
 		"trough_feed","trough_water": use_trough(item,alternate)
+		"rain_collector": use_rain_collector(item,alternate)
 		"generator","lamp","sprinkler": use_power(index)
 		"torch":
 			var was_lit: bool=TORCH.burning(item)
@@ -474,6 +488,7 @@ static func recipe_cost(kind: String) -> Dictionary:
 		"furnace": return {"stone":20}
 		"trough_feed": return {"wood":8}
 		"trough_water": return {"wood":6,"iron":2}
+		"rain_collector": return {"wood":8,"iron":4,"cloth":2}
 		"torch": return {"wood":3,"stone":2}
 	return {}
 
@@ -727,7 +742,7 @@ func dismantle() -> void:
 	if item.kind=="furnace": pack.stone=int(pack.get("stone",0))+10
 	elif item.kind in ["generator","lamp","sprinkler"]:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
-	elif item.kind in ["trough_feed","trough_water","torch"] or DECOR_COSTS.has(item.kind):
+	elif item.kind in ["trough_feed","trough_water","rain_collector","torch"] or DECOR_COSTS.has(item.kind):
 		for key in recipe_cost(item.kind): pack[key]=int(pack.get(key,0))+floori(float(recipe_cost(item.kind)[key])/2.0)
 		if pack.has("carry_slots"): CARRY.sync(pack)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
@@ -1108,15 +1123,15 @@ func record() -> Dictionary:
 	var saved: Array=[]
 	for item in pieces:
 		var row: Array=[item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output,item.get("smelt_kind","iron"),item.get("fuel_left",0.0),item.get("enabled",true),int(item.get("turn",0))]
-		if item.kind=="trough_water": row.append(float(item.get("rain_fill",0.0)))
+		if item.kind in ["trough_water","rain_collector"]: row.append(float(item.get("rain_fill",0.0)))
 		saved.append(row)
 	return {"pieces":saved,"bed":active_bed}
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
-		if item.size()>=3 and (item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water","torch"] or DECOR_COSTS.has(item[0])) and pieces.size()<LIMIT:
+		if item.size()>=3 and (item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water","rain_collector","torch"] or DECOR_COSTS.has(item[0])) and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2],posmod(int(item[8]),4) if item.size()>8 else 0)
-			if item[0]=="trough_water" and item.size()>9: pieces.back().rain_fill=clampf(float(item[9]),0.0,0.999999)
+			if item[0] in ["trough_water","rain_collector"] and item.size()>9: pieces.back().rain_fill=clampf(float(item[9]),0.0,0.999999)
 			if item[0]=="furnace" and item.size()>=5:
 				pieces.back().smelt_left=clampf(float(item[3]),0.0,18.0)
 				pieces.back().smelt_output=clampi(int(item[4]),0,5)
@@ -1153,6 +1168,26 @@ func use_trough(item: Dictionary,alternate: bool=false) -> void:
 	w.message("Porção retirada" if alternate else "Porção depositada")
 	w.refresh()
 
+func update_rain_collector(item: Dictionary) -> void:
+	var level: Node3D=item.node.get_node_or_null("RainLevel")
+	if is_instance_valid(level):
+		var fraction: float=clampf(float(item.stock.get("water",0))/RAIN_COLLECTOR_CAPACITY,0.0,1.0)
+		level.visible=fraction>0.0
+		level.scale.y=maxf(0.001,fraction)
+		level.position.y=0.37+0.26*fraction
+
+func use_rain_collector(item: Dictionary,deposit: bool=false) -> void:
+	var w=survival.world
+	var pack: Dictionary=w.rules.living("local")
+	var moved: int=transfer(pack,item.stock,"water",1,deposit,RAIN_COLLECTOR_CAPACITY)
+	if moved<=0:
+		w.message("Sem espaço ou água não tratada disponível")
+		return
+	update_rain_collector(item)
+	if is_instance_valid(w.inventory): w.inventory.apply_selected()
+	w.message("Água depositada" if deposit else "Água não tratada retirada")
+	w.refresh()
+
 func tick_troughs(dt: float) -> void:
 	trough_clock+=dt
 	if trough_clock<1.0: return
@@ -1162,12 +1197,17 @@ func tick_troughs(dt: float) -> void:
 	var rain: float=float(w.weather_state.get("rain",0.0))
 	if rain<=0.0: return
 	for item in pieces:
-		if item.kind!="trough_water" or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
-		var origin: Vector3=item.at+Vector3.UP*0.75
+		if item.kind not in ["trough_water","rain_collector"] or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
+		var collector: bool=item.kind=="rain_collector"
+		var origin: Vector3=item.at+Vector3.UP*(1.50 if collector else 0.75)
 		var ray:=PhysicsRayQueryParameters3D.create(origin,origin+Vector3.UP*30.0,1|4|8,[item.body.get_rid()])
 		var exposed: bool=w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
-		item.rain_fill=NEEDS.rain_fill(item.stock,float(item.get("rain_fill",0.0)),rain,elapsed,exposed)
-		update_trough(item)
+		if collector:
+			item.rain_fill=NEEDS.rain_fill(item.stock,float(item.get("rain_fill",0.0)),rain,elapsed,exposed,RAIN_COLLECTOR_CAPACITY,RAIN_COLLECTOR_RATE)
+			update_rain_collector(item)
+		else:
+			item.rain_fill=NEEDS.rain_fill(item.stock,float(item.get("rain_fill",0.0)),rain,elapsed,exposed)
+			update_trough(item)
 
 func placement_error(kind: String,precrafted: bool) -> String:
 	if not precrafted: return recipe_error(kind)

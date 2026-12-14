@@ -56,7 +56,8 @@ static func catalogue() -> Array[Dictionary]:
 		row("medkit","Kit médico","medkit","food",MEDICAL.MEDKIT_COST,true),
 		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler")),
 		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
-		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water"))
+		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water")),
+		row("place_rain_collector","Coletor de chuva","rain_collector","base",FURNITURE.recipe_cost("rain_collector"))
 	]
 	for kind in FURNITURE.DECOR_COSTS:
 		result.append(row("place_"+str(kind),str(FURNITURE.LABELS["furniture_"+kind]),"furniture_"+str(kind),"base",FURNITURE.recipe_cost(kind)))
@@ -334,6 +335,7 @@ func refresh() -> void:
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
+	if selected=="place_rain_collector": lines.append("Armazena 36 porções de água não tratada. Instale ao ar livre para captar chuva.")
 	if selected=="cook_water": lines.append("Transforma 1 porção de água não tratada em água potável para transportar.")
 	if selected=="medkit": lines.append("Recupera até 45 de vida e interrompe o sangramento em 3 s. Equipe e use botão direito.")
 	if selected=="bandage": lines.append("Recupera até 18 de vida e reduz 1 grau de sangramento em 1,8 s. Equipe e use botão direito.")

@@ -13,6 +13,7 @@ const COMMUNITY = preload("res://game/community_sites.gd")
 const HOUSES = preload("res://game/rural_houses.gd")
 const SITE_DOOR = preload("res://game/site_door.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
+const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada","Casa rural abandonada","Residencia da fazenda","Posto de combustivel abandonado","Escola rural abandonada"]
 const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6},{"food":4,"wood":4,"seed_carrot":2},{"food":3,"seed_greens":3,"seed_tomato":2,"wood":4},{"fuel":8,"iron":8,"food":2},{"wood":10,"food":4,"seed_greens":2}]
 const SITE_XP := [25,25,25,30,35,40,30,35,30,25,25,35,30]
@@ -193,7 +194,12 @@ static func loot_offset(site_id: int) -> Vector3:
 	if site_id in COMMUNITY.IDS: return COMMUNITY.LOOT_AT
 	return HOUSES.LOOT_AT if site_id in HOUSES.IDS else Vector3(0,0,0.5)
 
+static func cache_plan(site_id: int) -> Array[Dictionary]:
+	return SITE_SUPPLIES.plan(site_id,reward_for(site_id),loot_offset(site_id))
+
 func spawn_site_loot() -> void:
 	for site in sites:
-		var crate: Node3D=world.spawn_loot_crate(site.at+loot_offset(int(site.id)),reward_for(int(site.id)),0.0,true)
-		crate.set_meta("site_id",int(site.id))
+		var id: int=int(site.id)
+		for cache in cache_plan(id):
+			var crate: Node3D=world.spawn_loot_crate(site.at+cache.at,cache.loot,0.0,true,str(cache.kind))
+			crate.set_meta("site_id",id)

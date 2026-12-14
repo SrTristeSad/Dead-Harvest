@@ -754,7 +754,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
 	var loot: Array=[]
 	for crate in world.loot_crates:
-		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1),crate.get_meta(EVENTS.META,-1)])
+		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1),crate.get_meta(EVENTS.META,-1),crate.get_meta(SETTLEMENT.SITE_SUPPLIES.META,"")])
 	var at: Vector3=world.player.position
 	if is_instance_valid(world.player.car):
 		# Restore on foot at a safe clearing instead of inside the parked car.
@@ -834,7 +834,8 @@ func restore(record: Dictionary) -> void:
 	for item in record.loot:
 		var items: Dictionary=item[1].duplicate(true)
 		if not record.get("vehicles_019",false) and bool(item[3]): items.fuel=2
-		var crate: Node3D=world.spawn_loot_crate(item[0],items,float(item[2]),bool(item[3]))
+		var cache_kind: String=str(item[6]) if item.size()>6 else ""
+		var crate: Node3D=world.spawn_loot_crate(item[0],items,float(item[2]),bool(item[3]),cache_kind)
 		if item.size()>4 and int(item[4])>=0: crate.set_meta("site_id",int(item[4]))
 		if item.size()>5 and int(item[5]) in exploration_events.activated: exploration_events.mark_crate(crate,int(item[5]))
 	if not record.get("minerals_011",false): world.spawn_coal_deposits()

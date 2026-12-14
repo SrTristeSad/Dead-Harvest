@@ -339,6 +339,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	return {"kind":kind,"amount":amount,"left":left-amount,"dropped":excess}
 
 const LOOT = preload("res://game/loot.gd")
+const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const VEST_MODEL = preload("res://game/vest_model.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
@@ -2299,12 +2300,16 @@ func refresh_interaction_hint() -> void:
 		if nearby.has_meta("exploration_event_id"): heading="Esconderijo"
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var index: int=int(nearby.get_meta("site_id"))
-			if index>=0 and index<survival.SETTLEMENT.SITE_NAMES.size(): heading=str(survival.SETTLEMENT.SITE_NAMES[index])
+			if index>=0 and index<survival.SETTLEMENT.SITE_NAMES.size():
+				heading=str(survival.SETTLEMENT.SITE_NAMES[index])
+				if nearby.has_meta(SITE_SUPPLIES.META): heading+=" • "+SITE_SUPPLIES.label(str(nearby.get_meta(SITE_SUPPLIES.META)))
 		interaction_hint.text=heading+"\nBotão direito • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
-			if not keys.is_empty(): interaction_hint.text+=" | Projeto de fabricação"
+			var caches: int=SITE_SUPPLIES.count_remaining(loot_crates,site_id)
+			if caches>1: interaction_hint.text+=" | %d esconderijos restantes no local" % caches
+			if not keys.is_empty() and site_id not in survival.recovered_sites: interaction_hint.text+=" | Projeto ao concluir o local"
 		return
 	if target.get("kind")=="vehicle":
 		var car: Node3D=target.node
@@ -3789,7 +3794,7 @@ func refresh_loose_drop(crate: Node3D) -> void:
 		prop.position=Vector3((-0.25+displayed*0.5) if has_equipment or payload.size()>1 else 0.0,0.12,0.24 if has_equipment else 0.0)
 		displayed+=1
 
-func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false) -> Node3D:
+func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false,cache_kind: String="") -> Node3D:
 	var crate := Node3D.new()
 	add_child(crate)
 	crate.global_position=at
@@ -3798,16 +3803,27 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	crate.set_meta("loot",LOOT.ground_contents(items) if rules.survival_mode else LOOT.contents(items))
 	crate.set_meta("expiry",expiry)
 	crate.set_meta("supply",supply)
+	if supply and SITE_SUPPLIES.valid_kind(cache_kind): crate.set_meta(SITE_SUPPLIES.META,cache_kind)
 	loot_crates.append(crate)
 	if not network.dedicated:
 		if loose_drop(crate):
 			refresh_loose_drop(crate)
 			return crate
-		if model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
+		var display: Node3D
+		if crate.has_meta(SITE_SUPPLIES.META):
+			display=model(crate,str(SITE_SUPPLIES.MODELS[cache_kind]),Vector3.ZERO,0.46,0.60)
+			if is_instance_valid(display):
+				display.name="SiteSupplyArt"
+				display.set_meta("source_model",SITE_SUPPLIES.MODELS[cache_kind])
+				var dimensions: Vector3=display.get_meta("model_size",Vector3(0.6,0.46,0.6))
+				var shrink: float=minf(1.0,0.54/maxf(dimensions.y,0.001))
+				display.scale*=shrink
+				display.set_meta("model_size",dimensions*shrink)
+		if not is_instance_valid(display) and model(crate,"res://assets/blaster/crate-small.glb",Vector3.ZERO,0.46)==null:
 			box(crate,Vector3(0,0.23,0),Vector3(0.65,0.46,0.50),Color("a17c46"))
 		refresh_loot_vest(crate)
 		var label := Label3D.new()
-		label.text="SUPRIMENTOS" if supply else ("ITENS" if items.has("equipment") else "RECURSOS")
+		label.text=SITE_SUPPLIES.label(cache_kind).to_upper() if crate.has_meta(SITE_SUPPLIES.META) else ("SUPRIMENTOS" if supply else ("ITENS" if items.has("equipment") else "RECURSOS"))
 		label.position=Vector3(0,0.78,0)
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size=28
@@ -3938,11 +3954,20 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 		crate.set_meta("loot",remaining)
 		refresh_loot_vest(crate)
 		return "+ " + LOOT.describe(taken)+(" | restante no chão" if loose_drop(crate) else " | restante na caixa")
-	if rules.survival_mode and (bool(crate.get_meta("supply")) or float(crate.get_meta("expiry"))>0): rules.gain(state,5,0)
-	# Remove synchronously from the authority list before another request runs.
+	# All caches belonging to a site share the original single reward and XP.
+	# Generic supply/death crates retain their existing independent bonus.
 	var site_feedback: String=""
 	if is_instance_valid(survival) and crate.has_meta("site_id"):
-		site_feedback=survival.on_site_recovered(int(crate.get_meta("site_id")))
+		var site_id: int=int(crate.get_meta("site_id"))
+		var remaining_caches: int=SITE_SUPPLIES.count_remaining(loot_crates,site_id,crate)
+		if remaining_caches>0:
+			site_feedback=" | Restam %d esconderijo(s) no local" % remaining_caches
+		elif site_id>=0 and site_id<survival.settlement.sites.size() and site_id not in survival.recovered_sites:
+			rules.gain(state,5,0)
+			site_feedback=survival.on_site_recovered(site_id)
+	elif rules.survival_mode and (bool(crate.get_meta("supply")) or float(crate.get_meta("expiry"))>0):
+		rules.gain(state,5,0)
+	# Remove synchronously from the authority list before another request runs.
 	discard_loot(crate)
 	return "+ " + LOOT.describe(taken)+site_feedback
 

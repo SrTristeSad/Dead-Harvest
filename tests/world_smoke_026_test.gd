@@ -168,9 +168,24 @@ func run() -> void:
 		for crate in world.loot_crates:
 			if int(crate.get_meta("site_id",-1))==int(site.id):
 				cache_count+=1
-				check(crate.position.distance_to(at+world.survival.SETTLEMENT.COMMUNITY.LOOT_AT)<0.1,"community cache accessible position")
-		check(cache_count==1,"one reward cache per new site")
+				var planned: Array[Dictionary]=world.survival.SETTLEMENT.cache_plan(int(site.id))
+				var slot: Dictionary={}
+				for cache in planned:
+					if cache.kind==crate.get_meta(world.SITE_SUPPLIES.META,""): slot=cache
+				check(not slot.is_empty() and crate.position.distance_to(at+slot.get("at",Vector3.INF))<0.1,"themed community cache accessible position")
+		check(cache_count==2,"two distinct finite caches per new site")
 	check(community_count==2,"both community buildings present on smoke seed")
+	for site in world.survival.settlement.sites:
+		var budget: Dictionary={}
+		var cache_count: int=0
+		for crate in world.loot_crates:
+			if int(crate.get_meta("site_id",-1))!=int(site.id): continue
+			cache_count+=1
+			check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"themed site cache uses original model")
+			for key in crate.get_meta("loot",{}):
+				budget[key]=int(budget.get(key,0))+int(crate.get_meta("loot")[key])
+		check(cache_count==2 and budget==world.survival.SETTLEMENT.reward_for(int(site.id)),"world site cache budget is unchanged")
+	check(world.loot_crates.size()<world.LOOT.MAX_CRATES,"finite caches leave space for player drops")
 	check(is_instance_valid(world.player.hand_rig), "first-person hand rig created during gameplay")
 	check(not world.player.hand_rig.left_hand.visible, "initial tool uses one-hand pose")
 
@@ -579,6 +594,14 @@ func run() -> void:
 	world.player.position=resting_at
 	world.player.velocity=Vector3.ZERO
 	world.refresh()
+	# Record a partially looted themed container; recovery must keep the exact remainder.
+	var partial_cache: Dictionary={}
+	for crate in world.loot_crates:
+		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!="fuel": continue
+		partial_cache={"at":crate.position,"kind":"fuel","loot":{"fuel":1}}
+		crate.set_meta("loot",partial_cache.loot)
+		break
+	check(not partial_cache.is_empty(),"partially collected cache fixture exists")
 	player_state.furniture_bed=1
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
@@ -621,6 +644,13 @@ func run() -> void:
 	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	check(world.survival.settlement.sites==expected_site_records,"community coordinates preserved after reload")
+	var restored_cache_count: int=0
+	for crate in world.loot_crates:
+		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!=partial_cache.get("kind",""): continue
+		restored_cache_count+=1
+		check(crate.position.is_equal_approx(partial_cache.at) and crate.get_meta("loot")==partial_cache.loot,"partially emptied themed cache restored exactly")
+		check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"themed model restored from saved kind")
+	check(restored_cache_count==1,"no regenerated or duplicated cache on reload")
 	if site_door_id>=0:
 		check(not world.survival.settlement.doors[site_door_id].open,"closed abandoned entry restored")
 		check(world.survival.settlement.door_record()==saved.get("site_doors",{}),"site door states preserved")

@@ -12,6 +12,7 @@ const MIN_SCHEMA := 9
 const MAX_SCHEMA := 21
 const WILDLIFE_STATE = preload("res://game/wildlife_state.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
+const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 
 static func paths() -> Array[String]:
 	return [SAVE,TEMP,WRITING,BACKUP]
@@ -79,6 +80,7 @@ static func valid_record(record: Variant) -> bool:
 		if not item is Array or item.size()!=2 or not point(item[0]) or item[1] not in ["ore","coal","copper"]: return false
 	for item in record.loot:
 		if not item is Array or item.size()<4 or not point(item[0]) or not item[1] is Dictionary or not number(item[2]) or not item[3] is bool: return false
+		if item.size()>6 and (not item[6] is String or (item[6]!="" and (not item[3] or not SITE_SUPPLIES.valid_kind(item[6])))): return false
 	for item in record.get("traps",[]):
 		if not item is Array or item.size()<2 or not point(item[0]): return false
 	for value in record.get("site_doors",{}).values():

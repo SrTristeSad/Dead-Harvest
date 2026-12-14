@@ -49,6 +49,8 @@ var cover_exclusion := COVER_EXCLUSION.new()
 var cover_exclusion_clock: float=0.0
 const TERRAIN = preload("res://game/terrain.gd")
 const WATER_APPEARANCE = preload("res://game/water_appearance.gd")
+const AQUATIC_COVER = preload("res://game/aquatic_cover.gd")
+var aquatic_cover: Node3D
 var water_surface_material: ShaderMaterial
 var terrain := TERRAIN.new()
 var map_texture: ImageTexture
@@ -1018,6 +1020,7 @@ func set_graphics_quality(value: int) -> void:
 func apply_graphics() -> void:
 	GRAPHICS.apply_surface_detail(terrain_surface_material,daylight_sky,graphics_quality)
 	GRAPHICS.apply_cover(ground_cover,graphics_quality)
+	AQUATIC_COVER.apply_quality(aquatic_cover,graphics_quality)
 	update_vegetation_contact(0.0)
 	for shrub in cosmetic_shrubs:
 		GRAPHICS.apply_shrub(shrub,graphics_quality)
@@ -1156,6 +1159,11 @@ func make_water_surface() -> void:
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 	water.position.y=TERRAIN.WATER_Y
+	aquatic_cover=Node3D.new()
+	aquatic_cover.name="AquaticCover"
+	add_child(aquatic_cover)
+	AQUATIC_COVER.populate(aquatic_cover,terrain,map_seed)
+	AQUATIC_COVER.apply_quality(aquatic_cover,graphics_quality)
 	update_water_appearance()
 
 func update_water_appearance() -> void:
@@ -1166,6 +1174,7 @@ func update_water_appearance() -> void:
 		if value is Color: sky=value
 	var state: Dictionary=WATER_APPEARANCE.sample(map_seed,daylight_elapsed,weather_state,ambient_sun_energy,sky,graphics_quality)
 	WATER_APPEARANCE.apply(water_surface_material,state)
+	AQUATIC_COVER.apply_weather(aquatic_cover,state)
 
 func mark_solid(center: Vector3, size: Vector3) -> void:
 	building_bounds.append(Rect2(Vector2(center.x-size.x/2,center.z-size.z/2),Vector2(size.x,size.z)))

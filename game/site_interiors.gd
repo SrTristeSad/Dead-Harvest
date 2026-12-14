@@ -1,9 +1,17 @@
 extends RefCounted
-## Authored interior layouts for new worlds. Furniture is scenery, not storage.
+## Authored interiors. Selected original fixtures can contain finite site supplies.
 ## Dimensions are fixed envelopes used by collision and navigation, independent of assets.
 const CABINS := [0,1,2,3,8]
 const ASSET_ROOT := "res://assets/furniture/"
 const PROP_ROOT := "res://assets/survival/"
+const FIXTURE_LABELS := {
+	"desk.glb":"Gavetas da mesa",
+	"bookcaseOpen.glb":"Estante",
+	"cardboardBoxClosed.glb":"Caixa de papelão",
+	"kitchenCabinet.glb":"Armário",
+	"kitchenFridge.glb":"Geladeira",
+	"table.glb":"Mesa de suprimentos"
+}
 
 static func entry(asset: String, x: float, z: float, size: Vector3, prop: String="") -> Dictionary:
 	return {"asset":asset,"at":Vector3(x,0.08,z),"size":size,"prop":prop}
@@ -31,15 +39,23 @@ static func render(world, parent: Node3D, site_id: int) -> void:
 	render_items(world,parent,furniture(site_id))
 
 static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> void:
-	for item in items:
+	for index in range(items.size()):
+		var item: Dictionary=items[index]
 		var at: Vector3=item.at
 		var size: Vector3=item.size
 		# Same solid/navigation bounds in headless and graphical sessions.
+		# Parent original art to its existing collision body so the exact
+		# surface hit can select and highlight the actual fixture.
 		var center := at+Vector3.UP*size.y*0.5
-		world.collider(parent,center,size)
+		var body: StaticBody3D=world.collider(parent,center,size)
+		body.name="SiteFixture_%d" % index
+		body.set_meta("site_fixture_index",index)
+		if FIXTURE_LABELS.has(item.asset):
+			body.set_meta("site_fixture_label",FIXTURE_LABELS[item.asset])
 		world.mark_solid(parent.position+center,size)
 		if world.network.dedicated: continue
-		var model: Node3D=world.model(parent,ASSET_ROOT+str(item.asset),at,size.y)
+		var base: Vector3=Vector3.DOWN*size.y*0.5
+		var model: Node3D=world.model(body,ASSET_ROOT+str(item.asset),base,size.y)
 		if is_instance_valid(model):
 			var dimensions: Vector3=model.get_meta("model_size",size)
 			# Uniformly shrink to the reserved footprint; never intrude into the aisle.
@@ -47,6 +63,6 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 			model.scale*=factor
 			# Keep the surface prop on the actual scaled model, not the invisible envelope.
 			if not str(item.prop).is_empty():
-				world.model(parent,PROP_ROOT+str(item.prop),at+Vector3.UP*dimensions.y*factor,0.25,0.30)
+				world.model(body,PROP_ROOT+str(item.prop),base+Vector3.UP*dimensions.y*factor,0.25,0.30)
 		else:
-			world.box(parent,center,size,Color("716554"))
+			world.box(body,Vector3.ZERO,size,Color("716554"))

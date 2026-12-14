@@ -181,7 +181,11 @@ func run() -> void:
 		for crate in world.loot_crates:
 			if int(crate.get_meta("site_id",-1))!=int(site.id): continue
 			cache_count+=1
-			check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"themed site cache uses original model")
+			var fixture: StaticBody3D=world.SITE_SUPPLIES.linked_body(crate)
+			if is_instance_valid(fixture):
+				check(fixture.find_children("*","MeshInstance3D",true,false).size()>0 and crate.get_child_count()==0,"cache uses existing fixture art without a duplicate model")
+				check(world.SITE_SUPPLIES.linked_cache(fixture,world.loot_crates)==crate,"fixture points to single authoritative cache")
+			else: check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"ground site cache uses original model")
 			for key in crate.get_meta("loot",{}):
 				budget[key]=int(budget.get(key,0))+int(crate.get_meta("loot")[key])
 		check(cache_count==2 and budget==world.survival.SETTLEMENT.reward_for(int(site.id)),"world site cache budget is unchanged")
@@ -598,7 +602,7 @@ func run() -> void:
 	var partial_cache: Dictionary={}
 	for crate in world.loot_crates:
 		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!="fuel": continue
-		partial_cache={"at":crate.position,"kind":"fuel","loot":{"fuel":1}}
+		partial_cache={"at":crate.position,"kind":"fuel","loot":{"fuel":1},"fixture":int(crate.get_meta(world.SITE_SUPPLIES.FIXTURE_META,-1))}
 		crate.set_meta("loot",partial_cache.loot)
 		break
 	check(not partial_cache.is_empty(),"partially collected cache fixture exists")
@@ -649,7 +653,8 @@ func run() -> void:
 		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!=partial_cache.get("kind",""): continue
 		restored_cache_count+=1
 		check(crate.position.is_equal_approx(partial_cache.at) and crate.get_meta("loot")==partial_cache.loot,"partially emptied themed cache restored exactly")
-		check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"themed model restored from saved kind")
+		var fixture: StaticBody3D=world.SITE_SUPPLIES.linked_body(crate)
+		check(is_instance_valid(fixture) and int(fixture.get_meta("site_fixture_index",-1))==int(partial_cache.fixture),"partially looted cache restored on original fixture")
 	check(restored_cache_count==1,"no regenerated or duplicated cache on reload")
 	if site_door_id>=0:
 		check(not world.survival.settlement.doors[site_door_id].open,"closed abandoned entry restored")
@@ -701,6 +706,31 @@ func run() -> void:
 		await physics_frame
 	await process_frame
 	check(world.player.global_position.is_finite() and world.rules.living("local").size() > 0, "restored world continues simulating")
+	# Real ray, actual inventory transfer, empty fixture and one-time award.
+	var fixture: StaticBody3D=world.survival.settlement.fixture_body(0,int(partial_cache.fixture))
+	check(is_instance_valid(fixture),"restored original workshop desk exists")
+	if is_instance_valid(fixture):
+		world.player.set_physics_process(false)
+		var state: Dictionary=world.rules.living("local")
+		# Free one physical slot; leave all other saved checks above unaffected.
+		for key in world.RULES.CARRY.LIMITS: state[key]=0
+		state.tools=[]
+		state.owned_weapons=[]
+		state.carry_slots=[]
+		state.carry_stacks={}
+		world.RULES.CARRY.sync(state)
+		var site_at: Vector3=world.survival.settlement.sites[0].at
+		world.player.global_position=site_at+Vector3(-0.28,0.9,-1.65)
+		world.player.rotation=Vector3.ZERO
+		world.player.camera.look_at(fixture.global_position,Vector3.UP)
+		var aimed: Dictionary=world.local_interaction_target()
+		check(aimed.get("kind")=="loot" and aimed.get("highlight")==fixture,"aiming at actual solid desk resolves its finite cache")
+		var xp_before: int=int(state.xp)
+		var picked: String=world.collect_loot(world.player,"local")
+		check(picked.begins_with("+") and int(state.get("fuel",0))==1,"collecting desk gives only saved remaining fuel")
+		check(int(state.xp)==xp_before and 0 not in world.survival.recovered_sites,"secondary cache alone cannot award site completion")
+		check(is_instance_valid(fixture) and world.local_interaction_target().get("kind")=="site_fixture","empty desk remains physically present")
+		check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("fuel",0))==1,"empty desk cannot duplicate loot")
 	world.free()
 	await process_frame
 	print("World smoke 0.26 checks: ", checks, "; failures: ", failures)

@@ -2,6 +2,10 @@ extends RefCounted
 ## Finite, themed containers. Splitting the original reward never adds resources.
 ## Layouts and actual contents are saved by the existing loot authority.
 const META := "site_cache_kind"
+const FIXTURE_META := "site_fixture_index"
+# Exactly one secondary cache is assigned to an existing authored fixture.
+# Indices refer to the stable ordering in site_interiors/rural_houses/community_sites.
+const FIXTURE_SLOTS := {0:0,1:0,2:1,3:2,8:2,9:3,10:2,11:0,12:0}
 const MODELS := {
 	"materials":"res://assets/furniture/cardboardBoxClosed.glb",
 	"fuel":"res://assets/survival/GasCan.fbx",
@@ -70,3 +74,16 @@ static func count_remaining(crates: Array,site_id: int,excluding: Variant=null) 
 		if not is_instance_valid(crate) or not crate is Node3D or crate.is_queued_for_deletion() or crate==excluding: continue
 		if int(crate.get_meta("site_id",-1))==site_id and not crate.get_meta("loot",{}).is_empty(): count+=1
 	return count
+
+static func linked_body(crate: Node3D) -> StaticBody3D:
+	if not is_instance_valid(crate) or not crate.has_meta("site_fixture_body"): return null
+	var body: Variant=crate.get_meta("site_fixture_body")
+	if not is_instance_valid(body) or not body is StaticBody3D or body.is_queued_for_deletion(): return null
+	return body
+
+static func linked_cache(body: Node3D,crates: Array) -> Node3D:
+	if not is_instance_valid(body) or not body.has_meta("site_fixture_cache"): return null
+	var crate: Variant=body.get_meta("site_fixture_cache")
+	if not is_instance_valid(crate) or not crate is Node3D or crate.is_queued_for_deletion() or crate not in crates: return null
+	if linked_body(crate)!=body or crate.get_meta("loot",{}).is_empty(): return null
+	return crate

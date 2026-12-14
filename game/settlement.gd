@@ -34,6 +34,7 @@ static func xp_for(id: int) -> int:
 	return int(SITE_XP[id]) if id>=0 and id<SITE_XP.size() else 0
 var sites: Array[Dictionary]=[]
 var doors: Dictionary={}
+var planned_layout: int=LEGACY_LAYOUT
 var world
 
 func part(parent: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
@@ -144,6 +145,7 @@ func render_site(node: Node3D, index: int, layout_version: int=LEGACY_LAYOUT) ->
 		world.box(node,Vector3(0,2.62,2.63),Vector3(1.6,0.26,0.08),Color("b6a36d"))
 
 func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
+	planned_layout=layout_version
 	sites=choose_sites(world.terrain,seed_value,layout_version)
 	for site in sites:
 		world.spawn_exclusions.append(site.area)
@@ -194,12 +196,36 @@ static func loot_offset(site_id: int) -> Vector3:
 	if site_id in COMMUNITY.IDS: return COMMUNITY.LOOT_AT
 	return HOUSES.LOOT_AT if site_id in HOUSES.IDS else Vector3(0,0,0.5)
 
-static func cache_plan(site_id: int) -> Array[Dictionary]:
-	return SITE_SUPPLIES.plan(site_id,reward_for(site_id),loot_offset(site_id))
+static func interior_items(site_id: int,layout: int=COMMUNITY_LAYOUT) -> Array[Dictionary]:
+	if layout>=COMMUNITY_LAYOUT and site_id in COMMUNITY.IDS: return COMMUNITY.furniture(site_id)
+	if layout>=RESIDENTIAL_LAYOUT and site_id in HOUSES.IDS: return HOUSES.furniture(site_id)
+	if layout>=INTERIOR_LAYOUT and site_id in INTERIORS.CABINS: return INTERIORS.furniture(site_id)
+	return []
+
+static func cache_plan(site_id: int,layout: int=COMMUNITY_LAYOUT) -> Array[Dictionary]:
+	var plan: Array[Dictionary]=SITE_SUPPLIES.plan(site_id,reward_for(site_id),loot_offset(site_id))
+	var slot: int=int(SITE_SUPPLIES.FIXTURE_SLOTS.get(site_id,-1))
+	var items: Array[Dictionary]=interior_items(site_id,layout)
+	if plan.size()==2 and slot>=0 and slot<items.size() and INTERIORS.FIXTURE_LABELS.has(items[slot].asset):
+		plan[1].at=items[slot].at
+		plan[1].fixture=slot
+	return plan
+
+func fixture_body(site_id: int,slot: int) -> StaticBody3D:
+	if site_id<0 or site_id>=sites.size() or slot<0: return null
+	var body: Node=world.get_node_or_null("ExplorationSite_%d/SiteFixture_%d" % [site_id,slot])
+	if not is_instance_valid(body) or not body is StaticBody3D or not body.has_meta("site_fixture_label"): return null
+	return body
 
 func spawn_site_loot() -> void:
 	for site in sites:
 		var id: int=int(site.id)
-		for cache in cache_plan(id):
-			var crate: Node3D=world.spawn_loot_crate(site.at+cache.at,cache.loot,0.0,true,str(cache.kind))
+		for cache in cache_plan(id,planned_layout):
+			var body: StaticBody3D=fixture_body(id,int(cache.get("fixture",-1))) if world.rules.survival_mode else null
+			var at: Vector3=site.at+cache.at
+			# A missing fixture (legacy layout, incomplete asset) keeps the
+			# same finite payload in its original accessible ground cache.
+			if cache.has("fixture") and not is_instance_valid(body):
+				at=site.at+SITE_SUPPLIES.secondary_offset(id)
+			var crate: Node3D=world.spawn_loot_crate(at,cache.loot,0.0,true,str(cache.kind),body)
 			crate.set_meta("site_id",id)

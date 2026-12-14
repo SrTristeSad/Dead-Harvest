@@ -2060,6 +2060,9 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		message(collect_loot(player,"local"))
 		refresh()
 		return true
+	if kind=="site_fixture":
+		message("Nada para recolher neste móvel." if target.get("close",false) else "Aproxime-se do móvel.")
+		return true
 	if kind=="vehicle":
 		if alternate: survival.furniture.open_vehicle()
 		else: toggle_car()
@@ -2225,6 +2228,7 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 	for crate in loot_crates:
 		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
 		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
+		if is_instance_valid(SITE_SUPPLIES.linked_body(crate)): continue
 		if player.global_position.distance_to(crate.global_position+Vector3.UP*(0.16 if loose_drop(crate) else 0.32))>LOOT.REACH: continue
 		var pickup: AABB=INTERACTION.pickup_bounds(loose_drop(crate))
 		var bounds := AABB(crate.global_position+pickup.position,pickup.size)
@@ -2238,6 +2242,12 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
 	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
 	var body: Node3D=hit.collider
+	if rules.survival_mode and body.has_meta("site_fixture_label"):
+		var close: bool=player.global_position.distance_to(hit.position)<=LOOT.REACH
+		var cache: Node3D=SITE_SUPPLIES.linked_cache(body,loot_crates)
+		if close and is_instance_valid(cache):
+			return {"kind":"loot","node":cache,"distance":best,"hit":hit,"highlight":body}
+		return {"kind":"site_fixture","node":body,"distance":best,"hit":hit,"close":close}
 	if body.is_in_group("wildlife") and not bool(body.get("dead")) and not bool(body.get("infected")) and not bool(body.get("juvenile")) and str(body.get("model_id")) in ["Cow","Bull"]:
 		return {"kind":"milk_cow","node":body,"distance":best,"hit":hit}
 	if body in build_pieces: return {"kind":"piece","node":body,"distance":best,"hit":hit}
@@ -2295,21 +2305,27 @@ func refresh_interaction_hint() -> void:
 		interaction_hint.text=str(wildlife.call("corpse_hint",target.node))
 		return
 	if is_instance_valid(nearby):
-		highlight_candidate=nearby
+		var fixture: StaticBody3D=SITE_SUPPLIES.linked_body(nearby)
+		highlight_candidate=fixture if is_instance_valid(fixture) else nearby
 		var heading: String="Item no chão" if loose_drop(nearby) else "Suprimentos"
 		if nearby.has_meta("exploration_event_id"): heading="Esconderijo"
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var index: int=int(nearby.get_meta("site_id"))
 			if index>=0 and index<survival.SETTLEMENT.SITE_NAMES.size():
 				heading=str(survival.SETTLEMENT.SITE_NAMES[index])
-				if nearby.has_meta(SITE_SUPPLIES.META): heading+=" • "+SITE_SUPPLIES.label(str(nearby.get_meta(SITE_SUPPLIES.META)))
-		interaction_hint.text=heading+"\nBotão direito • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
+				if is_instance_valid(fixture): heading+=" • "+str(fixture.get_meta("site_fixture_label"))
+				elif nearby.has_meta(SITE_SUPPLIES.META): heading+=" • "+SITE_SUPPLIES.label(str(nearby.get_meta(SITE_SUPPLIES.META)))
+		interaction_hint.text=heading+"\nBotão direito • "+("Vasculhar | " if is_instance_valid(fixture) else "Recolher | ")+LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
 			var caches: int=SITE_SUPPLIES.count_remaining(loot_crates,site_id)
 			if caches>1: interaction_hint.text+=" | %d esconderijos restantes no local" % caches
 			if not keys.is_empty() and site_id not in survival.recovered_sites: interaction_hint.text+=" | Projeto ao concluir o local"
+		return
+	if target.get("kind")=="site_fixture":
+		var body: Node3D=target.node
+		interaction_hint.text=str(body.get_meta("site_fixture_label"))+" | "+("Vazio" if target.get("close",false) and not is_instance_valid(SITE_SUPPLIES.linked_cache(body,loot_crates)) else "Aproxime-se para vasculhar")
 		return
 	if target.get("kind")=="vehicle":
 		var car: Node3D=target.node
@@ -3794,7 +3810,7 @@ func refresh_loose_drop(crate: Node3D) -> void:
 		prop.position=Vector3((-0.25+displayed*0.5) if has_equipment or payload.size()>1 else 0.0,0.12,0.24 if has_equipment else 0.0)
 		displayed+=1
 
-func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false,cache_kind: String="") -> Node3D:
+func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false,cache_kind: String="",fixture: StaticBody3D=null) -> Node3D:
 	var crate := Node3D.new()
 	add_child(crate)
 	crate.global_position=at
@@ -3805,6 +3821,12 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 	crate.set_meta("supply",supply)
 	if supply and SITE_SUPPLIES.valid_kind(cache_kind): crate.set_meta(SITE_SUPPLIES.META,cache_kind)
 	loot_crates.append(crate)
+	if supply and is_instance_valid(fixture) and fixture.has_meta("site_fixture_label") and not is_instance_valid(SITE_SUPPLIES.linked_cache(fixture,loot_crates)):
+		crate.set_meta(SITE_SUPPLIES.FIXTURE_META,int(fixture.get_meta("site_fixture_index")))
+		crate.set_meta("site_fixture_body",fixture)
+		fixture.set_meta("site_fixture_cache",crate)
+		# The furniture already exists. This is only the authoritative payload.
+		return crate
 	if not network.dedicated:
 		if loose_drop(crate):
 			refresh_loose_drop(crate)
@@ -3855,7 +3877,10 @@ func refresh_loot_vest(crate: Node3D) -> void:
 	vest.position=Vector3(0,0.56,0.19)
 
 func discard_loot(crate: Node3D) -> void:
-	if interaction_highlight.focused==crate: interaction_highlight.clear()
+	var fixture: StaticBody3D=SITE_SUPPLIES.linked_body(crate)
+	if interaction_highlight.focused==crate or (is_instance_valid(fixture) and interaction_highlight.focused==fixture): interaction_highlight.clear()
+	if is_instance_valid(fixture) and fixture.has_meta("site_fixture_cache") and fixture.get_meta("site_fixture_cache")==crate:
+		fixture.remove_meta("site_fixture_cache")
 	loot_crates.erase(crate)
 	if is_instance_valid(crate):
 		crate.hide()
@@ -3906,6 +3931,7 @@ func nearest_loot(actor: CharacterBody3D) -> Node3D:
 	for crate in loot_crates:
 		if not is_instance_valid(crate) or crate.is_queued_for_deletion(): continue
 		if float(crate.get_meta("expiry"))>0 and rules.time>=float(crate.get_meta("expiry")): continue
+		if is_instance_valid(SITE_SUPPLIES.linked_body(crate)): continue
 		var endpoint: Vector3 = crate.global_position+Vector3.UP*(0.16 if loose_drop(crate) else 0.32)
 		var distance := actor.global_position.distance_to(endpoint)
 		if distance>best: continue
@@ -3950,10 +3976,12 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 		if items.has("equipment") and items.equipment.kind=="gun" and items.equipment.model in state.get("owned_weapons",[]): return "Você já possui esta arma"
 		return "Sem espaço para recolher"
 	if rules.survival_mode and id=="local" and is_instance_valid(inventory): inventory.apply_selected()
+	var fixture: StaticBody3D=SITE_SUPPLIES.linked_body(crate)
+	if is_instance_valid(fixture): structure_sound("chest",fixture.global_position)
 	if not remaining.is_empty():
 		crate.set_meta("loot",remaining)
 		refresh_loot_vest(crate)
-		return "+ " + LOOT.describe(taken)+(" | restante no chão" if loose_drop(crate) else " | restante na caixa")
+		return "+ " + LOOT.describe(taken)+(" | restante no móvel" if is_instance_valid(fixture) else (" | restante no chão" if loose_drop(crate) else " | restante na caixa"))
 	# All caches belonging to a site share the original single reward and XP.
 	# Generic supply/death crates retain their existing independent bonus.
 	var site_feedback: String=""

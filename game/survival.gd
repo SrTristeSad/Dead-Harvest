@@ -104,6 +104,7 @@ var exploration_events := EVENTS.new()
 const HOMESTEAD = preload("res://game/homestead.gd")
 var homestead = HOMESTEAD.new()
 const FURNITURE = preload("res://game/furniture.gd")
+const UI = preload("res://game/ui_identity.gd")
 const CRAFT_GRID = preload("res://game/craft_grid.gd")
 var craft_panel: VBoxContainer
 const POWER = preload("res://game/power.gd")
@@ -401,7 +402,8 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	market_layer.layer=30
 	add_child(market_layer)
 	var bg := ColorRect.new()
-	bg.color=Color(0.03,0.06,0.07,0.95)
+	bg.color=UI.OVERLAY
+	UI.apply(bg)
 	market_layer.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
@@ -416,6 +418,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	var title := Label.new()
 	title.text=("BANCADA DE TRABALHO" if at_bench else "FABRICACAO BASICA E COZINHA") if crafting else "HABILIDADES DE SOBREVIVENCIA"
 	title.add_theme_font_size_override("font_size",25)
+	title.add_theme_color_override("font_color",UI.ACCENT)
 	column.add_child(title)
 	market_status=Label.new()
 	column.add_child(market_status)

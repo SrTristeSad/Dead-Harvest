@@ -620,6 +620,7 @@ func make_world() -> void:
 	ground_mesh.mesh=terrain.make_mesh()
 	var terrain_material := ShaderMaterial.new()
 	terrain_material.shader=preload("res://game/terrain.gdshader")
+	terrain_material.set_shader_parameter("surface_grain",TERRAIN.ground_grain())
 	ground_mesh.material_override=terrain_material
 	terrain_surface_material=terrain_material
 	GRAPHICS.apply_surface_detail(terrain_surface_material,daylight_sky,graphics_quality)
@@ -1692,6 +1693,9 @@ func interact_local(alternate: bool=false) -> void:
 		toggle_car()
 		return
 	if not is_instance_valid(survival): return
+	if survival.homestead.bite>0.0 or survival.homestead.fishing>0.0:
+		survival.homestead.start_fishing()
+		return
 	var target := local_interaction_target()
 	var kind: String=str(target.get("kind","none"))
 	if kind=="loot":
@@ -1721,9 +1725,6 @@ func interact_local(alternate: bool=false) -> void:
 			return
 		message(maintain_piece(player,"local",piece,"edit_piece"))
 		refresh()
-		return
-	if survival.homestead.bite>0.0 or survival.homestead.fishing>0.0:
-		survival.homestead.start_fishing()
 		return
 	var plot: Dictionary=survival.nearest_plot()
 	if not plot.is_empty():

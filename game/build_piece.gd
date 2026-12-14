@@ -97,8 +97,8 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			if combined==null: continue
 			var mesh := MeshInstance3D.new()
 			mesh.mesh=combined
-			var material: StandardMaterial3D=trim_material if material_index==VISUAL.TRIM else wood_variants[material_index]
-			mesh.material_override=ghost_material if ghost else material
+			var surface_material: StandardMaterial3D=trim_material if material_index==VISUAL.TRIM else wood_variants[material_index]
+			mesh.material_override=ghost_material if ghost else surface_material
 			pivot.add_child(mesh)
 			if ghost: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

@@ -325,6 +325,9 @@ func run() -> void:
 	check(int(player_state.iron)==before_salvage_iron+12 and int(player_state.steel)==before_salvage_steel+2 and int(player_state.copper)==before_salvage_copper+1,"finite salvage awards exact metals")
 	check(not world.salvage_vehicle("local",test_car).hit and world.cars.size()==initial_car_count,"cannot salvage the same car twice")
 	var original_salvage_left: int=int(world.cars[0].get_meta("salvage_left"))
+	# Generated roadside vehicles may already contain supplies; this fixture
+	# explicitly empties the cargo before testing a partial salvage strike.
+	world.cars[0].set_meta("cargo",{})
 	check(world.salvage_vehicle("local",world.cars[0]).hit,"partially dismantled vehicle remains")
 	var expected_salvage_left: int=original_salvage_left-1
 	player_state.clear()

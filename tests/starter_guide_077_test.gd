@@ -52,6 +52,29 @@ func _initialize() -> void:
 	guide.update(p,["bench"],false,100,100)
 	check(guide.current.id=="chest","bench placement advances to chest")
 	guide.update(p,["bench","chest"],false,100,100)
+	check(guide.current.id=="shelter" and guide.current.progress.contains("Paredes 0/2"),"covered shelter after chest")
+	var shelter: Array=[
+		{"cell":Vector2i(2,3),"kind":0,"turn":0,"level":0},
+		{"cell":Vector2i(1,3),"kind":0,"turn":3,"level":0}
+	]
+	var partial: Dictionary=GUIDE.shelter_progress(shelter)
+	check(partial.walls==2 and partial.wood==8 and not partial.done,"shared edges count as supports")
+	shelter.append({"cell":Vector2i(8,8),"kind":3,"turn":0,"level":0})
+	check(not GUIDE.shelter_progress(shelter).done,"unrelated roof does not finish shelter")
+	shelter.append({"cell":Vector2i(2,3),"kind":2,"turn":0,"level":0})
+	check(not GUIDE.shelter_progress(shelter).done,"ground floor does not count as roof")
+	shelter.append({"cell":Vector2i(2,3),"kind":3,"turn":0,"level":0})
+	check(GUIDE.shelter_progress(shelter).done,"roof and both supports share ground cell")
+	var upper_floor: Array=shelter.slice(0,2)
+	upper_floor.append({"cell":Vector2i(2,3),"kind":2,"turn":0,"level":1})
+	check(GUIDE.shelter_progress(upper_floor).done,"upper floor also provides overhead cover")
+	var fence_only: Array=[
+		{"cell":Vector2i(2,3),"kind":5,"turn":0,"level":0},
+		{"cell":Vector2i(2,3),"kind":5,"turn":1,"level":0},
+		{"cell":Vector2i(2,3),"kind":3,"turn":0,"level":0}
+	]
+	check(not GUIDE.shelter_progress(fence_only).done,"fences are not structural wall supports")
+	guide.update(p,["bench","chest"],false,100,100,{},shelter)
 	check(guide.current.id=="camp" and guide.current.progress.contains("/8"),"camp recipe and step")
 	guide.update(p,["bench","chest"],true,100,100)
 	check(guide.current.id=="bed","camp advances to bed")
@@ -62,12 +85,16 @@ func _initialize() -> void:
 	restored.restore(saved)
 	restored.update(p,[],false,100,100)
 	check(restored.current.is_empty() and restored.completed.size()==GUIDE.STEPS.size(),"completed guide persists without furniture")
-	check(restored.journal().contains("7/7"),"journal records guide completion")
+	check(restored.journal().contains("8/8"),"journal records guide completion")
 	var legacy := GUIDE.new()
 	legacy.restore({})
 	legacy.update(p,[],false,100,100,{"bench":true,"bed":true})
 	check("bench" in legacy.completed and "bed" in legacy.completed,"legacy achievements honored")
 	check(legacy.current.id=="chest","legacy skips prior milestones")
+	var previous := GUIDE.new()
+	previous.restore({"completed":["pack","pick","stone_pick","bench","chest","camp","bed"]})
+	previous.update(p,[],false,100,100)
+	check(previous.current.id=="shelter" and previous.completed.size()==7,"legacy complete guide gains only new shelter milestone")
 	check(GUIDE.cost_for("pack")==CARRY.PACK_RECIPES[1],"pack cost uses actual recipe")
 	check(GUIDE.cost_for("stone_pick")=={"wood":4,"stone":8},"stone recipe accurate")
 	print("Starter guide 0.77 checks: ",checks,"; failures: ",failures)

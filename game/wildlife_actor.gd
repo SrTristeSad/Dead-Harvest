@@ -57,6 +57,7 @@ var detection_radius: float = 12.0
 var attack_range: float = 1.8
 var attack_damage: int = 10
 var attack_clock: float = 0.0
+var attack_pose_left: float = 0.0
 var provoked: float = 0.0
 var wander_clock: float = 0.0
 var wander_direction: Vector3 = Vector3.ZERO
@@ -84,7 +85,7 @@ func configure_visual(model: PackedScene, animation_map: Dictionary) -> void:
 	var visual: Node = model.instantiate()
 	add_child(visual)
 	animation = find_animation(visual)
-	clips = animation_map.duplicate()
+	configure_clips(animation_map)
 	play_clip("idle")
 
 func find_animation(root: Node) -> AnimationPlayer:
@@ -96,11 +97,36 @@ func find_animation(root: Node) -> AnimationPlayer:
 			return found
 	return null
 
+func configure_clips(animation_map: Dictionary) -> void:
+	clips={}
+	if not is_instance_valid(animation): return
+	var names: PackedStringArray=animation.get_animation_list()
+	for key in animation_map:
+		var wanted: String=str(animation_map[key])
+		var chosen: String=""
+		if animation.has_animation(wanted): chosen=wanted
+		else:
+			for candidate in names:
+				# Godot can prefix imported clips with an animation library name.
+				if str(candidate).get_file().to_lower()==wanted.to_lower():
+					chosen=str(candidate)
+					break
+		if chosen.is_empty(): continue
+		clips[key]=chosen
+		animation.get_animation(chosen).loop_mode=Animation.LOOP_LINEAR if key in ["idle","walk","run"] else Animation.LOOP_NONE
+
 func play_clip(key: String) -> void:
-	if not is_instance_valid(animation):
-		return
+	if not is_instance_valid(animation): return
 	var clip: StringName = StringName(str(clips.get(key, "")))
-	if animation.has_animation(clip) and (animation.current_animation != clip or not animation.is_playing()):
+	if not animation.has_animation(clip): return
+	if animation.current_animation != clip or not animation.is_playing():
+		animation.speed_scale=1.0
+		if key=="attack":
+			var duration: float=animation.get_animation(clip).length
+			# Preserve the existing 1.4s attack cadence. Long clips are
+			# sped up only enough to finish before the next strike.
+			attack_pose_left=minf(duration,1.4)
+			animation.speed_scale=maxf(1.0,duration/1.4)
 		animation.play(clip)
 
 func become_infected() -> void:
@@ -231,6 +257,7 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 	corpse_time=seconds
 	set_meta("wildlife_dead",true)
 	velocity=Vector3.ZERO
+	attack_pose_left=0.0
 	collision_layer=0
 	collision_mask=0
 	play_clip("death")
@@ -272,6 +299,7 @@ func _physics_process(delta: float) -> void:
 	if dead: return
 	tick_breeding(delta)
 	attack_clock = maxf(0.0, attack_clock - delta)
+	attack_pose_left=maxf(0.0,attack_pose_left-delta)
 	provoked = maxf(0.0, provoked - delta)
 	var target_valid: bool = available(target)
 	var distance: float = INF
@@ -327,8 +355,11 @@ func _physics_process(delta: float) -> void:
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
 	if motion.length_squared() > 0.01:
 		rotation.y = atan2(-motion.x, -motion.z)
+		# Urgent locomotion may interrupt the strike; do not slide an attack
+		# pose across the terrain. Stationary attacks play the full clip.
+		attack_pose_left=0.0
 		play_clip("run" if moving_fast else "walk")
-	elif attack_clock <= 0.9:
+	elif attack_pose_left<=0.0:
 		play_clip("idle")
 	var before: Vector3=global_position
 	move_and_slide()

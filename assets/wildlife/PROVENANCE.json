@@ -1,0 +1,24 @@
+{
+  "author": "Quaternius",
+  "pack": "Ultimate Animated Animals - July 2021",
+  "license": "CC0-1.0",
+  "license_file": "License.txt",
+  "original": "User-supplied archive Ultimate Animated Animals - July 2021",
+  "mirror": "https://github.com/agentkaerf/FreeModels/tree/main/Ultimate%20Animated%20Animals%20-%20July%202021",
+  "verification": "Every Git blob SHA-1 was calculated from the user's original archive, checked against the mirror tree and checked again when creating the destination blob. The source and transferred assets are byte-identical.",
+  "git_blob_sha1": {
+    "License.txt": "f55d873d20718a1d16c086bb9cc4ac3dcbff901e",
+    "Alpaca.gltf": "4d90b58d1b969170107792a519295802f515b486",
+    "Bull.gltf": "2c501bc7f6d6237322206db027e4b7fb41eace37",
+    "Cow.gltf": "f90a67b34818693e418c1cf6ae5c9565ec1d90fc",
+    "Deer.gltf": "7c8abdd5018ea0869a85d6eb8056c0d4f673fd0e",
+    "Donkey.gltf": "52dd3463b169fc22284a74c88ab52351c12a603b",
+    "Fox.gltf": "fded2c7ed91ef52729d6fe7c1345d8438620f33d",
+    "Horse.gltf": "cc92939e01fab7bacadea3f440214b1fdcdd6ecf",
+    "Horse_White.gltf": "cc4f88f02a932377771e4bd1923fbf6711965653",
+    "Husky.gltf": "cece6d1fc74ad0c0e37ac59cb766274838e938c3",
+    "ShibaInu.gltf": "132db537c19e98fde409e8c8c4407e88e1b0e4ff",
+    "Stag.gltf": "9bf3b64fdb88aa7d50645a32ed6c2828e8085a03",
+    "Wolf.gltf": "36f718eabfc65c25c971acfd3ef73b5fcc3fc7b9"
+  }
+}

@@ -149,6 +149,9 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	if not is_instance_valid(art):
 		animal.queue_free()
 		return null
+	# The original pack's Head bone is ahead of Torso along +Z, while
+	# CharacterBody movement uses -Z. Rotate only the imported visual.
+	art.rotation.y=PI
 	var dimensions: Vector3 = art.get_meta("model_size",Vector3(height*0.6,height,height))
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(maxf(0.25,dimensions.x*0.8),height,maxf(0.4,dimensions.z*0.8))
@@ -159,12 +162,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	animal.add_child(collider)
 	animal.attack_range = maxf(1.7,shape.size.z*0.55+0.85)
 	animal.animation = animal.find_animation(art)
-	animal.clips = {"idle":"Idle","walk":"Walk","run":"Gallop","attack":"Attack" if kind in ["wolf","fox","dog"] else "Attack_Headbutt","death":"Death"}
-	if is_instance_valid(animal.animation):
-		for key in ["idle","walk","run"]:
-			var clip: StringName = StringName(str(animal.clips[key]))
-			if animal.animation.has_animation(clip):
-				animal.animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	animal.configure_clips({"idle":"Idle","walk":"Walk","run":"Gallop","attack":"Attack" if kind in ["wolf","fox","dog"] else "Attack_Headbutt","death":"Death"})
 	animal.play_clip("idle")
 	animal.visual_root=art
 	if sick:

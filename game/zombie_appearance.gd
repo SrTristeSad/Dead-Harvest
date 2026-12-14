@@ -9,7 +9,7 @@ const PALETTES := {
 }
 var materials: Dictionary={}
 
-static func variant_at(kind: String, at: Vector3) -> int:
+static func variant_at(_kind: String, at: Vector3) -> int:
 	return posmod(hash(Vector3i(roundi(at.x*10.0),roundi(at.y*10.0),roundi(at.z*10.0))),4)
 
 func apply(model: Node3D, kind: String, variant: int) -> int:

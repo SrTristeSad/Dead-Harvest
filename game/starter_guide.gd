@@ -50,6 +50,7 @@ static func cost_for(id: String) -> Dictionary:
 				var amount: int=int(RULES.GEAR[key].get(material,0))
 				if amount>0: result[material]=amount
 			return result
+		"shelter": return {"wood":2*BUILD.COSTS[0]+BUILD.COSTS[3]}
 		"camp": return {"wood":8}
 		"bench","chest","bed": return FURNITURE.recipe_cost(id)
 	return {}
@@ -102,7 +103,7 @@ static func shelter_progress(records: Array) -> Dictionary:
 		walls=mini(walls,2)
 		var roof: bool=roofs.has(cell)
 		var wood: int=(2-walls)*BUILD.COSTS[0]+(0 if roof else BUILD.COSTS[3])
-		if wood< int(best.wood):
+		if wood<int(best.wood) or (wood==int(best.wood) and walls>int(best.walls)):
 			best={"walls":walls,"roof":roof,"done":walls>=2 and roof,"wood":wood}
 	return best
 
@@ -134,8 +135,10 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 	var hint: String=action_for(id) if missing.is_empty() else material_hint(state,missing)
 	if id=="shelter":
 		quantities.insert(0,"Paredes %d/2 | Teto %d/1" % [int(shelter.walls),int(shelter.roof)])
-		if missing.is_empty():
-			hint="B: construir. V: Parede, Q: girar. Coloque duas paredes na mesma célula plana, fora do nascimento. Z: volte ao térreo." if int(shelter.walls)<2 else "B: construir. V: Teto, mire no espaço entre as paredes e clique. Z: térreo. Feche os outros lados depois."
+		var next_cost: int=BUILD.COSTS[0] if int(shelter.walls)<2 else BUILD.COSTS[3]
+		# Do not require collecting every remaining material at once.
+		if int(state.get("wood",0))>=next_cost:
+			hint="B: construir. V: Parede, Q: girar. Clique para colocar duas paredes na mesma célula plana, fora do nascimento. Z: térreo." if int(shelter.walls)<2 else "B: construir. V: Teto, mire no espaço entre as paredes e clique. Z: térreo. Feche os outros lados depois."
 	if id in ["pick","stone_pick"] and missing.is_empty() and state.has("carry_slots"):
 		var trial: Dictionary=state.duplicate(true)
 		for kind in costs: trial[kind]=int(trial.get(kind,0))-int(costs[kind])

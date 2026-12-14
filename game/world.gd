@@ -68,6 +68,7 @@ var starter_instruction: Label
 var last_starter_view: Dictionary={}
 var last_hint_text: String=""
 var car_requested := false
+var interaction_requested: int=0
 const BUILD = preload("res://game/build_layout.gd")
 const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
@@ -1218,7 +1219,7 @@ func attack(pick: bool) -> void:
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
 	if event.is_empty():
-		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma na bancada (F8)")
+		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma na bancada (E)")
 		elif not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
 		return
 	var worn_out: bool=false
@@ -1227,7 +1228,7 @@ func attack(pick: bool) -> void:
 		worn_out=bool(event.get("hit",false)) and rules.wear_tool("local")
 	else: player.kick_weapon()
 	publish_attack(event)
-	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (F8).")
+	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (E).")
 	refresh()
 
 func can_attack_support() -> bool:
@@ -1247,7 +1248,7 @@ func attack_support() -> bool:
 		player.support_swing_key=str(descriptor.key)
 		player.support_swing_epoch=player.pose_epoch
 		publish_attack(event)
-		if worn_out: message("Ferramenta da segunda mão quebrada! Repare na bancada (F8).")
+		if worn_out: message("Ferramenta da segunda mão quebrada! Repare na bancada (E).")
 		refresh()
 	return true
 
@@ -1399,7 +1400,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
 	var died=rules.hurt("local", amount, killer,use_armor)
-	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (F8).")
+	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (E).")
 	if died==true:
 		drop_death_loot("local",player.global_position)
 		loot_requested=false
@@ -1432,7 +1433,7 @@ func action(kind: String) -> void:
 		return
 	if not kind in ["craft","reload","eat"]: return
 	if kind=="craft" and rules.survival_mode:
-		message("Use a bancada de trabalho (F8) para fabricar munição.")
+		message("Use a bancada de trabalho (E) para fabricar munição.")
 		return
 	var ok=rules.call(kind, "local")
 	if kind=="craft":
@@ -1673,7 +1674,62 @@ func toggle_vehicle(actor, id: String) -> String:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
 		actor.hide()
-	return "WASD dirige | E sai | F1 carga e combustivel (a pe)" if rules.survival_mode else "WASD dirige | E sai"
+	return "WASD dirige | E sai | Shift+E carga e combustível (a pé)" if rules.survival_mode else "WASD dirige | E sai"
+
+# E is resolved on the physics tick using the same occlusion-aware aim query as hints.
+func submit_interaction(alternate: bool=false) -> void:
+	if gameplay_ui_open() or not is_instance_valid(player) or player.build_mode or furniture_placement_active(): return
+	if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if client_mode:
+		if network.client_ready: network.request_action.rpc_id(1,"vehicle")
+		return
+	interaction_requested=2 if alternate else 1
+
+func interact_local(alternate: bool=false) -> void:
+	if not is_instance_valid(player) or gameplay_ui_open() or player.build_mode or furniture_placement_active(): return
+	if rules.living("local").is_empty() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	if is_instance_valid(player.car) or not rules.survival_mode:
+		toggle_car()
+		return
+	if not is_instance_valid(survival): return
+	var target := local_interaction_target()
+	var kind: String=str(target.get("kind","none"))
+	if kind=="loot":
+		message(collect_loot(player,"local"))
+		refresh()
+		return
+	if kind=="vehicle":
+		if alternate: survival.furniture.open_vehicle()
+		else: toggle_car()
+		return
+	if kind=="furniture":
+		if float(target.distance)>5.0:
+			message("Aproxime-se do móvel")
+			return
+		survival.furniture.interact_existing(survival.furniture.aimed_index(target.hit))
+		return
+	var piece: Node3D
+	if kind=="piece":
+		piece=target.node
+	elif kind in ["none","world"]:
+		var origin: Vector3=player.camera.global_position
+		var direction: Vector3=-player.camera.global_transform.basis.z
+		piece=near_open_gate(player,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
+	if is_instance_valid(piece) and (piece.kind==6 or BUILD.is_door(int(piece.kind))):
+		if kind=="piece" and float(target.distance)>BUILD.MAINTENANCE_REACH:
+			message("Aproxime-se da porta")
+			return
+		message(maintain_piece(player,"local",piece,"edit_piece"))
+		refresh()
+		return
+	if survival.homestead.bite>0.0 or survival.homestead.fishing>0.0:
+		survival.homestead.start_fishing()
+		return
+	var plot: Dictionary=survival.nearest_plot()
+	if not plot.is_empty():
+		survival.farm()
+		return
+	survival.open_market(true)
 
 func toggle_car() -> void:
 	message(toggle_vehicle(player,"local"))
@@ -1699,6 +1755,10 @@ func _physics_process(dt: float) -> void:
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if navigation_dirty: rebuild_navigation()
+	if interaction_requested!=0:
+		var alternate: bool=interaction_requested==2
+		interaction_requested=0
+		interact_local(alternate)
 	if car_requested:
 		car_requested=false
 		toggle_car()
@@ -1812,7 +1872,7 @@ func refresh_interaction_hint() -> void:
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var index: int=int(nearby.get_meta("site_id"))
 			if index>=0 and index<survival.SETTLEMENT.SITE_NAMES.size(): heading=str(survival.SETTLEMENT.SITE_NAMES[index])
-		interaction_hint.text=heading+"\nT • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
+		interaction_hint.text=heading+"\nE • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
@@ -1823,7 +1883,7 @@ func refresh_interaction_hint() -> void:
 		var distance: float=player.global_position.distance_to(car.global_position)
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
-			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"F1 carga / abastecer"
+			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+E carga / abastecer"
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):
 		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
@@ -1850,8 +1910,8 @@ func refresh_interaction_hint() -> void:
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
 				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
-				elif piece.gate_open: interaction_hint.text+=" | G fechar"
-				else: interaction_hint.text+=" | G abrir | Shift+G trancar"
+				elif piece.gate_open: interaction_hint.text+=" | E fechar"
+				else: interaction_hint.text+=" | E abrir | Shift+G trancar"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -1876,7 +1936,7 @@ func refresh_interaction_hint() -> void:
 			var matching: bool=can_attack_support() and (support_kind.begins_with("axe_") if kind=="wood" else support_kind.begins_with("pick_"))
 			interaction_hint.text=resource_title+"\n"+("Botão direito: ferramenta de apoio" if matching else ("Machado necessário" if kind=="wood" else "Picareta necessária"))
 		elif kind in ["ore","coal","copper"] and rules.effective_tool_tier("local")==0:
-			interaction_hint.text=resource_title+"\nRequer picareta de pedra (N)"
+			interaction_hint.text=resource_title+"\nRequer picareta de pedra (E: fabricação)"
 		elif player.tool_mode:
 			interaction_hint.text=resource_title+"\nClique • coletar até %d" % mini(left,amount)
 		else: interaction_hint.text="1: equipar ferramenta | %s" % label
@@ -2214,7 +2274,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1–8 Equipar  •  Tab Inventário  •  N Fabricar"
+	controls.text="1–8 Equipar  •  Tab Inventário  •  E Interagir / fabricar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -2381,7 +2441,7 @@ func refresh() -> void:
 			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
 				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
 		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)
-		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  Tab Inventário  •  N Fabricar"
+		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  Tab Inventário  •  E Interagir / fabricar"
 	else:
 		hud.text="Vida %d/%d" % [data.hp,data.max_hp]
 		if is_instance_valid(player) and not player.empty_hand:

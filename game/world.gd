@@ -100,6 +100,8 @@ const PRESENTATION_CADENCE = preload("res://game/presentation_cadence.gd")
 var minimap_cadence := PRESENTATION_CADENCE.new()
 var boss_actor
 var mobs: Array = []
+const WILDLIFE = preload("res://game/wildlife_population.gd")
+var wildlife: Node3D
 var cars: Array = []
 var deposits: Array = []
 # Stable position keys; only changed resource quantities are persisted.
@@ -428,6 +430,11 @@ func start_match(replica: bool) -> bool:
 			var point := zombie_spawn_position()
 			if point != Vector3.INF: spawn_mob(point,false,choose_zombie_type())
 			else: pending.append({"type":"mob","time":5.0})
+		if not network.dedicated:
+			wildlife=WILDLIFE.new()
+			wildlife.set("world",self)
+			add_child(wildlife)
+			wildlife.call("initial_population")
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
@@ -1443,6 +1450,9 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 		if not protected and not state.is_empty():
 			hurt_competitor(victim,damage,id)
 			event.hit=true
+	elif target.is_in_group("wildlife") and not bool(target.get("dead")):
+		target.call("receive_damage",damage,source)
+		event.hit=true
 	elif target.has_method("hit") and not target.is_queued_for_deletion():
 		if target.has_method("pick_hit") and bool(target.get("dead")): return event
 		if pick and target.has_method("pick_hit") and not rules.survival_mode:
@@ -1466,7 +1476,7 @@ func impact_material_for(target: Node3D) -> String:
 		var deposit: Node3D=target.get_meta("iron_node")
 		if is_instance_valid(deposit): return str(deposit.get_meta("mineral_kind","ore"))
 	if target.get_parent() in cars and target.get_parent().get_meta("parked_body",null)==target: return "vehicle"
-	if target is ACTOR or target==player or remote_players.values().has(target):
+	if target is ACTOR or target.is_in_group("wildlife") or target==player or remote_players.values().has(target):
 		return "flesh"
 	return "generic"
 

@@ -106,6 +106,8 @@ func _physics_process(delta: float) -> void:
 					motion = direction * run_speed
 					moving_fast = true
 				elif attack_clock <= 0.0 and absf(target.global_position.y - global_position.y) < 1.5:
+					if direction.length_squared() > 0.01:
+						rotation.y = atan2(-direction.x, -direction.z)
 					attack_clock = 1.4
 					play_clip("attack")
 					attack_requested.emit(target, attack_damage)

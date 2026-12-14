@@ -148,6 +148,7 @@ func run() -> void:
 		var crafted_payload: Dictionary=crafted_crate.get_meta("loot")
 		check(crafted_payload.get("equipment",{})=={"kind":"pick","tier":0,"wear":0},"ground item contains exact crafted pickaxe")
 		check(float(crafted_crate.get_meta("expiry"))==0.0,"crafted overflow does not expire")
+		check(world.loose_drop(crafted_crate) and is_instance_valid(crafted_crate.get_node_or_null("LooseDropArt")),"crafted overflow uses loose tool art")
 		world.discard_loot(crafted_crate)
 	world.inventory.close()
 	player_state.clear()
@@ -268,6 +269,9 @@ func run() -> void:
 	world.RULES.CARRY.sync(player_state)
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
+	var saved_drop_payload: Dictionary={"equipment":{"kind":"axe","tier":1,"wear":17}}
+	var saved_drop_at := Vector3(0.2,0,0.4)
+	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
@@ -318,6 +322,13 @@ func run() -> void:
 	check(is_equal_approx(float(world.cars[0].get_meta("fuel")), 57.0), "vehicle fuel restored")
 	check(world.cars[0].get_meta("cargo") == {"iron": 4, "ammo": 2}, "vehicle cargo restored")
 	check(world.cars.size() == world.CAR_COUNT, "vehicles not duplicated during restore")
+	var loaded_drops: int=0
+	for crate in world.loot_crates:
+		if crate.get_meta("loot",{})!=saved_drop_payload: continue
+		loaded_drops+=1
+		check(crate.position.distance_to(saved_drop_at)<0.01,"loose item position restored")
+		check(world.loose_drop(crate) and is_instance_valid(crate.get_node_or_null("LooseDropArt")),"loose appearance reconstructed after restore")
+	check(loaded_drops==1,"exactly one saved loose item restored")
 	for frame in range(12):
 		await physics_frame
 	await process_frame

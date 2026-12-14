@@ -99,3 +99,18 @@ static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3
 			for x in [-0.55,0.55]: parts.append([Vector3(x,0.08,0),Vector3(0.15,0.16,0.7),DARK])
 	for part in parts:
 		add_part(parent,part[0],part[1],part[2],factor,offset,ghost,part.size()>3 and bool(part[3]))
+
+## Small, purely decorative tabletop equipment; no extra collisions or recipes.
+static func decorate_workbench(parent: Node3D) -> void:
+	var detail:=Node3D.new()
+	detail.name="WorkbenchTools"
+	parent.add_child(detail)
+	for i in range(3):
+		add_part(detail,Vector3(-0.46,1.025+0.035*i,0.20),Vector3(0.38,0.032,0.12),WOOD.lightened(0.06*i),1.0,Vector3.ZERO)
+	# A small vise at the far edge and a wooden-handled mallet on the top.
+	add_part(detail,Vector3(0.49,1.055,-0.24),Vector3(0.23,0.11,0.16),METAL,1.0,Vector3.ZERO)
+	for x in [0.39,0.59]:
+		add_part(detail,Vector3(x,1.14,-0.24),Vector3(0.06,0.07,0.17),METAL.lightened(0.18),1.0,Vector3.ZERO)
+	var handle: MeshInstance3D=add_part(detail,Vector3(0.20,1.027,0.19),Vector3(0.045,0.26,0.045),EDGE,1.0,Vector3.ZERO,null,true)
+	handle.rotation.z=PI/2.0
+	add_part(detail,Vector3(0.32,1.045,0.19),Vector3(0.09,0.09,0.16),DARK,1.0,Vector3.ZERO)

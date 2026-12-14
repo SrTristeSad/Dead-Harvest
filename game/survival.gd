@@ -544,12 +544,12 @@ func craft_from_inventory(kind: String) -> String:
 	if not allowed: return "Requer bancada de trabalho"
 	return fabricate(kind,false,1)
 
-func trade(kind: String) -> void:
+func trade(kind: String, requested_quantity: int=-1) -> void:
 	if not market_open: return
 	if active_shop=="skills" and kind.begins_with("skill_"):
 		trade_feedback.text="Habilidade melhorada" if world.rules.spend_skill("local",kind.trim_prefix("skill_")) else "Sem ponto ou grau maximo"
 	elif active_shop in ["craft","bench"]:
-		var quantity: int=int(tool_quantity.value) if is_instance_valid(tool_quantity) else 1
+		var quantity: int=clampi(requested_quantity,1,100) if requested_quantity>0 else (int(tool_quantity.value) if is_instance_valid(tool_quantity) else 1)
 		trade_feedback.text=fabricate(kind,bench_access(),quantity)
 	else: return
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
@@ -562,6 +562,7 @@ func return_to_backpack() -> void:
 	if is_instance_valid(world.inventory): world.inventory.open()
 
 func close_market() -> void:
+	if is_instance_valid(craft_panel): craft_panel.cancel_assembly()
 	market_open=false
 	active_shop=""
 	craft_panel=null

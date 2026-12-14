@@ -5,6 +5,7 @@ const FURNITURE = preload("res://game/furniture.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
 const TOOL_PARTS = preload("res://game/tool_parts.gd")
+const WORKBENCH_TIMING = preload("res://game/workbench_timing.gd")
 const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"],["parts","Componentes"]]
 var survival
@@ -27,6 +28,11 @@ var item_preview: ITEM_PREVIEW
 var quantity: SpinBox
 var quantity_row: HBoxContainer
 var action: Button
+var assembly_progress: ProgressBar
+var pending_recipe: String=""
+var pending_units: int=1
+var assembly_elapsed: float=0.0
+var assembly_duration: float=1.0
 
 static func row(id: String,title: String,icon: String,group: String,cost: Dictionary={},bench: bool=false) -> Dictionary:
 	return {"id":id,"title":title,"icon":icon,"group":group,"cost":cost,"bench":bench}
@@ -184,9 +190,19 @@ func setup(controller) -> void:
 	action.custom_minimum_size=Vector2(0,43)
 	action.pressed.connect(execute_selected)
 	panel.add_child(action)
+	assembly_progress=ProgressBar.new()
+	assembly_progress.min_value=0.0
+	assembly_progress.max_value=1.0
+	assembly_progress.step=0.001
+	assembly_progress.custom_minimum_size.y=14
+	assembly_progress.show_percentage=false
+	panel.add_child(assembly_progress)
+	assembly_progress.hide()
+	set_process(false)
 	select_category("base")
 
 func select_category(value: String) -> void:
+	cancel_assembly()
 	category=value
 	for i in range(CATEGORIES.size()): tabs.get_child(i).set_pressed_no_signal(CATEGORIES[i][0]==category)
 	for child in grid.get_children():
@@ -214,6 +230,9 @@ func select_category(value: String) -> void:
 
 func select_recipe(id: String) -> void:
 	if not cards.has(id): return
+	if not pending_recipe.is_empty():
+		if id==selected: return
+		cancel_assembly()
 	selected=id
 	quantity.set_value_no_signal(1)
 	for key in cards: cards[key].set_pressed_no_signal(key==selected)
@@ -276,7 +295,7 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	return ""
 
 func refresh() -> void:
-	if not is_instance_valid(action): return
+	if not is_instance_valid(action) or not pending_recipe.is_empty(): return
 	var item: Dictionary=recipe(selected)
 	var p: Dictionary=survival.world.rules.living("local")
 	if item.is_empty() or p.is_empty():
@@ -343,6 +362,68 @@ func refresh_components(item: Dictionary,cost: Dictionary,p: Dictionary,units: i
 		component_labels[i].modulate=Color("b9dfa9") if have>=need else Color("e5a592")
 
 func execute_selected() -> void:
+	if not pending_recipe.is_empty():
+		cancel_assembly()
+		refresh()
+		return
 	if selected.is_empty(): return
 	refresh()
-	if not action.disabled: survival.trade(selected)
+	if action.disabled: return
+	var item: Dictionary=recipe(selected)
+	var p: Dictionary=survival.world.rules.living("local")
+	var cost: Dictionary=costs_for(item,p)
+	# No artificial wait for equipping, basic inventory crafting, or recipes
+	# without an item model. Only the physical workbench uses the animation.
+	var gear_key: String=selected.trim_prefix("gear_")
+	var owned: bool=selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[])
+	if not owned and survival.bench_access() and item_preview.begin_assembly(selected,cost):
+		pending_recipe=selected
+		pending_units=int(quantity.value) if quantity_row.visible else 1
+		assembly_elapsed=0.0
+		assembly_duration=WORKBENCH_TIMING.duration(cost,pending_units)
+		quantity.editable=false
+		assembly_progress.value=0.0
+		assembly_progress.show()
+		status.text="Preparando componentes..."
+		action.text="Cancelar montagem"
+		action.disabled=false
+		set_process(true)
+		return
+	survival.trade(selected)
+
+func cancel_assembly() -> void:
+	if pending_recipe.is_empty(): return
+	pending_recipe=""
+	pending_units=1
+	assembly_elapsed=0.0
+	set_process(false)
+	if is_instance_valid(item_preview): item_preview.end_assembly()
+	if is_instance_valid(assembly_progress): assembly_progress.hide()
+	if is_instance_valid(quantity): quantity.editable=true
+
+func _process(delta: float) -> void:
+	if pending_recipe.is_empty(): return
+	# Closing the menu, leaving range, or dying cancels before any payment.
+	if not is_instance_valid(survival) or survival.craft_panel!=self or not survival.bench_access():
+		cancel_assembly()
+		refresh()
+		return
+	assembly_elapsed=minf(assembly_duration,assembly_elapsed+maxf(0.0,delta))
+	var progress: float=assembly_elapsed/assembly_duration
+	assembly_progress.value=progress
+	item_preview.update_assembly(progress)
+	status.text="Preparando componentes..." if progress<0.25 else ("Montando..." if progress<WORKBENCH_TIMING.RESULT_AT else "Finalizando...")
+	if progress<1.0: return
+	var id: String=pending_recipe
+	var units: int=pending_units
+	# Revalidate current resources and station at completion. The existing
+	# transaction handles full inventory and rollback if dropping is blocked.
+	var item: Dictionary=recipe(id)
+	var p: Dictionary=survival.world.rules.living("local")
+	var error: String=recipe_error(item,p)
+	cancel_assembly()
+	if not error.is_empty():
+		refresh()
+		if is_instance_valid(survival.trade_feedback): survival.trade_feedback.text=error
+		return
+	survival.trade(id,units)

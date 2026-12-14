@@ -1703,11 +1703,26 @@ func mob_dead(a, killer: String) -> void:
 		if rules.survival_mode and not client_mode:
 			var cloth_amount: int=int({"common":2,"runner":1,"hunter":2,"brute":3}.get(a.zombie_kind,0))
 			if cloth_amount>0:
-				cloth_dropped=drop_harvest_overflow(a.global_position,"cloth",cloth_amount)
+				a.set_meta("corpse_cloth",cloth_amount)
+				cloth_dropped=true
 		if killer == "local":
 			if is_instance_valid(survival): survival.objectives.kills+=1
-			message("%s eliminado | +%d XP%s" % [a.type_label,a.reward_xp," | tecido no chão" if cloth_dropped else ""])
+			message("%s eliminado | +%d XP%s" % [a.type_label,a.reward_xp," | vasculhe o cadáver" if cloth_dropped else ""])
 	refresh()
+func harvest_zombie_cloth(corpse: Node3D) -> String:
+	if client_mode or not rules.survival_mode or not is_instance_valid(corpse) or not is_instance_valid(player): return "Coleta indisponível"
+	if not corpse.is_in_group("zombie_corpse") or player.global_position.distance_to(corpse.global_position)>LOOT.REACH: return "Cadáver fora de alcance"
+	var state: Dictionary=rules.living("local")
+	if state.is_empty(): return "Coleta indisponível"
+	var remaining: int=int(corpse.get_meta("corpse_cloth",0))
+	var amount: int=mini(remaining,RULES.CARRY.space_for(state,"cloth"))
+	if remaining<=0: return "Roupas já recuperadas"
+	if amount<=0: return "Sem espaço para tecido"
+	if not RULES.CARRY.try_change(state,{"cloth":amount}): return "Coleta indisponível"
+	corpse.set_meta("corpse_cloth",remaining-amount)
+	if is_instance_valid(inventory): inventory.apply_selected()
+	return "+%d tecido | %d restantes" % [amount,remaining-amount]
+
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
 	if safe>0 or amount<=0: return
 	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
@@ -2067,6 +2082,10 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 			message(str(wildlife.call("milk_cow",target.node)))
 		refresh()
 		return true
+	if kind=="zombie_corpse":
+		message(harvest_zombie_cloth(target.node))
+		refresh()
+		return true
 	if kind=="animal_corpse" and is_instance_valid(wildlife):
 		message(str(wildlife.call("harvest_corpse",target.node)))
 		refresh()
@@ -2254,6 +2273,17 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 		if distance<best:
 			best=distance
 			loot=crate
+	for corpse_node in get_tree().get_nodes_in_group("zombie_corpse"):
+		if not is_instance_valid(corpse_node) or corpse_node.is_queued_for_deletion(): continue
+		if int(corpse_node.get_meta("corpse_cloth",0))<=0: continue
+		if player.global_position.distance_to(corpse_node.global_position)>LOOT.REACH: continue
+		var corpse_bounds := AABB(corpse_node.global_position+Vector3(-0.85,-0.15,-0.85),Vector3(1.7,0.65,1.7))
+		var corpse_distance: float=INTERACTION.segment_distance(corpse_bounds,origin,direction,reach)
+		if corpse_distance<best:
+			best=corpse_distance
+			loot=null
+			hit={}
+			return {"kind":"zombie_corpse","node":corpse_node,"distance":best,"hit":{}}
 	if is_instance_valid(wildlife):
 		var corpse: Dictionary=wildlife.call("aimed_corpse",origin,direction,reach,best)
 		if not corpse.is_empty(): return corpse
@@ -2321,6 +2351,10 @@ func refresh_interaction_hint() -> void:
 			return
 	if target.get("kind")=="milk_cow" and is_instance_valid(wildlife):
 		interaction_hint.text=str(wildlife.call("care_hint",target.node))
+		return
+	if target.get("kind")=="zombie_corpse":
+		highlight_candidate=target.node
+		interaction_hint.text="Cadáver de zumbi\nBotão direito • Recuperar roupas | %d tecido" % int(target.node.get_meta("corpse_cloth",0))
 		return
 	if target.get("kind")=="animal_corpse" and is_instance_valid(wildlife):
 		interaction_hint.text=str(wildlife.call("corpse_hint",target.node))

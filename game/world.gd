@@ -1874,7 +1874,7 @@ func _physics_process(dt: float) -> void:
 	if not build_request.is_empty():
 		var request := build_request.duplicate()
 		build_request.clear()
-		message(try_build_piece(player,"local",request[0],request[1],request[2],request[3]))
+		message(try_build_piece(player,"local",request[0],request[1],request[2],request[3],int(request[4]) if request.size()>4 else 0))
 		refresh()
 	if not maintenance_request.is_empty():
 		var command := maintenance_request
@@ -2020,11 +2020,11 @@ func refresh_interaction_hint() -> void:
 	if is_instance_valid(aimed) and aimed in build_pieces:
 		var piece = aimed
 		if maintenance_distance(player,piece)<=BUILD.MAINTENANCE_REACH: highlight_candidate=piece
-		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind],piece.hp,BUILD.HEALTH[piece.kind]]
+		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind]+" de "+BUILD.MATERIAL_NAMES[piece.material_kind].to_lower(),piece.hp,BUILD.max_health(piece.kind,piece.material_kind)]
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
-			var cost: int = BUILD.repair_cost(piece.kind,piece.hp)
-			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind)]
+			var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
+			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
 				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
@@ -2821,13 +2821,13 @@ func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int) 
 		return has_owned_slab(neighbor,owner,level)
 	return false
 
-func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
+func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0,material: int=0) -> String:
 	if not is_instance_valid(actor) or rules.living(id).is_empty(): return "Construção indisponível"
 	if is_instance_valid(actor.get("car")): return "Saia do carro"
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
-	if kind>=5 and not BUILD.is_door(kind) and level!=0: return "Defesa apenas no solo"
+	if kind>=5 and not BUILD.is_wall(kind) and level!=0: return "Defesa apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
@@ -2839,9 +2839,11 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		high+=0.18
 	var nearest_y := clampf(pos.y,low,high)
 	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
-	if int(rules.living(id).get("wood",0))<BUILD.COSTS[kind]: return "Madeira insuficiente"
-	if int(rules.living(id).get("iron",0))<BUILD.iron_cost(kind): return "Precisa de %d ferro" % BUILD.iron_cost(kind)
-	if kind==8 and int(rules.living(id).get("copper",0))<4: return "Precisa de 4 cobre"
+	if material!=BUILD.normalize_material(kind,material): return "Material incompatível"
+	if material!=0 and (not rules.survival_mode or client_mode or network.dedicated): return "Material disponível no modo sobrevivência local"
+	var costs: Dictionary=BUILD.material_costs(kind,material)
+	for key in costs:
+		if int(rules.living(id).get(key,0))<int(costs[key]): return "Materiais insuficientes: "+BUILD.cost_text(kind,material)
 	var count := 0
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
@@ -2882,24 +2884,25 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		if area.grow(radius).has_point(Vector2(node.position.x,node.position.z)): return "Espaço ocupado"
 	return ""
 
-func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
+func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0,material: int=0) -> String:
 	if client_mode: return "Construção indisponível"
-	var error := build_error(actor,id,cell,kind,turn,level)
+	var error := build_error(actor,id,cell,kind,turn,level,material)
 	if not error.is_empty(): return error
-	if not rules.pay_wood(id,BUILD.COSTS[kind]): return "Madeira insuficiente"
-	if BUILD.iron_cost(kind)>0: rules.players[id].iron-=BUILD.iron_cost(kind)
-	if kind==8: rules.players[id].copper-=4
-	var placed := spawn_build_piece(cell,kind,turn,id,level)
+	var state: Dictionary=rules.living(id)
+	var changes: Dictionary={}
+	for key in BUILD.material_costs(kind,material): changes[key]=-int(BUILD.material_costs(kind,material)[key])
+	if not RULES.CARRY.try_change(state,changes): return "Materiais insuficientes"
+	var placed := spawn_build_piece(cell,kind,turn,id,level,material)
 	if is_instance_valid(placed): structure_sound("place",placed.global_position+Vector3.UP*0.7)
 	if rules.survival_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
-	return "%s construída! -%s" % [BUILD.NAMES[kind],BUILD.cost_text(kind)]
+	return "%s construída! -%s" % [BUILD.NAMES[kind],BUILD.cost_text(kind,material)]
 
-func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0) -> Node3D:
+func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0,material: int=0) -> Node3D:
 	if not BUILD.valid(cell,kind,turn,level): return null
 	var piece = PIECE.new()
 	piece.world=self
-	piece.configure(cell,kind,turn,owner,false,level)
+	piece.configure(cell,kind,turn,owner,false,level,material)
 	add_child(piece)
 	build_pieces.append(piece)
 	return piece
@@ -3044,15 +3047,15 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	if piece.builder_id!=id: return "Esta estrutura não é sua"
 	if maintenance_distance(actor,piece)>BUILD.MAINTENANCE_REACH: return "Muito longe"
 	if command=="repair_piece":
-		var cost: int = BUILD.repair_cost(piece.kind,piece.hp)
+		var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
 		if cost==0: return "Estrutura intacta"
-		var material: String = BUILD.repair_material(piece.kind)
+		var material: String = BUILD.repair_material(piece.kind,piece.material_kind)
 		var state: Dictionary=rules.living(id)
-		if int(state.get(material,0))<cost: return "%s insuficiente" % BUILD.repair_label(piece.kind).capitalize()
+		if int(state.get(material,0))<cost: return "%s insuficiente" % BUILD.repair_label(piece.kind,piece.material_kind).capitalize()
 		state[material]=int(state.get(material,0))-cost
-		piece.set_health(BUILD.HEALTH[piece.kind])
+		piece.set_health(BUILD.max_health(piece.kind,piece.material_kind))
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
-		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind)]
+		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]
 	if command=="lock_piece":
 		if piece.kind!=6 and not BUILD.is_door(piece.kind): return "Esta estrutura não possui trava"
 		if piece.door_moving: return "Aguarde a porta parar"
@@ -3074,16 +3077,20 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		return "Portao aberto" if piece.gate_open else "Portao fechado"
 	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
 	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
-	if not rules.pay_wood(id,BUILD.EDIT_COST): return "Madeira insuficiente"
+	var edit_material: String=BUILD.repair_material(piece.kind,piece.material_kind)
+	var edit_payment: Dictionary={}
+	edit_payment[edit_material]=-BUILD.EDIT_COST
+	if not RULES.CARRY.try_change(rules.living(id),edit_payment): return "Materiais insuficientes"
+	var original_material: int=piece.material_kind
 	var next_kind: int = 1 if piece.kind==0 else 0
-	var next_hp: int = BUILD.edited_health(piece.kind,next_kind,piece.hp)
+	var next_hp: int = BUILD.edited_health(piece.kind,next_kind,piece.hp,piece.material_kind)
 	# Both kinds share exactly the same edge and support rules. Replace the
 	# node without invoking collapse between removal and insertion.
-	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level)
+	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level,piece.material_kind)
 	replacement.set_health(next_hp)
 	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
-	return "%s editada! -%d madeira" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST]
+	return "%s editada! -%d %s" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST,BUILD.repair_label(next_kind,original_material)]
 
 # Physics-only query. Existing pieces are precise snap references; natural
 # terrain and unrelated objects retain the selected grid-plane projection.
@@ -3098,6 +3105,9 @@ func aimed_build_cell(kind: int, turn: int, level: int) -> Vector2i:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			point=hit.position
 			if piece.kind in [2,3]:
+				if player.build_auto_snap and BUILD_PLACEMENT.is_edge(kind) and level==BUILD_PLACEMENT.slab_height(piece.kind,piece.level):
+					player.build_turn=BUILD.nearest_edge_turn(point,piece.cell,turn)
+					turn=player.build_turn
 				return BUILD_PLACEMENT.snap_on_slab(point,kind,turn,level,piece.cell,piece.kind,piece.level)
 	return BUILD.snap_cell(point,kind,turn)
 
@@ -3136,32 +3146,35 @@ func update_build_preview() -> void:
 	var turn: int=player.build_turn
 	var level: int=player.build_level
 	var cell := aimed_build_cell(kind,turn,level)
-	var preview_key := level*BUILD.LEVEL_STRIDE+kind*4+turn
+	turn=player.build_turn
+	var material: int=BUILD.normalize_material(kind,player.build_material)
+	var preview_key := level*BUILD.LEVEL_STRIDE+kind*4+turn+material*(BUILD.MAX_LEVEL+1)*BUILD.LEVEL_STRIDE
 	if not is_instance_valid(build_preview) or build_preview_key!=preview_key:
 		if is_instance_valid(build_preview):
 			build_preview.hide()
 			build_preview.queue_free()
 		build_preview=PIECE.new()
-		build_preview.configure(cell,kind,turn,"local",true,level)
+		build_preview.configure(cell,kind,turn,"local",true,level,material)
 		add_child(build_preview)
 		build_preview_key=preview_key
 	build_preview.cell=cell
 	build_preview.position=BUILD.location(cell,kind,turn,level)
 	build_preview.show()
-	build_preview_error=build_error(player,"local",cell,kind,turn,level)
+	build_preview_error=build_error(player,"local",cell,kind,turn,level,material)
 	build_preview.set_valid(build_preview_error.is_empty())
 	update_build_guide(cell,kind,turn,level,build_preview_error.is_empty())
 	var walls: int=roof_supports(cell,"local",level if kind==3 else level-1) if kind==3 or (kind==2 and level>0) else 0
 	var has_slab: bool=true
 	if level>0 and kind not in [2,3]: has_slab=supported(cell,kind,turn,"local",level)
-	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),walls,has_slab,build_preview_error)
+	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),walls,has_slab,build_preview_error,material)
 
 func submit_build() -> void:
 	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	# The displayed ghost is the placement contract. Never recalculate a different
 	# target in an input callback; the authority still validates cost and collision.
 	var level: int=player.build_level
-	var key: int=level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn
+	var material: int=BUILD.normalize_material(player.build_kind,player.build_material)
+	var key: int=level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn+material*(BUILD.MAX_LEVEL+1)*BUILD.LEVEL_STRIDE
 	if not is_instance_valid(build_preview) or not build_preview.visible or build_preview_key!=key: return
 	var cell: Vector2i=build_preview.cell
 	if not BUILD.valid(cell,player.build_kind,player.build_turn,level): return
@@ -3172,7 +3185,7 @@ func submit_build() -> void:
 	if client_mode:
 		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),key)
 	else:
-		build_request=[cell,player.build_kind,player.build_turn,level]
+		build_request=[cell,player.build_kind,player.build_turn,level,material]
 
 func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
 	var ray_origin := source.global_position+Vector3(0,0.35,0)

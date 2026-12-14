@@ -2,9 +2,10 @@ extends VBoxContainer
 ## Read-only survival presentation; never changes player state or performs physics queries.
 const CARRY = preload("res://game/carry_slots.gd")
 const PROTECTION = preload("res://game/protection.gd")
+const AQUATIC = preload("res://game/aquatic_movement.gd")
 const LOW_THRESHOLD: float=25.0
 const DANGER_THRESHOLD: float=10.0
-const COLORS := {"health":Color("84c895"),"food":Color("e1b66e"),"water":Color("77b9dd"),"xp":Color("b4a5e0"),"armor":Color("a9b7c2"),"tool":Color("a6c3a6")}
+const COLORS := {"health":Color("84c895"),"food":Color("e1b66e"),"water":Color("77b9dd"),"xp":Color("b4a5e0"),"armor":Color("a9b7c2"),"tool":Color("a6c3a6"),"air":Color("8ad5dc")}
 var meters: Dictionary={}
 var equipment_label: Label
 var equipment_detail: Label
@@ -49,7 +50,11 @@ static func view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equi
 	var health_pct: float=meter_value(hp,max_hp)
 	var armor_pct: float=meter_value(armor_left,armor_life) if armor>0 else -1.0
 	var tool_pct: float=meter_value(tool_left,tool_max) if tool_max>0 else -1.0
-	return {"hp":hp,"max_hp":max_hp,"health_pct":health_pct,"food":food,"water":water,"xp":clampf(xp,0.0,100.0),"level":int(state.get("level",1)),"points":int(own.get("skill_points",0)),"armor":armor,"armor_left":armor_left,"armor_life":armor_life,"armor_pct":armor_pct,"tool_max":tool_max,"tool_left":tool_left,"tool_pct":tool_pct,"equipment":str(equipment.get("name","Mãos livres")),"detail":str(equipment.get("detail","")),"used":used,"capacity":capacity,"pack":CARRY.PACK_NAMES[CARRY.pack_tier(own)],"warning":warnings(health_pct,food,water,armor_pct,tool_pct,used>=capacity)}
+	var air: float=clampf(float(equipment.get("air",AQUATIC.MAX_AIR)),0.0,AQUATIC.MAX_AIR)
+	var show_air: bool=bool(equipment.get("underwater",false)) or bool(equipment.get("swimming",false)) or air<AQUATIC.MAX_AIR-0.01
+	var warning: String=warnings(health_pct,food,water,armor_pct,tool_pct,used>=capacity)
+	if air<=5.0 and show_air: warning+=(" • " if not warning.is_empty() else "")+("Sem oxigênio!" if air<=0.0 else "Oxigênio crítico")
+	return {"hp":hp,"max_hp":max_hp,"health_pct":health_pct,"food":food,"water":water,"xp":clampf(xp,0.0,100.0),"level":int(state.get("level",1)),"points":int(own.get("skill_points",0)),"armor":armor,"armor_left":armor_left,"armor_life":armor_life,"armor_pct":armor_pct,"tool_max":tool_max,"tool_left":tool_left,"tool_pct":tool_pct,"equipment":str(equipment.get("name","Mãos livres")),"detail":str(equipment.get("detail","")),"used":used,"capacity":capacity,"pack":CARRY.PACK_NAMES[CARRY.pack_tier(own)],"warning":warning,"air":ceili(air),"air_pct":meter_value(air,AQUATIC.MAX_AIR),"show_air":show_air}
 
 func make_label(parent: Control,value: String,size: int,color: Color) -> Label:
 	var label := Label.new()
@@ -97,6 +102,8 @@ func setup() -> void:
 	add_meter("health","Vida")
 	add_meter("food","Saciedade")
 	add_meter("water","Hidratação")
+	add_meter("air","Oxigênio")
+	meters.air.row.hide()
 	add_meter("xp","Nível")
 	add_meter("armor","Colete")
 	equipment_label=make_label(self,"Mãos livres",15,Color("f1e0ba"))
@@ -128,6 +135,8 @@ func update_view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equi
 	show_meter("health",data.health_pct,"%d / %d" % [data.hp,data.max_hp],data.health_pct<=LOW_THRESHOLD)
 	show_meter("food",data.food,"%d%%" % data.food,data.food<=LOW_THRESHOLD)
 	show_meter("water",data.water,"%d%%" % data.water,data.water<=LOW_THRESHOLD)
+	meters.air.row.visible=data.show_air
+	if data.show_air: show_meter("air",data.air_pct,"%d s" % data.air,data.air<=5)
 	show_meter("xp",data.xp,"%d%%" % roundi(data.xp),false,"Nível %d" % data.level)
 	meters.armor.row.visible=data.armor>0
 	if data.armor>0: show_meter("armor",data.armor_pct,"%d / %d" % [data.armor_left,data.armor_life],data.armor_pct<=20.0,"Colete improvisado" if data.armor==1 else "Colete balístico")

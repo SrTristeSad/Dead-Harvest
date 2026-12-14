@@ -509,6 +509,23 @@ func run() -> void:
 	decor.add_piece("sofa",Vector3(24,0.2,20),{},2)
 	for index in range(3,7):
 		check(is_instance_valid(decor.pieces[index].node.get_node_or_null("OriginalFurniture")),"installed decor uses original mesh")
+	decor.add_piece("torch",world.player.global_position+Vector3(-1.2,-0.9,0),{},1)
+	var torch: Dictionary=decor.pieces[7]
+	var flame: Node3D=torch.node.get_node("TorchFlame")
+	check(not flame.visible and is_instance_valid(torch.node.get_node_or_null("OriginalFurniture")),"installed torch begins unlit and uses original art")
+	var before_torch_wood: int=int(player_state.wood)
+	decor.interact_existing(7)
+	check(decor.TORCH.burning(torch) and flame.visible and int(player_state.wood)==before_torch_wood-1,"real interaction lights torch and consumes one wood")
+	decor.TORCH.advance(torch,17.0)
+	decor.TORCH.update_visual(torch,17.0)
+	check(is_equal_approx(float(torch.fuel_left),103.0),"installed torch burns during simulation")
+	decor.interact_existing(7)
+	check(not flame.visible and not torch.enabled,"extinguishing switches off the real light")
+	decor.TORCH.advance(torch,60.0)
+	decor.TORCH.update_visual(torch,77.0)
+	check(is_equal_approx(float(torch.fuel_left),103.0),"extinguished torch retains fuel")
+	decor.interact_existing(7)
+	check(flame.visible and int(player_state.wood)==before_torch_wood-1,"relighting uses retained fuel")
 	player_state.furniture_bed=1
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
@@ -563,10 +580,12 @@ func run() -> void:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
 	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "selected pickaxe restored through physical inventory")
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
-	check(world.survival.furniture.pieces.size() == 7, "station, storage and decorative furniture count restored")
+	check(world.survival.furniture.pieces.size() == 8, "station, storage and decorative furniture count restored")
 	check(world.survival.furniture.pieces[3].kind=="shelf" and world.survival.furniture.pieces[3].stock.wood==120 and world.survival.furniture.pieces[3].turn==2,"shelf contents and orientation restored")
 	for index in range(3,7):
 		check(is_instance_valid(world.survival.furniture.pieces[index].node.get_node_or_null("OriginalFurniture")),"restored decor retains original model")
+	var restored_torch: Dictionary=world.survival.furniture.pieces[7]
+	check(restored_torch.kind=="torch" and restored_torch.enabled and restored_torch.node.get_node("TorchFlame").visible and is_equal_approx(float(restored_torch.fuel_left),float(saved.furniture.pieces[7][6])),"lit torch and remaining fuel restored without offline consumption")
 	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")
 	check(world.survival.furniture.pieces[0].turn==1 and is_equal_approx(world.survival.furniture.pieces[0].node.rotation.y,PI/2.0),"rotated bench restored")
 	check(world.survival.furniture.pieces[1].stock.ammo == 9 and world.survival.furniture.pieces[1].stock.steel == 2, "chest contents restored")

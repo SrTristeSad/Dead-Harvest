@@ -5,6 +5,8 @@ const SHELF_CAPACITY := 120
 const DECOR_COSTS := {"table":{"wood":10},"chair":{"wood":6},"shelf":{"wood":14},"sofa":{"wood":12,"hide":4}}
 const LIMIT := 24
 const POWER = preload("res://game/power.gd")
+const TORCH = preload("res://game/torch_light.gd")
+var torch_phase: float=0.0
 const NEEDS = preload("res://game/wildlife_needs.gd")
 var trough_clock: float = 0.0
 const VEHICLES = preload("res://game/vehicle_survival.gd")
@@ -16,8 +18,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -218,6 +220,10 @@ func interaction_hint(hit: Dictionary) -> String:
 		return "%s | %d/%d porções\nBotão direito: abastecer • Shift + botão direito: retirar" % [title,total(item.stock),NEEDS.CAPACITY] if distance<=3.5 else "Aproxime-se: "+title
 	var names := {"chest":"Baú","bed":"Cama","bench":"Bancada de trabalho","furnace":"Fornalha","generator":"Gerador","lamp":"Luminária","sprinkler":"Irrigador"}
 	var name: String=str(names.get(item.kind,LABELS.get("furniture_"+str(item.kind),"Móvel")))
+	if item.kind=="torch":
+		if distance>3.5: return "Aproxime-se: "+name
+		var state: String="Acesa" if TORCH.burning(item) else ("Apagada" if float(item.fuel_left)>0.0 else "Sem combustível")
+		return "Tocha • %s | %ds\nBotão direito: acender/apagar • Shift + botão direito: +1 madeira\nF4: desmontar apagada" % [state,ceili(float(item.fuel_left))]
 	if FURNITURE_ART.ORIGINALS.has(item.kind):
 		if distance>3.5: return "Aproxime-se: "+name
 		if item.kind=="shelf": return "%s • %d/%d unidades\nBotão direito: abrir estante | F4 desmontar" % [name,total(item.stock),SHELF_CAPACITY]
@@ -317,7 +323,12 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	var size: Vector3=piece_size(kind)
 	var body: StaticBody3D=w.collider(node,Vector3(0,size.y/2,0),size)
 	body.set_meta("furniture_index",pieces.size())
-	if FURNITURE_ART.ORIGINALS.has(kind):
+	if kind=="torch":
+		FURNITURE_ART.attach(node,kind)
+		var model: Node3D=node.get_node_or_null("OriginalFurniture")
+		var tip: float=0.20+float(model.get_meta("model_size",Vector3(0.2,1.0,0.2)).y) if is_instance_valid(model) else size.y
+		TORCH.add_effect(node,tip)
+	elif FURNITURE_ART.ORIGINALS.has(kind):
 		FURNITURE_ART.attach(node,kind)
 	elif kind=="chest":
 		FURNITURE_ART.attach(node,kind)
@@ -385,7 +396,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	if kind in ["trough_feed","trough_water"]:
 		for key in clean.keys():
 			if not NEEDS.accepts(kind,str(key)): clean.erase(key)
-	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":true,"label":label,"body":body,"turn":posmod(turn,4),"bounds":footprint(at,size,turn),"rain_fill":0.0})
+	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":kind!="torch","label":label,"body":body,"turn":posmod(turn,4),"bounds":footprint(at,size,turn),"rain_fill":0.0})
 	if kind in ["trough_feed","trough_water"]: update_trough(pieces.back())
 	w.navigation_dirty=true
 
@@ -406,6 +417,11 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 		"table","chair","sofa": w.message(str(LABELS["furniture_"+kind])+" | Móvel decorativo. F4 desmonta.")
 		"trough_feed","trough_water": use_trough(item,alternate)
 		"generator","lamp","sprinkler": use_power(index)
+		"torch":
+			w.message(TORCH.interact(w.rules.living("local"),item,alternate))
+			TORCH.update_visual(item,torch_phase)
+			if is_instance_valid(w.inventory): w.inventory.apply_selected()
+			w.refresh()
 		"bench":
 			if survival.near_bench(): survival.open_market(true,true)
 			else: w.message("Aproxime-se da bancada")
@@ -442,6 +458,7 @@ static func recipe_cost(kind: String) -> Dictionary:
 		"furnace": return {"stone":20}
 		"trough_feed": return {"wood":8}
 		"trough_water": return {"wood":6,"iron":2}
+		"torch": return {"wood":3,"stone":2}
 	return {}
 
 func recipe_error(kind: String) -> String:
@@ -558,8 +575,13 @@ func use_power(index: int) -> void:
 
 func tick_power(dt: float) -> void:
 	POWER.advance(pieces,dt)
+	torch_phase=fmod(torch_phase+maxf(0.0,dt),TAU*100.0)
 	for item in pieces:
-		if item.kind=="generator":
+		if item.kind=="torch":
+			TORCH.advance(item,dt)
+			TORCH.update_visual(item,torch_phase+float(item.at.x)*0.7+float(item.at.z)*0.4)
+			item.label.text="TOCHA | %ds" % ceili(float(item.fuel_left)) if TORCH.burning(item) else "TOCHA APAGADA"
+		elif item.kind=="generator":
 			item.label.text="GERADOR | %ds | F11" % ceili(float(item.fuel_left))
 		elif item.kind=="lamp":
 			var powered: bool=POWER.is_powered(item,pieces)
@@ -677,7 +699,7 @@ func dismantle() -> void:
 		w.message("Mire no movel a desmontar")
 		return
 	var item: Dictionary=pieces[index]
-	if total(item.stock)>0 or int(item.get("smelt_output",0))>0 or float(item.get("fuel_left",0.0))>0:
+	if total(item.stock)>0 or int(item.get("smelt_output",0))>0 or (item.kind!="torch" and float(item.get("fuel_left",0.0))>0) or TORCH.burning(item):
 		w.message("Retire os itens, produto ou aguarde o combustivel acabar")
 		return
 	var pack: Dictionary=w.rules.living("local")
@@ -685,7 +707,7 @@ func dismantle() -> void:
 	if item.kind=="furnace": pack.stone=int(pack.get("stone",0))+10
 	elif item.kind in ["generator","lamp","sprinkler"]:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
-	elif item.kind in ["trough_feed","trough_water"] or DECOR_COSTS.has(item.kind):
+	elif item.kind in ["trough_feed","trough_water","torch"] or DECOR_COSTS.has(item.kind):
 		for key in recipe_cost(item.kind): pack[key]=int(pack.get(key,0))+floori(float(recipe_cost(item.kind)[key])/2.0)
 		if pack.has("carry_slots"): CARRY.sync(pack)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
@@ -1070,7 +1092,7 @@ func record() -> Dictionary:
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
-		if item.size()>=3 and (item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water"] or DECOR_COSTS.has(item[0])) and pieces.size()<LIMIT:
+		if item.size()>=3 and (item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water","torch"] or DECOR_COSTS.has(item[0])) and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2],posmod(int(item[8]),4) if item.size()>8 else 0)
 			if item[0]=="trough_water" and item.size()>9: pieces.back().rain_fill=clampf(float(item[9]),0.0,0.999999)
 			if item[0]=="furnace" and item.size()>=5:
@@ -1079,8 +1101,8 @@ func restore(data: Dictionary) -> void:
 				pieces.back().smelt_kind=str(item[5]) if item.size()>=6 and item[5] in ["iron","steel","copper"] else "iron"
 				update_furnace(pieces.back())
 			if item.size()>=8:
-				pieces.back().fuel_left=clampf(float(item[6]),0.0,POWER.MAX_FUEL)
-				pieces.back().enabled=bool(item[7])
+				pieces.back().fuel_left=clampf(float(item[6]),0.0,TORCH.MAX_FUEL if item[0]=="torch" else POWER.MAX_FUEL)
+				pieces.back().enabled=bool(item[7]) and (item[0]!="torch" or float(pieces.back().fuel_left)>0.0)
 	tick_power(0.0)
 	active_bed=int(data.get("bed",-1))
 	if active_bed<0 or active_bed>=pieces.size() or pieces[active_bed].kind!="bed": active_bed=-1

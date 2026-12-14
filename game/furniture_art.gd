@@ -10,14 +10,16 @@ const SIZES := {
 	"table":Vector3(1.5,0.85,0.95),
 	"chair":Vector3(0.58,0.95,0.62),
 	"shelf":Vector3(0.92,1.65,0.46),
-	"sofa":Vector3(1.85,0.95,0.86)
+	"sofa":Vector3(1.85,0.95,0.86),
+	"torch":Vector3(0.44,1.35,0.44)
 }
 # Original furniture kit already bundled in the repository.
 const ORIGINALS := {
 	"table":"res://assets/furniture/table.glb",
 	"chair":"res://assets/furniture/chair.glb",
 	"shelf":"res://assets/furniture/bookcaseOpen.glb",
-	"sofa":"res://assets/furniture/loungeSofa.glb"
+	"sofa":"res://assets/furniture/loungeSofa.glb",
+	"torch":"res://assets/survival/WoodenTorch.fbx"
 }
 static var original_cache: Dictionary={}
 const WOOD := Color("8f6946")
@@ -49,6 +51,12 @@ static func add_part(parent: Node3D,at: Vector3,size: Vector3,tint: Color,factor
 
 static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3=Vector3.ZERO,ghost: Material=null) -> void:
 	if not SIZES.has(kind): return
+	if kind=="torch":
+		# Stone foot and the original unlit torch, shared by all presentations.
+		add_part(parent,Vector3(0,0.07,0),Vector3(0.42,0.14,0.42),Color("706d65"),factor,offset,ghost,true)
+		add_part(parent,Vector3(0,0.16,0),Vector3(0.18,0.10,0.18),DARK,factor,offset,ghost,true)
+		attach_original(parent,kind,factor,offset+Vector3.UP*0.20*factor,ghost)
+		return
 	if ORIGINALS.has(kind):
 		attach_original(parent,kind,factor,offset,ghost)
 		return
@@ -154,7 +162,7 @@ static func original_record(kind: String) -> Dictionary:
 	var bounds: AABB=records[0].pose*records[0].mesh.get_aabb()
 	for entry in records: bounds=bounds.merge(entry.pose*entry.mesh.get_aabb())
 	if not bounds.size.is_finite() or bounds.size.x<=0.001 or bounds.size.y<=0.001 or bounds.size.z<=0.001: return {}
-	var envelope: Vector3=SIZES[kind]
+	var envelope: Vector3=Vector3(0.36,1.15,0.36) if kind=="torch" else SIZES[kind]
 	var fit: float=minf(envelope.x/bounds.size.x,minf(envelope.y/bounds.size.y,envelope.z/bounds.size.z))
 	var center: Vector3=bounds.get_center()
 	var result: Dictionary={"meshes":records,"size":bounds.size*fit,"fit":fit,"origin":Vector3(center.x,bounds.position.y,center.z)}

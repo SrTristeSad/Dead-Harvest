@@ -47,6 +47,7 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_furnace","Fornalha","furnace","base",FURNITURE.recipe_cost("furnace")),
 		row("place_generator","Gerador","fuel","base",FURNITURE.recipe_cost("generator")),
 		row("place_lamp","Luminária","light","base",FURNITURE.recipe_cost("lamp")),
+		row("place_torch","Tocha de chão","light","base",FURNITURE.recipe_cost("torch")),
 		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler")),
 		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
 		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water"))
@@ -325,6 +326,7 @@ func refresh() -> void:
 	if cost.is_empty(): lines.append("Sem materiais adicionais.")
 	if item.bench: lines.append("Estação: bancada")
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
+	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	if TOOL_PARTS.PARTS.has(selected): lines.append("Componente físico: pode ser guardado, largado e usado na montagem.")

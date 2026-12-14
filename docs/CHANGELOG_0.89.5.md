@@ -1,0 +1,8 @@
+# Dead Harvest 0.89.5 — Natação e mergulho
+
+- Em águas profundas, WASD nada; Ctrl desce, soltar Ctrl mantém a profundidade, Espaço retorna à superfície. A flutuação continua automática quando não mergulhando. O jogador volta a caminhar em águas rasas. Abrir menus libera o controle de mergulho e faz o personagem subir; não congela o mundo.
+- Braçadas alternadas em primeira pessoa usando o rig existente de mãos e mangas. Armas e ferramentas ficam guardadas visualmente durante o nado; ataques de ambas as mãos são desabilitados, sem remover ou modificar equipamentos. Colisões físicas e posição da câmera preservadas.
+- Ambiente subaquático local à câmera com tonalidade, névoa e superfície vista por baixo. O clima e iluminação externa não são sobrescritos; chuva deixa de ser exibida quando submerso. Não há novos assets externos.
+- Oxigênio inicial de 30 segundos, gasto somente com a câmera submersa, recuperação de 12 segundos de ar por segundo fora d'água, dano de 5 HP/s sem oxigênio (ignora colete, respeita proteção de renascimento). Barra contextual e avisos. Valores provisórios de equilíbrio. O ar restante é preservado no salvamento, e a carga retoma flutuação automática; registros antigos iniciam com ar cheio. Morte usa a respawn existente.
+- Testes de movimento e oxigênio aprovados no workflow 49199053706. Testes adicionais verificam a barra contextual, personagem real, braçadas, dano e retorno da visão na superfície. Avaliação visual e controles no Windows pendentes.
+- Preserva os lagos/rios da 0.89.4, o mesmo mapa e o pacote de modelos 0.89.2. Não altera veículos, IA aquática ou pesca como sistema.

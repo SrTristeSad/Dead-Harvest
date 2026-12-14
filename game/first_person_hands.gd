@@ -2,6 +2,10 @@ extends Node3D
 ## Cosmetic glove and sleeve rig. All coordinates are local to the viewmodel.
 ## No colliders, inventory mutations or camera/ray changes.
 const GLOVE := Color("403c34")
+const PAD := Color("56554a")
+const SEAM := Color("2b302a")
+var shared_shape: SphereMesh
+var shared_materials: Dictionary={}
 const CUFF := Color("55594c")
 const SLEEVE := Color("626653")
 
@@ -36,16 +40,19 @@ static func ease_phase(value: float) -> float:
 
 func ellipsoid(parent: Node3D, pos: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
 	var result := MeshInstance3D.new()
-	var shape := SphereMesh.new()
-	shape.radius=0.5
-	shape.height=1.0
-	shape.radial_segments=12
-	shape.rings=6
-	result.mesh=shape
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color=tint
-	mat.roughness=0.92
-	result.material_override=mat
+	if shared_shape==null:
+		shared_shape=SphereMesh.new()
+		shared_shape.radius=0.5
+		shared_shape.height=1.0
+		shared_shape.radial_segments=10
+		shared_shape.rings=5
+	result.mesh=shared_shape
+	if not shared_materials.has(tint):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color=tint
+		mat.roughness=0.92
+		shared_materials[tint]=mat
+	result.material_override=shared_materials[tint]
 	result.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(result)
 	result.position=pos
@@ -56,9 +63,13 @@ func make_glove(side: float) -> Node3D:
 	var grip := Node3D.new()
 	add_child(grip)
 	ellipsoid(grip,Vector3(side*0.035,-0.014,0.0),Vector3(0.072,0.086,0.105),GLOVE)
+	# Raised protective panel on the outside of the palm.
+	ellipsoid(grip,Vector3(side*0.066,-0.009,0.005),Vector3(0.018,0.066,0.077),PAD)
+	ellipsoid(grip,Vector3(side*0.057,-0.037,0.034),Vector3(0.024,0.022,0.048),SEAM)
 	for i in range(4):
 		var finger := ellipsoid(grip,Vector3(side*0.005,-0.044+float(i)*0.022,-0.025),Vector3(0.050,0.023,0.059),GLOVE.lightened(0.04))
 		finger.rotation.y=side*0.28
+		ellipsoid(finger,Vector3(side*0.40,0.0,-0.10),Vector3(0.25,0.65,0.48),PAD)
 	var thumb := ellipsoid(grip,Vector3(side*0.015,0.032,0.023),Vector3(0.044,0.055,0.048),GLOVE)
 	thumb.rotation.z=side*0.55
 	return grip

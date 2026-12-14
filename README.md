@@ -1,6 +1,12 @@
+# Dead Harvest 0.88.4 — Receitas por componentes
+
+**0.88.4:** receitas de itens com disposições distintas de materiais, arrastar e soltar na grade 2×2, indicação dos materiais faltantes e previsão de saída no chão. Bancada exibe componentes e custos de lote. Custos, itens e salvamentos preservados. Validação completa e avaliação gráfica pendentes.
+
+[Notas da versão 0.88.4](docs/CHANGELOG_0.88.4.md)
+
 # Dead Harvest 0.88.3 — Itens no chão
 
-**0.88.3:** itens fabricados e largados aparecem como ferramentas, equipamentos e recursos soltos; coleta contextual por botão direito, sem nomes flutuantes. Mantém dados e formato de salvamento. Validação automática e avaliação visual desta revisão pendentes.
+**0.88.3:** itens fabricados e largados aparecem como ferramentas, equipamentos e recursos soltos; coleta contextual por botão direito, sem nomes flutuantes. Mantém dados e formato de salvamento. [Validação automática 0.88.3 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49191976984). Avaliação visual pendente.
 
 [Notas da versão 0.88.3](docs/CHANGELOG_0.88.3.md)
 

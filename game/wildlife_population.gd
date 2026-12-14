@@ -182,6 +182,9 @@ func _on_infection(animal: Node3D) -> void:
 func living_animal(animal: Node3D) -> bool:
 	return is_instance_valid(animal) and not animal.is_queued_for_deletion() and not bool(animal.get("dead"))
 
+func living_zombie(other: Node3D) -> bool:
+	return is_instance_valid(other) and other.is_in_group("zombie_human") and not other.is_queued_for_deletion() and not bool(other.get("dead")) and not bool(other.get("boss"))
+
 func relation_between(animal: Node3D, other: Node3D) -> int:
 	return ECOLOGY.relation(str(animal.get("species")),bool(animal.get("infected")),bool(animal.get("juvenile")),str(other.get("species")),bool(other.get("infected")),bool(other.get("juvenile")),float(animal.get("hunt_rest"))>0.0)
 
@@ -295,19 +298,24 @@ func choose_target(animal: Node3D, player_target: Node3D) -> void:
 	var calf: Node3D=animal.get("calf")
 	var protect: bool=not bool(animal.get("infected")) and living_animal(calf) and not bool(calf.get("infected"))
 	var candidates: Array[Node3D]=animals.duplicate()
+	if not bool(animal.get("infected")):
+		for mob in world.mobs:
+			if living_zombie(mob): candidates.append(mob)
 	if is_instance_valid(player_target): candidates.append(player_target)
 	var memory: Node3D=animal.get("attacker_memory")
 	for other in candidates:
 		if other==animal or not is_instance_valid(other) or other.is_queued_for_deletion(): continue
 		var is_player: bool=other==player_target
-		if not is_player and not living_animal(other): continue
-		if not is_player and bool(animal.get("infected")) and bool(other.get("infected")): continue
+		var is_zombie: bool=other.is_in_group("zombie_human")
+		if is_zombie and (not living_zombie(other) or bool(animal.get("infected"))): continue
+		if not is_player and not is_zombie and not living_animal(other): continue
+		if not is_player and not is_zombie and bool(animal.get("infected")) and bool(other.get("infected")): continue
 		var distance: float=animal.global_position.distance_to(other.global_position)
 		var provoked: bool=other==memory and float(animal.get("provoked"))>0.0
-		var relation: int=ECOLOGY.Relation.THREAT if is_player else relation_between(animal,other)
+		var relation: int=ECOLOGY.Relation.THREAT if is_player or is_zombie else relation_between(animal,other)
 		var calf_threat: bool=false
 		if protect:
-			var danger_to_calf: bool=is_player or relation_between(calf,other)==ECOLOGY.Relation.THREAT
+			var danger_to_calf: bool=is_player or is_zombie or relation_between(calf,other)==ECOLOGY.Relation.THREAT
 			calf_threat=danger_to_calf and calf.global_position.distance_to(other.global_position)<=ECOLOGY.CALF_DEFENSE_RADIUS and animal.global_position.distance_to(calf.global_position)<=radius
 		if not calf_threat and distance>radius*(1.3 if provoked else 1.0): continue
 		if not calf_threat and not provoked and relation==ECOLOGY.Relation.NEUTRAL: continue
@@ -325,9 +333,16 @@ func choose_target(animal: Node3D, player_target: Node3D) -> void:
 
 func _on_attack(target: Node3D, damage: int, source: Node3D) -> void:
 	if not living_animal(source) or not is_instance_valid(target) or target.is_queued_for_deletion(): return
+	var offset: Vector3=target.global_position-source.global_position
+	if Vector2(offset.x,offset.z).length()>float(source.get("attack_range"))+0.15 or absf(offset.y)>=1.5: return
 	if not world.clear_shot(source,target): return
 	if target==world.player:
 		world.hurt_player(damage,"")
+		return
+	if target.is_in_group("zombie_human"):
+		# A defensive kill is not a player kill and does not award XP.
+		if living_zombie(target) and not bool(source.get("infected")):
+			target.call("hit",damage,"",source)
 		return
 	if not living_animal(target) or target not in animals: return
 	var sick: bool=bool(source.get("infected"))

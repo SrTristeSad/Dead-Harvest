@@ -1227,6 +1227,7 @@ func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
 	c.shape=sh
 	a.add_child(c)
 	add_child(a)
+	a.add_to_group("zombie_human")
 	a.position=p+Vector3(0,sh.height/2,0)
 	a.home=a.position
 	a.wander_goal=a.position

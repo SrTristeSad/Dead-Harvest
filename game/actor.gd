@@ -126,6 +126,9 @@ func flat_delta(p: Vector3) -> Vector3:
 
 func valid_prey(n: Node3D) -> bool:
 	if not is_instance_valid(n) or n.is_queued_for_deletion(): return false
+	if n.is_in_group("wildlife"):
+		# Ordinary zombies hunt healthy fauna, never their infected allies.
+		return not boss and world.rules.survival_mode and not bool(n.get("dead")) and not bool(n.get("infected"))
 	var id: String = "local" if n==world.player else str(n.get("player_id"))
 	if world.rules.living(id).is_empty(): return false
 	return world.safe<=0 if n==world.player else float(n.get("invulnerable"))<=0
@@ -153,6 +156,18 @@ func hear_noise(point: Vector3,radius: float) -> bool:
 func attack_contact(n: Node3D,reach: float) -> bool:
 	return valid_prey(n) and flat_delta(n.global_position).length()<=reach and absf(n.global_position.y-global_position.y)<2.0 and world.clear_shot(self,n)
 
+func wildlife_candidates() -> Array:
+	if boss or not world.rules.survival_mode or not is_instance_valid(world.wildlife): return []
+	return world.wildlife.get("animals")
+
+func strike_prey(n: Node3D,reach: float) -> bool:
+	if not attack_contact(n,reach): return false
+	if n.is_in_group("wildlife"):
+		n.call("receive_damage",attack_damage,self,true)
+	else:
+		world.hurt_competitor("local" if n==world.player else str(n.get("player_id")),attack_damage)
+	return true
+
 func find_prey() -> void:
 	if not can_acquire(): return
 	perception_scans+=1
@@ -160,13 +175,20 @@ func find_prey() -> void:
 	var was_visible: bool=seen_now
 	seen_now=false
 	direct_route_clear=false
-	var best: float=sight_range+0.01
+	var best: float=INF
 	var selected: Node3D
+	var candidates: Array[Node3D]=[]
 	for id in world.rules.players:
-		var n: Node3D=world.competitor_node(id)
+		var competitor: Node3D=world.competitor_node(id)
+		if is_instance_valid(competitor): candidates.append(competitor)
+	for animal in wildlife_candidates():
+		if is_instance_valid(animal): candidates.append(animal)
+	for n in candidates:
 		if not valid_prey(n) or home_distance(n.global_position)>leash_radius(): continue
 		var distance: float=flat_delta(n.global_position).length()
-		var weighted: float=distance*0.85 if n==previous else distance
+		var weighted: float=distance*(0.85 if n==previous else 1.0)
+		# Slightly prefer human survivors at comparable distances.
+		if n.is_in_group("wildlife"): weighted*=1.2
 		if weighted>=best: continue
 		if not PERCEPTION.within_sight(global_position,n.global_position,rotation.y,sight_range,zombie_kind,was_visible and n==previous): continue
 		if not can_see_target(n): continue
@@ -237,6 +259,13 @@ func update_activity() -> void:
 		return
 	var offset: Vector3=world.player.global_position-global_position
 	var far: bool=ACTIVITY.far_idle(distant_idle,Vector2(offset.x,offset.z).length_squared(),sight_range,false)
+	if far:
+		for animal in wildlife_candidates():
+			if not valid_prey(animal): continue
+			var distance: float=flat_delta(animal.global_position).length_squared()
+			if distance<=pow(sight_range+4.0,2.0) and home_distance(animal.global_position)<=leash_radius():
+				far=false
+				break
 	if far: distant_idle=true
 	else: wake_activity()
 
@@ -295,8 +324,8 @@ func _physics_process(dt: float) -> void:
 				if not barrier_target.is_queued_for_deletion() and not ((barrier_target.kind==6 or world.BUILD.is_door(barrier_target.kind)) and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
 					barrier_target.hit(barrier_damage)
 				barrier_target=null
-			elif attack_contact(prey,reach+0.25):
-				world.hurt_competitor("local" if prey == world.player else str(prey.get("player_id")),attack_damage)
+			else:
+				strike_prey(prey,reach+0.25)
 			recovery = attack_recovery
 	elif stagger > 0 or recovery > 0:
 		face(delta, dt)
@@ -396,7 +425,7 @@ func pick_hit(point: Vector3, attacker: String = "local") -> bool:
 	hit(COMBAT.pick_damage(local_y,body_height,hp,boss),attacker)
 	return head
 
-func hit(amount: int, attacker: String = "local") -> void:
+func hit(amount: int, attacker: String = "local", attacker_body: Node3D = null) -> void:
 	if dead or amount <= 0:
 		return
 	wake_activity()
@@ -419,7 +448,7 @@ func hit(amount: int, attacker: String = "local") -> void:
 		if voice_hurt_cooldown<=0.0:
 			voice_hurt_cooldown=0.6
 			voice_event("hurt")
-		var attacker_node: Node3D=world.competitor_node(attacker)
+		var attacker_node: Node3D=attacker_body if is_instance_valid(attacker_body) else world.competitor_node(attacker)
 		if can_acquire() and valid_prey(attacker_node) and home_distance(attacker_node.global_position)<=leash_radius():
 			if not is_instance_valid(prey): chase_elapsed=0.0
 			prey=attacker_node

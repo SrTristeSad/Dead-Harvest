@@ -55,7 +55,9 @@ func flat_offset(point: Vector3) -> Vector3:
 	return offset
 
 func available(node: Node3D) -> bool:
-	return is_instance_valid(node) and not node.is_queued_for_deletion() and not bool(node.get_meta("wildlife_dead", false))
+	if not is_instance_valid(node) or node.is_queued_for_deletion() or bool(node.get_meta("wildlife_dead",false)): return false
+	if node.is_in_group("zombie_human") and bool(node.get("dead")): return false
+	return true
 
 func configure_visual(model: PackedScene, animation_map: Dictionary) -> void:
 	if model == null:
@@ -146,6 +148,7 @@ func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false
 	if available(attacker):
 		attacker_memory=attacker
 		target=attacker
+		defend_calf=false
 	if hp==0:
 		# A bitten animal that dies during incubation is already contaminated.
 		if incubation_left>0.0: become_infected()
@@ -194,10 +197,10 @@ func _physics_process(delta: float) -> void:
 		var offset: Vector3 = flat_offset(target.global_position)
 		distance = offset.length()
 		direction = offset.normalized()
-	var mother_valid: bool = available(mother)
+	var mother_valid: bool = available(mother) and not bool(mother.get("infected"))
 	var calf_threatened: bool = false
 	if available(calf) and target_valid and not bool(calf.get("infected")):
-		calf_threatened = defend_calf or calf.global_position.distance_to(target.global_position) <= ECOLOGY.CALF_DEFENSE_RADIUS
+		calf_threatened = defend_calf
 	var intent: int = POLICY.decide(species, infected, distance <= detection_radius, provoked > 0.0 and target_valid and target==attacker_memory, calf_threatened, juvenile, mother_valid)
 	var motion: Vector3 = Vector3.ZERO
 	var moving_fast: bool = false

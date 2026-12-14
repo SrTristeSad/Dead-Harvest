@@ -7,12 +7,13 @@ const MAX_PACK := 32
 const PACK_SIZES := [0,16,24,32]
 const PACK_NAMES := ["Sem mochila","Mochila básica","Mochila reforçada","Mochila grande"]
 const PACK_RECIPES := [{},{"wood":12},{"wood":24,"iron":4},{"wood":32,"steel":6}]
+const HIDE_PACK_RECIPES := [{},{"hide":4},{"hide":6,"iron":4},{"hide":8,"steel":6}]
 const QUICK := 8
 const PACK_WOOD := 12
 const PACK_STONE := 0
 const PROTECTION = preload("res://game/protection.gd")
 const ARMOR_LIFE = PROTECTION.LIFE
-const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32,"raw_meat":16,"hide":16}
+const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32,"raw_meat":16,"hide":16,"milk":8}
 
 static func catalog(p: Dictionary) -> Array[String]:
 	var result: Array[String]=[]
@@ -47,13 +48,14 @@ static func pack_size(p: Dictionary) -> int:
 static func capacity(p: Dictionary) -> int:
 	return HANDS+pack_size(p)
 
-static func next_pack_recipe(p: Dictionary) -> Dictionary:
+static func next_pack_recipe(p: Dictionary, use_hide: bool=false) -> Dictionary:
 	var target: int=pack_tier(p)+1
-	return PACK_RECIPES[target].duplicate() if target<PACK_RECIPES.size() else {}
+	var recipes: Array=HIDE_PACK_RECIPES if use_hide else PACK_RECIPES
+	return recipes[target].duplicate() if target<recipes.size() else {}
 
-static func can_upgrade_pack(p: Dictionary) -> bool:
+static func can_upgrade_pack(p: Dictionary, use_hide: bool=false) -> bool:
 	if p.is_empty() or not p.get("alive",true): return false
-	var recipe := next_pack_recipe(p)
+	var recipe := next_pack_recipe(p,use_hide)
 	if recipe.is_empty(): return false
 	for kind in recipe:
 		if int(p.get(kind,0))<int(recipe[kind]): return false
@@ -61,11 +63,12 @@ static func can_upgrade_pack(p: Dictionary) -> bool:
 
 # Upgrade the equipped pack in place; no shrinking or extra loose pack item.
 # Check the entire recipe before consuming anything, then grow the slot array.
-static func upgrade_pack(p: Dictionary) -> bool:
-	if not can_upgrade_pack(p): return false
+static func upgrade_pack(p: Dictionary, use_hide: bool=false) -> bool:
+	if not can_upgrade_pack(p,use_hide): return false
 	var target: int=pack_tier(p)+1
-	for kind in PACK_RECIPES[target]:
-		p[kind]=int(p.get(kind,0))-int(PACK_RECIPES[target][kind])
+	var recipe: Dictionary=next_pack_recipe(p,use_hide)
+	for kind in recipe:
+		p[kind]=int(p.get(kind,0))-int(recipe[kind])
 	p.backpack=true
 	p.backpack_tier=target
 	sync(p)

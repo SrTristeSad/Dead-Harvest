@@ -6,6 +6,8 @@ const HARVEST = preload("res://game/wildlife_harvest.gd")
 const STATE = preload("res://game/wildlife_state.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
+const DAIRY = preload("res://game/wildlife_dairy.gd")
+const CARRY = preload("res://game/carry_slots.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
 const LOOT = preload("res://game/loot.gd")
 const CORPSE_REACH := 3.0
@@ -60,6 +62,7 @@ func load_animal(entry: Dictionary) -> void:
 	actor.set("growth_age",float(entry.get("growth_age",0.0)))
 	actor.set("gestation",float(entry.get("gestation",0.0)))
 	actor.set("breed_rest",float(entry.get("breed_rest",0.0)))
+	actor.set("milk_rest",float(entry.get("milk_rest",0.0)))
 	if bool(entry.dead):
 		actor.call("set_corpse",entry.remaining,float(entry.corpse_time),true)
 
@@ -313,9 +316,16 @@ func choose_target(animal: Node3D, player_target: Node3D) -> void:
 		var distance: float=animal.global_position.distance_to(other.global_position)
 		var provoked: bool=other==memory and float(animal.get("provoked"))>0.0
 		var relation: int=ECOLOGY.Relation.THREAT if is_player or is_zombie else relation_between(animal,other)
+		# Healthy cows and calves tolerate an unprovoked player. Adults bulls remain territorial.
+		if is_player and not provoked and not bool(animal.get("infected")) and (str(animal.get("species"))=="cow" or bool(animal.get("juvenile"))):
+			relation=ECOLOGY.Relation.NEUTRAL
 		var calf_threat: bool=false
 		if protect:
-			var danger_to_calf: bool=is_player or is_zombie or relation_between(calf,other)==ECOLOGY.Relation.THREAT
+			var danger_to_calf: bool=is_zombie
+			if is_player:
+				danger_to_calf=provoked or (calf.get("attacker_memory")==other and float(calf.get("provoked"))>0.0)
+			elif not is_zombie:
+				danger_to_calf=relation_between(calf,other)==ECOLOGY.Relation.THREAT
 			calf_threat=danger_to_calf and calf.global_position.distance_to(other.global_position)<=ECOLOGY.CALF_DEFENSE_RADIUS and animal.global_position.distance_to(calf.global_position)<=radius
 		if not calf_threat and distance>radius*(1.3 if provoked else 1.0): continue
 		if not calf_threat and not provoked and relation==ECOLOGY.Relation.NEUTRAL: continue
@@ -390,3 +400,30 @@ func harvest_corpse(animal: Node3D) -> String:
 	animal.set("harvest_remaining",remaining)
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
 	return "+ " + LOOT.describe(taken) + (" | Restante no cadáver" if not remaining.is_empty() else "")
+
+# These interactions use the same camera ray and authority as existing loot.
+func milk_error(cow: Node3D) -> String:
+	if not living_animal(cow) or cow not in animals: return "Animal indisponível"
+	if world.player.swimming or world.player.aquatic.underwater: return "Volte à margem"
+	if world.player.global_position.distance_to(cow.global_position)>DAIRY.REACH: return "Aproxime-se da vaca"
+	var calf: Node3D=cow.get("calf")
+	if not living_animal(calf) or not DAIRY.eligible(cow.call("save_record"),calf.call("save_record")): return "Vaca sem leite disponível"
+	if float(cow.get("provoked"))>0.0 or bool(cow.get("defend_calf")) or is_instance_valid(cow.get("target")): return "A vaca está assustada"
+	if float(cow.get("milk_rest"))>0.0: return "Leite em produção: %d s" % ceili(float(cow.get("milk_rest")))
+	if not world.clear_shot(cow,world.player): return "Aproxime-se sem obstáculos"
+	return ""
+
+func milk_hint(cow: Node3D) -> String:
+	var reason: String=milk_error(cow)
+	return "Vaca | Botão direito: coletar leite" if reason.is_empty() else "Vaca | "+reason
+
+func milk_cow(cow: Node3D) -> String:
+	var reason: String=milk_error(cow)
+	if not reason.is_empty(): return reason
+	var calf: Node3D=cow.get("calf")
+	var mother_record: Dictionary=cow.call("save_record")
+	var state: Dictionary=world.rules.living("local")
+	if not DAIRY.collect(state,mother_record,calf.call("save_record")): return "Sem espaço para o leite"
+	cow.set("milk_rest",float(mother_record.milk_rest))
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+	return "+ 1 leite cru | Ferva na fogueira"

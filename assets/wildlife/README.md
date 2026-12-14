@@ -7,3 +7,5 @@ Import with the Godot editor before running. Original animations: Idle, Walk, Ga
 Manual check: launch a new world, approach a normal cow with its calf, compare its response to an infected cow, attack an animal and observe its death pose. Check collisions, animation orientation, and scale. No placeholder animals are generated when assets are absent.
 
 Ordinary human zombies also acquire living healthy animals using the existing sight, navigation, chase limits and attack windup. Successful contact transmits infection; infected animals and human zombies do not fight one another. Healthy animals may flee or defend themselves and their calves. The legacy boss is excluded from wildlife interactions to preserve its reward mechanic.
+
+Healthy calm cows with a living, healthy dependent calf provide one raw milk portion per 120 simulation seconds via aimed right-click. The cooldown is saved. Boil milk at a campfire for a meal. Cow and calf tolerate an unprovoked player, but the mother protects an attacked calf. Hide backpack recipes are alternatives to the original backpack upgrades; their appearance and capacity remain unchanged.

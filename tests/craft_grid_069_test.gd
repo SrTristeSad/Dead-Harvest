@@ -20,7 +20,7 @@ func _initialize() -> void:
 	for key in RULES.GEAR: assert("gear_"+str(key) in ids)
 	for key in RULES.MAG_UPGRADES: assert("mag_"+str(key) in ids)
 	for key in RULES.ARMOR_RECIPES: assert(key in ids)
-	for id in ["rod","ammo","repair_tool","repair_armor","cook_greens","cook_carrot","cook_tomato","cook_fish","cook_egg","cook_raw_meat"]: assert(id in ids)
+	for id in ["rod","ammo","repair_tool","repair_armor","cook_greens","cook_carrot","cook_tomato","cook_fish","cook_egg","cook_raw_meat","cook_milk","backpack_hide"]: assert(id in ids)
 	# Distinct layouts for identical costs, with one shared resource budget.
 	var pick_cells: Array[Dictionary]=PARTS.layout("gear_wood_pick",{"wood":4})
 	var axe_cells: Array[Dictionary]=PARTS.layout("gear_wood_axe",{"wood":4})

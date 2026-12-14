@@ -4,7 +4,7 @@ const RULES = preload("res://game/rules.gd")
 const FURNITURE = preload("res://game/furniture.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua"}
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"]]
 var survival
 var recipes: Array[Dictionary]=[]
@@ -33,6 +33,7 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_bench","Bancada","bench","base",FURNITURE.recipe_cost("bench")),
 		row("place_chest","Baú","chest","base",FURNITURE.recipe_cost("chest")),
 		row("backpack","Mochila","backpack","base"),
+		row("backpack_hide","Mochila de couro","backpack","base"),
 		row("place_bed","Cama","bed","base",FURNITURE.recipe_cost("bed")),
 		row("place_furnace","Fornalha","furnace","base",FURNITURE.recipe_cost("furnace")),
 		row("place_generator","Gerador","fuel","base",FURNITURE.recipe_cost("generator")),
@@ -58,7 +59,7 @@ static func catalogue() -> Array[Dictionary]:
 		result.append(row(str(key),"Colete improvisado" if key=="iron_armor" else "Colete balístico","vest_improvised" if key=="iron_armor" else "vest_ballistic","armor",cost,true))
 	result.append(row("repair_tool","Reparar ferramenta","tool","tools",{},true))
 	result.append(row("repair_armor","Reparar colete","armor","armor",{},true))
-	for item in [["greens","Hortaliças",2],["carrot","Cenoura",2],["tomato","Tomate",2],["fish","Peixe",1],["eggs","Ovo",1],["raw_meat","carne",1]]:
+	for item in [["greens","Hortaliças",2],["carrot","Cenoura",2],["tomato","Tomate",2],["fish","Peixe",1],["eggs","Ovo",1],["raw_meat","carne",1],["milk","leite",1]]:
 		var id: String="cook_egg" if item[0]=="eggs" else "cook_"+str(item[0])
 		var cost: Dictionary={}
 		cost[item[0]]=item[2]
@@ -200,7 +201,7 @@ func select_recipe(id: String) -> void:
 
 func costs_for(item: Dictionary,p: Dictionary) -> Dictionary:
 	var id: String=item.id
-	if id=="backpack": return CARRY.next_pack_recipe(p)
+	if id in ["backpack","backpack_hide"]: return CARRY.next_pack_recipe(p,id=="backpack_hide")
 	if id=="repair_tool":
 		var tool: Dictionary=survival.world.rules.active_tool("local")
 		var tier: int=int(tool.get("tier",0))
@@ -225,7 +226,7 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	if id=="ammo": return rules.survival_ammo_error("local",survival.bench_access(),true)
 	if id.begins_with("place_"):
 		return survival.furniture.recipe_error(id.trim_prefix("place_"))
-	if id=="backpack" and CARRY.next_pack_recipe(p).is_empty(): return "Mochila no nível máximo."
+	if id in ["backpack","backpack_hide"] and CARRY.next_pack_recipe(p,id=="backpack_hide").is_empty(): return "Mochila no nível máximo."
 	var owned: bool=id.begins_with("gear_") and id.trim_prefix("gear_") in p.get("owned_weapons",[])
 	if owned: return ""
 	if bool(item.bench) and not survival.bench_access(): return "Requer bancada de trabalho."
@@ -277,7 +278,7 @@ func refresh() -> void:
 	if cost.is_empty(): lines.append("Sem materiais adicionais.")
 	if item.bench: lines.append("Estação: bancada")
 	if selected.begins_with("place_"): lines.append("Consome materiais somente ao posicionar no mundo.")
-	if selected=="backpack": lines.append("Amplia o inventário físico.")
+	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	quantity_row.visible=is_tool
 	if quantity_row.visible: lines.append("Total de %d unidade(s). Excedente no chão." % units)
@@ -292,7 +293,7 @@ func refresh() -> void:
 		if error.is_empty() and units>1: status.text+="\nSerá fabricado apenas o que os materiais permitirem."
 	status.modulate=Color("9fd6a6") if error.is_empty() else Color("e4a18c")
 	action.disabled=not error.is_empty()
-	action.text="Posicionar" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected=="backpack" else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
+	action.text="Posicionar" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected in ["backpack","backpack_hide"] else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
 
 func refresh_components(item: Dictionary,cost: Dictionary,p: Dictionary,units: int) -> void:
 	var cells: Array[Dictionary]=RECIPE_PARTS.layout(str(item.id),cost)

@@ -485,8 +485,8 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var drop := Callable(world,"drop_crafted_output")
 	var before_drops: int=world.loot_crates.size()
 	var result: String=""
-	if kind=="backpack":
-		result="Mochila equipada: %d espaços" % RULES.CARRY.pack_size(p) if RULES.CARRY.upgrade_pack(p) else "Materiais insuficientes ou mochila no nível máximo"
+	if kind in ["backpack","backpack_hide"]:
+		result="Mochila equipada: %d espaços" % RULES.CARRY.pack_size(p) if RULES.CARRY.upgrade_pack(p,kind=="backpack_hide") else "Materiais insuficientes ou mochila no nível máximo"
 	elif kind.begins_with("gear_"):
 		var key: String=kind.trim_prefix("gear_")
 		if RULES.GEAR.has(key) and RULES.GEAR[key].has("kind"):

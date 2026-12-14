@@ -1877,6 +1877,10 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		return true
 	var target := local_interaction_target()
 	var kind: String=str(target.get("kind","none"))
+	if kind=="milk_cow" and is_instance_valid(wildlife):
+		message(str(wildlife.call("milk_cow",target.node)))
+		refresh()
+		return true
 	if kind=="animal_corpse" and is_instance_valid(wildlife):
 		message(str(wildlife.call("harvest_corpse",target.node)))
 		refresh()
@@ -2044,6 +2048,8 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
 	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
 	var body: Node3D=hit.collider
+	if body.is_in_group("wildlife") and not bool(body.get("dead")) and not bool(body.get("infected")) and not bool(body.get("juvenile")) and str(body.get("model_id"))=="Cow":
+		return {"kind":"milk_cow","node":body,"distance":best,"hit":hit}
 	if body in build_pieces: return {"kind":"piece","node":body,"distance":best,"hit":hit}
 	if body.has_meta("furniture_index"): return {"kind":"furniture","node":body,"distance":best,"hit":hit}
 	if body.has_meta("site_door"): return {"kind":"site_door","node":body.get_meta("site_door"),"distance":best,"hit":hit}
@@ -2083,6 +2089,9 @@ func refresh_interaction_hint() -> void:
 	var nearby: Node3D=target.get("node") if target.get("kind")=="loot" else (nearest_loot(player) if not rules.survival_mode else null)
 	if is_instance_valid(survival) and (survival.homestead.bite>0.0 or survival.homestead.fishing>0.0):
 		interaction_hint.text=survival.hint()
+		return
+	if target.get("kind")=="milk_cow" and is_instance_valid(wildlife):
+		interaction_hint.text=str(wildlife.call("milk_hint",target.node))
 		return
 	if target.get("kind")=="animal_corpse" and is_instance_valid(wildlife):
 		interaction_hint.text=str(wildlife.call("corpse_hint",target.node))

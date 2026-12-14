@@ -303,6 +303,8 @@ const SETTINGS_MENU = preload("res://game/settings_menu.gd")
 var local_settings: Dictionary=SETTINGS.DEFAULTS.duplicate()
 var settings_menu
 const INVENTORY = preload("res://game/inventory_view.gd")
+const BUILD_MENU = preload("res://game/build_menu.gd")
+var build_menu: BUILD_MENU
 var inventory
 var ground_cover: Node3D
 var terrain_surface_material: ShaderMaterial
@@ -795,7 +797,7 @@ func inventory_open() -> bool:
 	return is_instance_valid(inventory) and inventory.opened
 
 func gameplay_ui_open() -> bool:
-	return settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
+	return (is_instance_valid(build_menu) and build_menu.opened) or settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
 
 func open_settings() -> void:
 	if inventory_open(): inventory.close()
@@ -819,6 +821,29 @@ func apply_reticle_settings() -> void:
 
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
+	if started and is_instance_valid(player) and is_instance_valid(build_menu) and rules.survival_mode and not client_mode and not furniture_placement_active():
+		if build_menu.opened:
+			if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_B,KEY_E,KEY_TAB]:
+				build_menu.close(true)
+				get_viewport().set_input_as_handled()
+				if event.keycode in [KEY_E,KEY_TAB] and is_instance_valid(inventory): inventory.open()
+				return
+			return
+		if not gameplay_ui_open():
+			if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_B:
+				build_menu.open()
+				get_viewport().set_input_as_handled()
+				return
+			if player.build_mode:
+				if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+					player.build_mode=false
+					hide_build_preview()
+					get_viewport().set_input_as_handled()
+					return
+				if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+					build_menu.open()
+					get_viewport().set_input_as_handled()
+					return
 	if furniture_placement_active():
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Q:
 			survival.furniture.placement_turn=posmod(survival.furniture.placement_turn+(-1 if event.shift_pressed else 1),4)
@@ -841,7 +866,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if inventory_open(): inventory.close()
-		elif is_instance_valid(inventory) and is_instance_valid(player): inventory.open()
+		elif is_instance_valid(inventory) and is_instance_valid(player):
+			player.build_mode=false
+			hide_build_preview()
+			inventory.open()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
@@ -1514,6 +1542,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		player.position=survival.furniture.respawn(spawn) if is_instance_valid(survival) else spawn
 		player.pose_epoch+=1
 		player.reset_aquatic()
+		if is_instance_valid(build_menu): build_menu.close(true)
 		player.tool_mode=true
 		player.build_mode=false
 		if is_instance_valid(inventory): inventory.apply_selected()
@@ -2488,6 +2517,9 @@ func make_hud() -> void:
 		inventory=INVENTORY.new()
 		inventory.world=self
 		add_child(inventory)
+		build_menu=BUILD_MENU.new()
+		add_child(build_menu)
+		build_menu.setup(self)
 func make_starter_panel(overlay: Control,style: StyleBoxFlat) -> void:
 	starter_panel=PanelContainer.new()
 	overlay.add_child(starter_panel)
@@ -2581,7 +2613,7 @@ func refresh() -> void:
 	if player!=null and player.tool_mode: ammo_text="%d usos" % rules.tool_remaining("local") if rules.effective_tool_tier("local")>0 else ""
 	if player!=null and player.build_mode:
 		weapon_text="CONSTRUÇÃO"
-		ammo_text="Andar %d | B sair | V peça | Q girar | Z/X altura" % (player.build_level+1)
+		ammo_text="Andar %d | Botão direito: peças | Q girar | Esc sair" % (player.build_level+1)
 	if player!=null and is_instance_valid(player.car):
 		weapon_text="DIRIGINDO"
 		ammo_text="%d km/h | Botão direito: sair" % roundi(absf(player.drive_speed)*3.6)
@@ -2633,7 +2665,7 @@ func refresh() -> void:
 			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
 				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
 		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)
-		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  E Mochila / receitas  •  Botão direito usar"
+		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  E Inventário  •  B Construir  •  Botão direito usar"
 	else:
 		hud.text="Vida %d/%d" % [data.hp,data.max_hp]
 		if is_instance_valid(player) and not player.empty_hand:

@@ -92,7 +92,7 @@ static func shelter_progress(records: Array) -> Dictionary:
 			edges[BUILD.key(cell,kind,turn,level)]=true
 			cells[cell]=true
 			cells[cell+directions[turn]]=true
-		elif (kind==3 and level==0) or (kind==2 and level==1):
+		elif (BUILD.is_roof(kind) and level==0) or (kind==2 and level==1):
 			roofs[cell]=true
 			cells[cell]=true
 	var best: Dictionary={"walls":0,"roof":false,"done":false,"wood":2*BUILD.COSTS[0]+BUILD.COSTS[3]}
@@ -138,14 +138,14 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 		var next_cost: int=BUILD.COSTS[0] if int(shelter.walls)<2 else BUILD.COSTS[3]
 		# Do not require collecting every remaining material at once.
 		if int(state.get("wood",0))>=next_cost:
-			hint="B: construir. V: Parede, Q: girar. Clique para colocar duas paredes na mesma célula plana, fora do nascimento. Z: térreo." if int(shelter.walls)<2 else "B: construir. V: Teto, mire no espaço entre as paredes e clique. Z: térreo. Feche os outros lados depois."
+			hint="B: escolha Parede no térreo. Clique para colocar duas paredes na mesma célula plana. Q gira." if int(shelter.walls)<2 else "B: escolha Teto ou Telhado duas águas no térreo. Mire na parte alta da parede e clique. Feche os outros lados depois."
 	if id in ["pick","stone_pick"] and missing.is_empty() and state.has("carry_slots"):
 		var trial: Dictionary=state.duplicate(true)
 		for kind in costs: trial[kind]=int(trial.get(kind,0))-int(costs[kind])
 		if not CARRY.room(trial): hint="Receita pronta. Mesmo sem mochila, fabrique pelo E; o resultado cai no chão se não couber."
-	if thirst<=20.0: hint="Prioridade: entre na margem do rio e pressione U para beber."
+	if thirst<=20.0: hint="Prioridade: mire na água perto da margem e use o botão direito para beber."
 	elif hunger<=20.0:
-		hint="Prioridade: F para comer. Se não tiver comida, procure suprimentos (botão direito) e libere espaço."
+		hint="Prioridade: equipe comida pelo E e use o botão direito para comer. Procure suprimentos se necessário."
 	current={"id":id,"title":str(next[1]),"progress":" | ".join(quantities),"hint":hint,"done":completed.size(),"total":STEPS.size()}
 
 func journal() -> String:

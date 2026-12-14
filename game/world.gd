@@ -947,7 +947,9 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 	var trunk_height: float=height*0.73
 	trunk.mesh=nature_meshes.mesh_for("trunk")
 	trunk.scale=Vector3(1,trunk_height/0.73,1)
-	trunk.material_override=nature_meshes.material_for(Color("795a3e"))
+	var visual_seed: int=hash(resource_key("wood",p))
+	var bark: Array[Color]=[Color("69503b"),Color("795a3e"),Color("84674a")]
+	trunk.material_override=nature_meshes.material_for(bark[posmod(visual_seed,bark.size())])
 	root.add_child(trunk)
 	trunk.position=Vector3(0,trunk_height/2,0)
 	var center := p+Vector3(0,trunk_height/2,0)
@@ -967,6 +969,9 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 			crown.material_override=nature_meshes.material_for(tint.lightened(i*0.06))
 			root.add_child(crown)
 			crown.position=Vector3(0,height*(0.48+i*0.16),0)
+			crown.rotation.y=float(posmod(visual_seed+i*23,360))*PI/180.0
+			crown.scale.x*=1.0+float(posmod(visual_seed+i*7,9)-4)*0.025
+			crown.scale.z*=1.0+float(posmod(visual_seed+i*13,9)-4)*0.025
 	else:
 		for offset in [Vector3.ZERO,Vector3(0.72,-0.25,0.1),Vector3(-0.55,-0.2,-0.4)]:
 			var crown := MeshInstance3D.new()
@@ -974,7 +979,10 @@ func make_tree(p: Vector3, height: float, pine: bool, renewing: bool=false) -> v
 			crown.scale=Vector3.ONE*height
 			crown.material_override=nature_meshes.material_for(tint)
 			root.add_child(crown)
-			crown.position=Vector3(0,height*0.79,0)+offset
+			var yaw: float=float(posmod(visual_seed,360))*PI/180.0
+			crown.position=Vector3(0,height*0.79,0)+offset.rotated(Vector3.UP,yaw)
+			crown.rotation.y=yaw
+			crown.scale.y*=0.85+float(posmod(visual_seed,7))*0.05
 
 func make_rock(p: Vector3, scale_value: float) -> void:
 	var root := Node3D.new()
@@ -983,7 +991,10 @@ func make_rock(p: Vector3, scale_value: float) -> void:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh=nature_meshes.mesh_for("stone")
 	mesh.scale=Vector3.ONE*scale_value
-	mesh.material_override=nature_meshes.material_for(Color("89918a"))
+	var stone_seed: int=hash(resource_key("stone",p))
+	var stone_colors: Array[Color]=[Color("89918a"),Color("777e76"),Color("929083"),Color("73796e")]
+	mesh.material_override=nature_meshes.material_for(stone_colors[posmod(stone_seed,stone_colors.size())])
+	mesh.rotation.y=float(posmod(stone_seed,360))*PI/180.0
 	root.add_child(mesh)
 	mesh.position=Vector3(0,scale_value*0.37,0)
 	var size := Vector3(scale_value,scale_value*0.7,scale_value)

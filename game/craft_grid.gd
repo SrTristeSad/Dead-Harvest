@@ -52,6 +52,7 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_torch","Tocha de chão","light","base",FURNITURE.recipe_cost("torch")),
 		row(PORTABLE_LIGHT.ID,"Lanterna de mão","light","tools",PORTABLE_LIGHT.COST,true),
 		row("bandage","Curativo","bandage","food",MEDICAL.BANDAGE_COST),
+		row("medkit","Kit médico","medkit","food",MEDICAL.MEDKIT_COST,true),
 		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler")),
 		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
 		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water"))
@@ -332,6 +333,7 @@ func refresh() -> void:
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
+	if selected=="medkit": lines.append("Recupera até 45 de vida e interrompe o sangramento em 3 s. Equipe e use botão direito.")
 	if selected=="bandage": lines.append("Recupera até 18 de vida e reduz 1 grau de sangramento em 1,8 s. Equipe e use botão direito.")
 	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")

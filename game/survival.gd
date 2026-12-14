@@ -504,6 +504,8 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var result: String=""
 	if kind=="bandage":
 		result=MEDICAL.craft_bandage(p,drop)
+	elif kind=="medkit":
+		result=MEDICAL.craft_medkit(p,at_bench,drop)
 	elif kind==PORTABLE_LIGHT.ID:
 		result=PORTABLE_LIGHT.craft(p,at_bench,drop)
 	elif RULES.TOOL_PARTS.PARTS.has(kind):

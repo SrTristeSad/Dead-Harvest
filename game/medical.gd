@@ -7,6 +7,7 @@ const ITEMS := {
 	"medkit":{"name":"Kit médico","heal":45,"duration":3.0}
 }
 const BANDAGE_COST := {"cloth":2}
+const MEDKIT_COST := {"bandage":3,"cloth":2,"iron":1}
 
 static func selected_key(pack: Dictionary) -> String:
 	if not ITEMS.has(CARRY.selected_stack_kind(pack)): return ""
@@ -36,3 +37,18 @@ static func craft_bandage(pack: Dictionary,drop: Callable=Callable()) -> String:
 	if not drop.is_valid() or not bool(drop.call({"bandage":1})): return "Sem espaço no inventário ou no chão"
 	CARRY.try_change(pack,{"cloth":-2})
 	return "Curativo fabricado | no chão"
+
+static func craft_medkit(pack: Dictionary,at_bench: bool=false,drop: Callable=Callable()) -> String:
+	if not pack.get("alive",false): return "Jogador indisponível"
+	if not at_bench: return "Requer bancada"
+	var cost: Dictionary={}
+	for key in MEDKIT_COST: cost[key]=-int(MEDKIT_COST[key])
+	var trial: Dictionary=pack.duplicate(true)
+	if not CARRY.try_change(trial,cost): return "Materiais insuficientes"
+	if CARRY.space_for(trial,"medkit")>0:
+		cost.medkit=1
+		if not CARRY.try_change(pack,cost): return "Fabricação indisponível"
+		return "Kit médico fabricado | inventário"
+	if not drop.is_valid() or not bool(drop.call({"medkit":1})): return "Sem espaço no inventário ou no chão"
+	CARRY.try_change(pack,cost)
+	return "Kit médico fabricado | no chão"

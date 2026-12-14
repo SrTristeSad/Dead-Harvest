@@ -49,6 +49,13 @@ func _initialize() -> void:
 			assert(child is MeshInstance3D and child.has_meta("source_model"))
 		assert(prop.find_children("*","CollisionShape3D",true,false).is_empty())
 		prop.free()
+	var kit_pack: Dictionary={"alive":true,"hp":25,"bandage":3,"cloth":2,"iron":1,"backpack":true,"carry_slots":[]}
+	CARRY.sync(kit_pack)
+	var kit_before: Dictionary=kit_pack.duplicate(true)
+	assert(MED.craft_medkit(kit_pack).contains("bancada") and kit_pack==kit_before)
+	assert(MED.craft_medkit(kit_pack,true).contains("inventário"))
+	assert(kit_pack.medkit==1 and kit_pack.bandage==0 and kit_pack.cloth==0 and kit_pack.iron==0)
+	assert(MED.craft_medkit(kit_pack,true).contains("insuficientes"))
 	var clinic: Array[Dictionary]=SITES.cache_plan(3)
 	assert(clinic.size()==2 and clinic[1].kind=="medical" and clinic[1].loot.medkit==1 and clinic[1].loot.bandage==3)
 	assert(MOTION.medical_sample(0.0).position==MOTION.REST and MOTION.medical_sample(1.0).position==MOTION.REST)

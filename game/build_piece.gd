@@ -91,9 +91,9 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if kind==6 and is_zero_approx(p[0].x):
 			gate_panel=pivot
 			if not ghost: gate_collision=get_child(get_child_count()-1) as CollisionShape3D
-		var entries := VISUAL.boards(kind,p[0],size,material_kind)
+		var meshes: Array=VISUAL.meshes_for(kind,p[0],size,material_kind)
 		for material_index in range(4):
-			var combined := VISUAL.mesh_for(entries,material_index)
+			var combined: ArrayMesh=meshes[material_index]
 			if combined==null: continue
 			var mesh := MeshInstance3D.new()
 			mesh.mesh=combined
@@ -164,8 +164,7 @@ func make_door() -> void:
 		board(door_panel,Vector3(-size.x/2.0+(i+0.5)*size.x/6.0,0,0),Vector3(size.x/6.0-0.008,size.y,size.z),leaf_material)
 	for y in [-0.72,0.72]:
 		board(door_panel,Vector3(0,y,0),Vector3(size.x,0.14,0.22),trim_material)
-	for z in [-0.15,0.15]:
-		board(door_panel,Vector3(0.63,-0.1,z),Vector3(0.13,0.08,0.12),trim_material)
+	make_door_hardware()
 	if kind==LAYOUT.REINFORCED_DOOR:
 		var steel := StandardMaterial3D.new()
 		steel.albedo_color=Color("626b70")
@@ -185,6 +184,29 @@ func make_door() -> void:
 		door_collision.shape=shape
 		add_child(door_collision)
 		door_collision.transform=door_panel.transform
+
+# Cosmetic latch plates, lever and hinge straps move with the existing leaf.
+# Keep the hardware inside its 0.24 m collision thickness.
+func make_door_hardware() -> void:
+	var hardware:=Node3D.new()
+	hardware.name="DoorHardware"
+	door_panel.add_child(hardware)
+	var metal:=StandardMaterial3D.new()
+	metal.albedo_color=Color("737b7b")
+	metal.metallic=0.65
+	metal.roughness=0.62
+	var entries: Array=[]
+	for side in [-1.0,1.0]:
+		entries.append([Vector3(0.63,-0.10,side*0.09),Vector3(0.12,0.20,0.02),VISUAL.TRIM])
+		entries.append([Vector3(0.58,-0.065,side*0.111),Vector3(0.19,0.035,0.018),VISUAL.TRIM])
+		entries.append([Vector3(0.63,-0.15,side*0.109),Vector3(0.034,0.034,0.016),VISUAL.TRIM])
+		for y in [-0.72,0.72]:
+			entries.append([Vector3(-0.69,y,side*0.113),Vector3(0.18,0.075,0.014),VISUAL.TRIM])
+	var art:=MeshInstance3D.new()
+	art.mesh=VISUAL.mesh_for(entries,VISUAL.TRIM)
+	art.material_override=ghost_material if preview else metal
+	hardware.add_child(art)
+	if preview: art.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func apply_door_angle(angle: float) -> void:
 	door_angle=clampf(angle,0.0,PI/2.0)

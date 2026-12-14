@@ -6,26 +6,17 @@ const WOOD := 0
 const LIGHT := 1
 const DARK := 2
 const TRIM := 3
+const CACHE_LIMIT := 256
+static var geometry_cache: Dictionary={}
+
 
 static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -> Array:
 	if kind==BUILD.PITCHED_ROOF: return roof_boards(size,material)
 	if material==1: return masonry(kind,size)
 	if material==2: return metal_panels(kind,size)
 	var result: Array=[]
-	if kind in [2,3,4]:
-		# Stagger end joints across the deck. Leave narrow seams rather than holes.
-		var rows := maxi(1,roundi(size.z/0.38))
-		var width := size.z/rows
-		for row in range(rows):
-			var z := -size.z*0.5+(row+0.5)*width
-			var cut := size.x*(0.35 if row%2==0 else 0.65)
-			var left := cut-0.008
-			var right := size.x-cut-0.008
-			result.append([Vector3(-size.x*0.5+left*0.5,0.022,z),Vector3(left,size.y-0.044,width-0.008),row%3])
-			result.append([Vector3(size.x*0.5-right*0.5,0.022,z),Vector3(right,size.y-0.044,width-0.008),(row+1)%3])
-		for x in [-1.0,0.0,1.0]:
-			result.append([Vector3(x*(size.x*0.5-0.09),-size.y*0.5+0.022,0),Vector3(0.18,0.044,size.z),TRIM])
-		return result
+	if kind in [2,3,4]: return timber_deck(kind,size)
+	if BUILD.is_wall(kind): return timber_siding(size)
 	if kind==6 and not is_zero_approx(center.x):
 		# Gate posts are continuous columns, not floating horizontal boards.
 		return [[Vector3.ZERO,size,TRIM]]
@@ -48,6 +39,76 @@ static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -
 		for side in [-1.0,1.0]:
 			result.append([Vector3(side*(size.x*0.5-0.07),0,0),Vector3(0.14,size.y,size.z),TRIM])
 	return result
+
+# Horizontal siding, recessed joints and real perimeter framing.
+# Every entry stays inside the box of its structural part; no opening is filled.
+static func timber_siding(size: Vector3) -> Array:
+	var result: Array=[]
+	var frame_width: float=minf(0.13,size.x*0.13)
+	var frame_height: float=minf(0.13,size.y*0.22)
+	var inner_x: float=size.x-2.0*frame_width
+	var inner_y: float=size.y-2.0*frame_height
+	result.append([Vector3.ZERO,Vector3(size.x,size.y,size.z*0.48),TRIM])
+	var rows: int=maxi(1,roundi(inner_y/0.27))
+	var height: float=inner_y/float(rows)
+	for row in range(rows):
+		var y: float=-inner_y*0.5+(float(row)+0.5)*height
+		var lengths: Array[float]=[inner_x]
+		if inner_x>1.8:
+			var split: float=inner_x*(0.38 if row%2==0 else 0.62)
+			lengths=[split,inner_x-split]
+		var cursor: float=-inner_x*0.5
+		for col in range(lengths.size()):
+			var length: float=lengths[col]
+			result.append([Vector3(cursor+length*0.5,y,0),Vector3(length-0.009,height-0.008,size.z*0.82),(row+col)%3])
+			cursor+=length
+	for side in [-1.0,1.0]:
+		result.append([Vector3(side*(size.x-frame_width)*0.5,0,0),Vector3(frame_width,size.y,size.z),TRIM])
+		result.append([Vector3(0,side*(size.y-frame_height)*0.5,0),Vector3(inner_x,frame_height,size.z),TRIM])
+	return result
+
+# Framed decking with staggered joins, a closed underlay and distinct ramp cleats.
+static func timber_deck(kind: int,size: Vector3) -> Array:
+	var result: Array=[]
+	var border: float=0.12
+	var inner_x: float=size.x-2.0*border
+	var inner_z: float=size.z-2.0*border
+	var tread: float=0.024 if kind==4 else 0.0
+	var top: float=size.y*0.5-tread
+	var bottom: float=-size.y*0.5+0.044
+	result.append([Vector3(0,bottom+0.018,0),Vector3(size.x,0.036,size.z),TRIM])
+	var rows: int=maxi(1,roundi(inner_z/0.38))
+	var width: float=inner_z/float(rows)
+	for row in range(rows):
+		var z: float=-inner_z*0.5+(float(row)+0.5)*width
+		var split: float=inner_x*(0.35 if row%2==0 else 0.65)
+		var left: float=split-0.008
+		var right: float=inner_x-split-0.008
+		result.append([Vector3(-inner_x*0.5+left*0.5,(top+bottom)*0.5,z),Vector3(left,top-bottom,width-0.008),row%3])
+		result.append([Vector3(inner_x*0.5-right*0.5,(top+bottom)*0.5,z),Vector3(right,top-bottom,width-0.008),(row+1)%3])
+	for side in [-1.0,1.0]:
+		result.append([Vector3(side*(size.x-border)*0.5,0,0),Vector3(border,size.y,size.z),TRIM])
+		result.append([Vector3(0,0,side*(size.z-border)*0.5),Vector3(inner_x,size.y,border),TRIM])
+	for x in [-1.0,0.0,1.0]:
+		result.append([Vector3(x*(inner_x*0.5-0.09),-size.y*0.5+0.022,0),Vector3(0.18,0.044,inner_z),TRIM])
+	if kind==4:
+		var count: int=maxi(2,roundi(inner_z/0.55))
+		for i in range(count):
+			var z: float=-inner_z*0.5+(float(i)+0.5)*inner_z/float(count)
+			result.append([Vector3(0,size.y*0.5-tread*0.5,z),Vector3(inner_x,tread,0.07),TRIM])
+	return result
+
+# Identical modular pieces share immutable render meshes, but not materials
+# or collision bodies. The finite cache also serves the placement preview.
+static func meshes_for(kind: int,center: Vector3,size: Vector3,material: int) -> Array:
+	var key: String="%d:%s:%s:%d" % [kind,str(center),str(size),material]
+	if geometry_cache.has(key): return geometry_cache[key]
+	var entries: Array=boards(kind,center,size,material)
+	var meshes: Array=[]
+	for index in range(4): meshes.append(mesh_for(entries,index))
+	if geometry_cache.size()>=CACHE_LIMIT: geometry_cache.clear()
+	geometry_cache[key]=meshes
+	return meshes
 
 # Use physical dimensions instead of BoxMesh's atlas. Grain follows the longest
 # axis of each plank/rail, and repeating UVs maintain density on large pieces.
@@ -118,6 +179,17 @@ static func metal_panels(kind: int,size: Vector3) -> Array:
 		result.append([Vector3(center,0,0),extent,i%3])
 	var backing: Vector3=Vector3(size.x,size.y*0.5,size.z) if slab else Vector3(size.x,size.y,size.z*0.5)
 	result.append([Vector3.ZERO,backing,TRIM])
+	# Seams and stamped fasteners give metal panels their own construction language.
+	var rail: float=minf(0.075,width*0.25)
+	for i in range(1,count):
+		var x: float=-size.x*0.5+float(i)*width
+		if slab:
+			result.append([Vector3(x,size.y*0.44,0),Vector3(rail,size.y*0.12,size.z),TRIM])
+		else:
+			for side in [-1.0,1.0]:
+				result.append([Vector3(x,0,side*size.z*0.44),Vector3(rail,size.y,size.z*0.12),TRIM])
+				for y in [-0.38,0.38]:
+					result.append([Vector3(x,y*size.y,side*size.z*0.485),Vector3(rail*0.64,minf(0.038,size.y*0.10),size.z*0.03),LIGHT])
 	return result
 
 # Roofs have their own shingle/slate pattern or corrugated metal sheets.
@@ -125,6 +197,10 @@ static func metal_panels(kind: int,size: Vector3) -> Array:
 static func roof_boards(size: Vector3,material: int) -> Array:
 	var result: Array=[]
 	result.append([Vector3.ZERO,Vector3(size.x,size.y*0.56,size.z),TRIM])
+	# Fascia follows the roof slope and hides the edges of the backing.
+	var edge: float=minf(0.09,size.x*0.05)
+	for side in [-1.0,1.0]:
+		result.append([Vector3(side*(size.x-edge)*0.5,0,0),Vector3(edge,size.y,size.z),TRIM])
 	if material==2:
 		var count: int=maxi(1,roundi(size.x/0.28))
 		var width: float=size.x/count

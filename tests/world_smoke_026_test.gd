@@ -89,6 +89,14 @@ func run() -> void:
 	check(world.inventory.sync_cache.runs>0,"inventory reconciliation cache used in world")
 	check(world.player.global_position.is_finite(), "player transform remains finite")
 	check(world.survival.exploration_layout==world.survival.SETTLEMENT.COMMUNITY_LAYOUT,"new community layout enabled")
+	var grain: Texture2D=world.terrain_surface_material.get_shader_parameter("surface_grain")
+	check(is_instance_valid(grain) and grain.get_width()==256 and grain.get_height()==256,"terrain uses shared seamless grain")
+	check(grain==world.TERRAIN.ground_grain(),"ground grain texture reused")
+	for site in world.survival.settlement.sites:
+		var site_root: Node3D=world.get_node_or_null("ExplorationSite_%d" % int(site.id))
+		check(is_instance_valid(site_root),"site root exists")
+		if is_instance_valid(site_root):
+			check(site_root.find_children("*","Label3D",true,false).is_empty(),"no floating site names")
 	var community_count: int=0
 	var space: PhysicsDirectSpaceState3D=world.get_world_3d().direct_space_state
 	for site in world.survival.settlement.sites:
@@ -132,7 +140,9 @@ func run() -> void:
 	check(world.RULES.CARRY.space_for(player_state,"ammo")>=world.RULES.SURVIVAL_AMMO_BATCH,"room for ammunition fixture")
 	world.rules.BLUEPRINTS.learn(player_state, ["rifle"])
 	world.rules.spend_skill("local", "reload")
-	world.survival.open_market(true,false)
+	world.player.camera.look_at(world.player.camera.global_position+Vector3(0,1,-0.1),Vector3.UP)
+	world.execute_contextual_interaction()
+	check(world.survival.active_shop=="craft","E without interactable opens basic craft")
 	check(is_instance_valid(world.survival.craft_panel) and world.survival.craft_panel.grid.columns==4,"crafting uses visual grid")
 	check(world.survival.craft_panel.cards.has("place_bench") and world.survival.craft_panel.cards.has("place_chest"),"bench and chest available in basic craft")
 	world.survival.trade("place_bench")
@@ -148,7 +158,11 @@ func run() -> void:
 	world.survival.furniture.pieces[1].stock={"ammo":9,"steel":2}
 	world.player.position=Vector3(0,0.95,0)
 	var storage=world.survival.furniture
-	storage.open(1)
+	await physics_frame
+	await physics_frame
+	world.player.camera.look_at(storage.pieces[1].at+Vector3.UP*0.4,Vector3.UP)
+	check(world.local_interaction_target().get("kind")=="furniture","chest aimed before E")
+	world.execute_contextual_interaction()
 	check(world.survival.active_shop=="storage" and is_instance_valid(storage.storage_search),"real chest opens organized interface")
 	storage.storage_search.text="aço"
 	storage.update_ui()

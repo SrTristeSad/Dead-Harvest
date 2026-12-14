@@ -1,0 +1,7 @@
+# Dead Harvest 0.88.2 — Fabricação integrada
+
+- Inventário pelo E contém área de fabricação 2×2 e botão de resultado. Disponível mesmo com apenas os dois espaços das mãos. A mochila aumenta a capacidade, mas não libera receitas básicas.
+- Selecione uma receita, use Preencher ou selecione uma pilha no inventário e clique no quadrado do material correspondente. As quantidades são reservas visuais: ingredientes só são pagos ao confirmar o resultado. Fechar o inventário descarta a seleção sem perda de materiais. As receitas mantêm os custos e regras existentes; não exigem padrões de disposição idênticos aos do Minecraft.
+- Resultado vai para os espaços disponíveis após consumir os ingredientes. Excedentes de ferramentas, armas, coletes, varas de pesca, refeições e munição são depositados próximo ao jogador como itens coletáveis não expiráveis, usando o sistema existente de loot. Se o limite de caixas impedir a criação, a operação não cobra os ingredientes. Móveis continuam consumindo materiais ao posicionar; mochilas ampliam a capacidade ao fabricar.
+- Bancada mantém seu catálogo e requisitos de fabricação avançada. Teclas anteriores continuam como alternativas.
+- Testes acrescentados para fabricação sem mochila, grade 2×2, pagamento, falta de espaço, recusa sem consumo e fechamento da interface. Versão 0.88.1 aprovada; validação automática da 0.88.2 e revisão visual/entrada no Windows pendentes.

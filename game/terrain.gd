@@ -9,6 +9,8 @@ var bridge: Dictionary = {}
 const BRIDGE = preload("res://game/rural_bridge.gd")
 var hills: Array[Vector4] = []
 const WATER_Y := -0.12
+const SWIM_DEPTH := 1.05
+const SWIM_CENTER := WATER_Y+0.23
 var river_side := 1.0
 var river_phase := 0.0
 var lake_center := Vector2.ZERO
@@ -18,7 +20,7 @@ func river_x(z: float) -> float:
 	return river_side*58.0 + sin(z*0.034+river_phase)*11.0 + sin(z*0.071+river_phase)*3.0
 
 func water_profile(point: Vector2, hill_height: float) -> float:
-	# Gentle banks, shallow water (walkable, no swimming needed).
+	# Original bank shape. Interior depths are refined after the height grid is built.
 	var river_distance := absf(point.x-river_x(point.y))
 	var river_width := 4.5+1.1*sin(point.y*0.046+river_phase)
 	var lake_distance := ((point-lake_center)/lake_radius).length()
@@ -45,7 +47,7 @@ func movement_factor(position: Vector3, foot_offset: float, vehicle: bool=false)
 	return lerpf(1.0,0.32 if vehicle else 0.56,smoothstep(0.04,0.65,depth))
 
 
-func generate(seed_value: int, town: bool=false) -> void:
+func generate(seed_value: int, town: bool=false, deep_water: bool=true) -> void:
 	bridge.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed=seed_value ^ 751971
@@ -75,6 +77,67 @@ func generate(seed_value: int, town: bool=false) -> void:
 				var d := point.distance_to(Vector2(hill.x,hill.y))/hill.z
 				if d<1.0: value=maxf(value,hill.w*(1.0-d*d)*(1.0-d*d))
 			heights[z*SIDE+x]=water_profile(point,value)
+	if deep_water: deepen_basins()
+
+# Only deepen vertices whose entire surrounding triangle neighbourhood
+# was underwater. Every triangle containing dry ground is left identical,
+# preserving shorelines, land height, site locations and bridge approaches.
+func deepen_basins() -> void:
+	var original: PackedFloat32Array=heights.duplicate()
+	for z in range(SIDE):
+		for x in range(SIDE):
+			var index: int=z*SIDE+x
+			var depth: float=WATER_Y-original[index]
+			if depth<=0.0: continue
+			var shallowest: float=depth
+			for dz in range(-1,2):
+				for dx in range(-1,2):
+					var nx: int=clampi(x+dx,0,SIDE-1)
+					var nz: int=clampi(z+dz,0,SIDE-1)
+					shallowest=minf(shallowest,WATER_Y-original[nz*SIDE+nx])
+			if shallowest<=0.0: continue
+			var point := Vector2(x*STEP-EDGE,z*STEP-EDGE)
+			var in_lake: bool=((point-lake_center)/lake_radius).length()<1.0
+			var blend: float=smoothstep(0.0,0.42,shallowest)
+			heights[index]=original[index]-depth*(4.0 if in_lake else 2.8)*blend
+
+func swimming(position: Vector3,foot_offset: float=0.9) -> bool:
+	return water_depth(position.x,position.z)>SWIM_DEPTH and position.y-foot_offset<WATER_Y-0.10
+
+func swim_vertical_speed(position: Vector3,previous: float,dt: float) -> float:
+	# Buoyancy brings the character to the surface without teleporting.
+	var target: float=clampf((SWIM_CENTER-position.y)*5.0,-1.8,3.2)
+	return move_toward(previous,target,dt*18.0)
+
+# Match the natural terrain triangles and carry signed depth in UV.x.
+# Dry terrain still occludes the water, and the shore keeps its original shape.
+func make_water_mesh() -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for z in range(SIDE):
+		for x in range(SIDE):
+			var i: int=z*SIDE+x
+			vertices.append(Vector3(x*STEP-EDGE,0,z*STEP-EDGE))
+			normals.append(Vector3.UP)
+			uv.append(Vector2(WATER_Y-heights[i],0.0))
+	for z in range(SIDE-1):
+		for x in range(SIDE-1):
+			var i: int=z*SIDE+x
+			# Skip fully dry cells. All remaining vertices have the same diagonal
+			# as the ground, so interpolated signed depth matches collision.
+			if maxf(maxf(uv[i].x,uv[i+1].x),maxf(uv[i+SIDE].x,uv[i+SIDE+1].x))<=0.0: continue
+			indices.append_array(PackedInt32Array([i,i+1,i+SIDE,i+1,i+SIDE+1,i+SIDE]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	arrays[Mesh.ARRAY_INDEX]=indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
 
 func height_at(x: float, z: float) -> float:
 	if heights.is_empty(): return 0.0

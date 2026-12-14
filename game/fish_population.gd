@@ -135,9 +135,8 @@ func visual_spec(id: int) -> Dictionary:
 	if named_models.has(species):
 		return {"path":named_models[species],"length":float(LENGTHS[species]),"yaw":PI,"species":species}
 	if not named_models.is_empty():
-		var choices: Array=named_models.keys()
-		var chosen: String=str(choices[posmod(id,choices.size())])
-		return {"path":named_models[chosen],"length":float(LENGTHS[chosen]),"yaw":PI,"species":chosen}
+		# Never depict a different named species when its own model is missing.
+		return {}
 	if not model_paths.is_empty():
 		return {"path":model_paths[posmod(id,model_paths.size())],"length":0.48,"yaw":0.0,"species":species}
 	return {}
@@ -150,6 +149,24 @@ static func swim_clip(clips: PackedStringArray) -> String:
 		if lower.contains("normal"): return clip
 		if not lower.contains("impulse") and not lower.contains("fast"): fallback=clip
 	return fallback
+
+static func fast_swim_clip(clips: PackedStringArray) -> String:
+	for clip in clips:
+		var lower: String=clip.to_lower()
+		if lower.contains("swim") and lower.contains("fast"): return clip
+	return ""
+
+func update_swim_animation(body: Node3D,id: int,tempo: float,fast: bool) -> void:
+	for animator in body.get_meta("swim_animators",[]):
+		if not is_instance_valid(animator): continue
+		var normal: String=swim_clip(animator.get_animation_list())
+		var quick: String=fast_swim_clip(animator.get_animation_list()) if fast else ""
+		var chosen: String=quick if not quick.is_empty() else normal
+		if not chosen.is_empty() and animator.current_animation!=chosen:
+			animator.get_animation(chosen).loop_mode=Animation.LOOP_LINEAR
+			animator.play(chosen,0.15)
+		animator.speed_scale=(0.85+float(id%5)*0.075)*tempo
+	body.set_meta("swim_fast",fast)
 
 func safe_patrol(anchor: Vector2,river: bool) -> Vector2:
 	var requested:=Vector2(0.75,2.35) if river else Vector2(1.55,1.85)
@@ -275,6 +292,7 @@ func create_visual(id: int) -> void:
 			player.speed_scale=0.85+float(id%5)*0.075
 			animators.append(player)
 	body.set_meta("swim_animators",animators)
+	body.set_meta("swim_fast",false)
 	body.global_position=position_for(id)
 	body.set_meta("fish_species",str(spec.species))
 	visuals[id]=body
@@ -290,8 +308,7 @@ func clear_fishing_visual() -> void:
 		body.global_position=position_for(id)
 		body.show()
 	else: body.hide()
-	for animator in body.get_meta("swim_animators",[]):
-		if is_instance_valid(animator): animator.speed_scale=0.85+float(id%5)*0.075
+	update_swim_animation(body,id,1.0,false)
 
 func show_fishing_visual(id: int,at: Vector3,phase: float,reeling: bool,strength: float=1.0,tempo: float=1.0) -> void:
 	if not at.is_finite() or not slots.has(id) or alive(id)==reeling or not visuals.has(id) or not is_instance_valid(visuals[id]):
@@ -305,8 +322,7 @@ func show_fishing_visual(id: int,at: Vector3,phase: float,reeling: bool,strength
 	body.rotation.x=sin(phase*9.0*tempo)*(0.46 if reeling else 0.28)*strength
 	body.rotation.z=sin(phase*12.0*tempo)*(0.58 if reeling else 0.34)*strength
 	body.show()
-	for animator in body.get_meta("swim_animators",[]):
-		if is_instance_valid(animator): animator.speed_scale=1.7*tempo
+	update_swim_animation(body,id,1.7*tempo,true)
 
 func escape_score(driver: int,phase: float,threat: Vector3) -> float:
 	var nearest: float=INF
@@ -380,7 +396,7 @@ func step(delta: float,threat: Vector3=Vector3.INF,effort: float=0.0) -> void:
 			create_visual(id)
 			if visuals.has(id) and is_instance_valid(visuals[id]): visuals[id].show()
 	for id in visuals:
-		if not alive(int(id)) or not is_instance_valid(visuals[id]): continue
+		if not alive(int(id)) or not is_instance_valid(visuals[id]) or int(id)==displayed_fish: continue
 		var node: Node3D=visuals[id]
 		var after: Vector3=position_for(int(id))
 		var before: Vector3=previous.get(id,after)
@@ -390,8 +406,7 @@ func step(delta: float,threat: Vector3=Vector3.INF,effort: float=0.0) -> void:
 			node.rotation.y=lerp_angle(node.rotation.y,atan2(-motion.x,-motion.z),minf(1.0,delta*5.0))
 		var driver: int=int(slots[id].driver)
 		var tempo: float=clampf(absf(float(phase_rates[driver]))/base_rate(driver),0.65,1.85)
-		for animator in node.get_meta("swim_animators",[]):
-			if is_instance_valid(animator): animator.speed_scale=(0.85+float(int(id)%5)*0.075)*tempo
+		update_swim_animation(node,int(id),tempo,startled.has(driver))
 
 func _physics_process(delta: float) -> void:
 	if terrain==null: return

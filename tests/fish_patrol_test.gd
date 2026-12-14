@@ -9,6 +9,13 @@ func run() -> void:
 	assert(FISH.swim_clip(PackedStringArray(["Swimming_Fast","Swimming_Impulse","Fish_Armature|Swimming_Normal"]))=="Fish_Armature|Swimming_Normal")
 	assert(FISH.swim_clip(PackedStringArray(["Idle","Swim"]))=="Swim")
 	assert(FISH.swim_clip(PackedStringArray(["Swimming_Impulse","Swimming_Fast"]))=="")
+	assert(FISH.fast_swim_clip(PackedStringArray(["Swimming_Normal","Rig|Swimming_Fast"]))=="Rig|Swimming_Fast")
+	assert(FISH.fast_swim_clip(PackedStringArray(["Swimming_Normal","Swimming_Impulse"]))=="")
+	var partial=FISH.new()
+	partial.named_models={"Koi":"test_koi.fbx"}
+	assert(partial.visual_spec(24).species=="Koi")
+	assert(partial.visual_spec(0).is_empty())
+	partial.free()
 	assert(FISH.species_for(0)=="Tetra")
 	assert(FISH.species_for(1)=="ArmoredCatfish")
 	assert(FISH.species_for(24)=="Koi")

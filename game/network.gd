@@ -1,5 +1,6 @@
 extends Node
 ## ENet: host is the authority. Clients send inputs, never damage or rewards.
+const UI = preload("res://game/ui_identity.gd")
 const PORT := 24560
 const VERSION := 33
 const GRAPHICS = preload("res://game/graphics_quality.gd")
@@ -54,23 +55,35 @@ func menu() -> void:
 	lobby=CanvasLayer.new()
 	add_child(lobby)
 	var bg:=ColorRect.new()
-	bg.color=Color("182631")
+	bg.color=UI.INK
+	UI.apply(bg)
 	lobby.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center:=CenterContainer.new()
 	lobby.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size=Vector2(490,0)
+	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,28.0,8,1))
+	center.add_child(frame)
 	var panel:=VBoxContainer.new()
 	panel.custom_minimum_size=Vector2(410,0)
 	panel.add_theme_constant_override("separation",12)
-	center.add_child(panel)
+	frame.add_child(panel)
+	var kicker := Label.new()
+	kicker.text="SOBREVIVÊNCIA  /  OFFLINE"
+	kicker.add_theme_font_size_override("font_size",14)
+	kicker.add_theme_color_override("font_color",UI.ACCENT)
+	panel.add_child(kicker)
 	var title:=Label.new()
-	title.text=str(ProjectSettings.get_setting("application/config/name", "Dead Harvest")).to_upper()
-	title.add_theme_font_size_override("font_size",36)
+	title.text="DEAD HARVEST"
+	title.add_theme_font_size_override("font_size",42)
 	panel.add_child(title)
 	var desc:=Label.new()
-	desc.text="Sobrevivência | Fabricação | Um jogador offline\nBase técnica em desenvolvimento."
+	desc.text="Explore. Construa. Sobreviva.\n"+str(ProjectSettings.get_setting("application/config/name","Dead Harvest"))
+	desc.add_theme_color_override("font_color",UI.MUTED)
 	panel.add_child(desc)
+	panel.add_child(HSeparator.new())
 	var quality := OptionButton.new()
 	quality_option=quality
 	for label in GRAPHICS.NAMES: quality.add_item("Graficos: "+label)
@@ -83,6 +96,7 @@ func menu() -> void:
 	panel.add_child(settings_button)
 	var button:=Button.new()
 	button.text="Novo mundo"
+	button.custom_minimum_size.y=44
 	panel.add_child(button)
 	var slot: Dictionary=SAVE_STORE.inspect()
 	var confirm := ConfirmationDialog.new()
@@ -99,6 +113,7 @@ func menu() -> void:
 			start("solo"))
 	var resume:=Button.new()
 	resume.text="Continuar mundo salvo"
+	resume.custom_minimum_size.y=44
 	resume.disabled=slot.best.is_empty()
 	if not slot.best.is_empty() and slot.best.path!=SAVE_STORE.SAVE: resume.text="Recuperar mundo salvo"
 	resume.pressed.connect(func():
@@ -114,6 +129,8 @@ func menu() -> void:
 	if int(slot.present)>0 and slot.best.is_empty(): status.text="Nenhum salvamento válido. Os arquivos existentes não foram alterados."
 	elif not slot.best.is_empty() and slot.best.path!=SAVE_STORE.SAVE: status.text="Cópia válida encontrada. Recuperar mundo salvo mantém a partida existente."
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	status.add_theme_font_size_override("font_size",13)
+	status.add_theme_color_override("font_color",UI.MUTED)
 	panel.add_child(status)
 
 func clean_name(value: String) -> String:

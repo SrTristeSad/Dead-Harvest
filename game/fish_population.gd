@@ -11,12 +11,20 @@ const RIVER_SPECIES := ["Tetra","ArmoredCatfish","Koi"]
 const LAKE_SPECIES := ["Koi","Goldfish","Betta","FlowerHorn","Tetra","ArmoredCatfish"]
 const LENGTHS := {"Koi":0.48,"Tetra":0.22,"ArmoredCatfish":0.38,"Goldfish":0.30,"Betta":0.22,"FlowerHorn":0.38}
 const BODY_CLEARANCE := 0.26
+const SCHOOL_OFFSET := -0.60
+const ALERT_HOLD := 2.4
+const ALERT_MULTIPLIER := 2.45
+const ALERT_ACCELERATION := 2.8
 var world
 var terrain
 var slots: Dictionary = {}
 var visuals: Dictionary = {}
 var model_paths: Array[String] = []
 var named_models: Dictionary={}
+# Driver routes are deterministic; alarm and velocity are transient.
+var schools: Dictionary={}
+var startled: Dictionary={}
+var phase_rates: Dictionary={}
 
 static func valid_record(data: Variant) -> bool:
 	if not data is Dictionary or data.get("version")!=1 or not data.get("slots") is Array: return false
@@ -37,6 +45,9 @@ func initialize(terrain_value,seed_value: int,saved: Dictionary={}) -> void:
 		if is_instance_valid(node): node.queue_free()
 	slots.clear()
 	visuals.clear()
+	schools.clear()
+	startled.clear()
+	phase_rates.clear()
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=seed_value ^ 908127
 	# River slots use different reaches; lake slots stay within casting distance of banks.
@@ -51,7 +62,8 @@ func initialize(terrain_value,seed_value: int,saved: Dictionary={}) -> void:
 			if terrain.water_depth(anchor.x,anchor.y)<MIN_DEPTH:
 				anchor=anchor.lerp(terrain.lake_center,0.25)
 		if terrain.water_depth(anchor.x,anchor.y)<MIN_DEPTH: continue
-		slots[id]={"anchor":anchor,"phase":rng.randf_range(0.0,TAU-0.000001),"cooldown":0.0,"species":species_for(id),"patrol":safe_patrol(anchor,id<24)}
+		slots[id]={"anchor":anchor,"phase":rng.randf_range(0.0,TAU-0.000001),"cooldown":0.0,"species":species_for(id),"patrol":safe_patrol(anchor,id<24),"driver":id,"school_offset":0.0}
+	configure_schools()
 	if valid_record(saved):
 		for row in saved.slots:
 			if slots.has(int(row[0])):
@@ -65,6 +77,37 @@ func initialize(terrain_value,seed_value: int,saved: Dictionary={}) -> void:
 static func species_for(id: int) -> String:
 	var choices: Array=RIVER_SPECIES if id<24 else LAKE_SPECIES
 	return str(choices[posmod(id if id<24 else id-24,choices.size())])
+
+func configure_schools() -> void:
+	# Pair existing river tetra slots. Keep every other anchor untouched.
+	# The driver remains a route reference even when that fish is caught.
+	for follower in [3,9,15,21]:
+		var leader: int=int(follower)-3
+		if not slots.has(leader) or not slots.has(follower): continue
+		var route: Dictionary=slots[leader]
+		var radii: Vector2=route.patrol
+		if radii.x<0.45 or radii.y<1.0: continue
+		var valid: bool=true
+		for i in range(32):
+			var phase: float=TAU*float(i)/32.0
+			var a: Vector2=patrol_point(route.anchor,radii,phase,true)
+			var b: Vector2=patrol_point(route.anchor,radii,phase+SCHOOL_OFFSET,true)
+			var separation: float=a.distance_to(b)
+			if separation<0.25 or separation>1.85 or not wet_footprint(b):
+				valid=false
+				break
+		if not valid: continue
+		slots[follower].driver=leader
+		slots[follower].school_offset=SCHOOL_OFFSET
+	for id in slots:
+		var driver: int=int(slots[id].driver)
+		if not schools.has(driver):
+			schools[driver]=[]
+			phase_rates[driver]=base_rate(driver)
+		schools[driver].append(int(id))
+
+static func base_rate(id: int) -> float:
+	return 0.38+float(id%5)*0.06
 
 func find_models() -> void:
 	model_paths.clear()
@@ -144,11 +187,17 @@ func record() -> Dictionary:
 
 func position_for(id: int) -> Vector3:
 	if not slots.has(id): return Vector3.INF
+	var driver: int=int(slots[id].driver)
+	return route_position(id,float(slots[driver].phase))
+
+func route_position(id: int,driver_phase: float) -> Vector3:
 	var entry: Dictionary=slots[id]
-	var anchor: Vector2=entry.anchor
-	var phase: float=float(entry.phase)
-	var radii: Vector2=entry.patrol
-	var point: Vector2=patrol_point(anchor,radii,phase,id<24)
+	var driver: int=int(entry.driver)
+	var route: Dictionary=slots[driver]
+	var anchor: Vector2=route.anchor
+	var phase: float=driver_phase+float(entry.school_offset)
+	var radii: Vector2=route.patrol
+	var point: Vector2=patrol_point(anchor,radii,phase,driver<24)
 	var depth: float=terrain.water_depth(point.x,point.y)
 	# Bottom-dwelling catfish stay near the bed; other freshwater fish
 	# cruise at different depths with small periodic vertical movement.
@@ -194,6 +243,7 @@ func create_visual(id: int) -> void:
 	art.position.y=-dimensions.y*0.5
 	art.rotation.y=float(spec.yaw)
 	var players: Array=art.find_children("*","AnimationPlayer",true,false)
+	var animators: Array[AnimationPlayer]=[]
 	for item in players:
 		var player: AnimationPlayer=item
 		var clip: String=swim_clip(player.get_animation_list())
@@ -201,31 +251,109 @@ func create_visual(id: int) -> void:
 			player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 			player.play(clip)
 			player.speed_scale=0.85+float(id%5)*0.075
+			animators.append(player)
+	body.set_meta("swim_animators",animators)
 	body.global_position=position_for(id)
 	body.set_meta("fish_species",str(spec.species))
 	visuals[id]=body
 
-func step(delta: float) -> void:
+func escape_score(driver: int,phase: float,threat: Vector3) -> float:
+	var nearest: float=INF
+	for member in schools[driver]:
+		if not alive(int(member)): continue
+		var at: Vector3=route_position(int(member),phase)
+		nearest=minf(nearest,Vector2(at.x-threat.x,at.z-threat.z).length())
+	return nearest
+
+func update_alarm(driver: int,threat: Vector3,effort: float,delta: float) -> float:
+	var alert: Dictionary=startled.get(driver,{})
+	var remaining: float=maxf(0.0,float(alert.get("left",0.0))-delta)
+	var direction: float=float(alert.get("direction",1.0))
+	var radius: float=lerpf(1.7,3.6,clampf(effort,0.0,1.0))
+	var close: bool=false
+	if threat.is_finite():
+		for member in schools[driver]:
+			if not alive(int(member)): continue
+			var at: Vector3=position_for(int(member))
+			if absf(at.y-threat.y)>1.45: continue
+			if Vector2(at.x-threat.x,at.z-threat.z).length()<=radius:
+				close=true
+				break
+	if close:
+		var phase: float=float(slots[driver].phase)
+		var ahead: float=escape_score(driver,phase+0.55,threat)
+		var behind: float=escape_score(driver,phase-0.55,threat)
+		# Hysteresis prevents direction chatter when both sides are similar.
+		if remaining<=0.0 or absf(ahead-behind)>0.25:
+			direction=1.0 if ahead>=behind else -1.0
+		remaining=ALERT_HOLD
+	var target: float=base_rate(driver)
+	if remaining>0.0:
+		startled[driver]={"left":remaining,"direction":direction}
+		target*=direction*lerpf(1.0,ALERT_MULTIPLIER,smoothstep(0.0,0.75,remaining))
+	else: startled.erase(driver)
+	var rate: float=move_toward(float(phase_rates[driver]),target,delta*ALERT_ACCELERATION)
+	phase_rates[driver]=rate
+	return rate
+
+func step(delta: float,threat: Vector3=Vector3.INF,effort: float=0.0) -> void:
+	delta=maxf(0.0,delta)
+	var previous: Dictionary={}
+	var revived: Array[int]=[]
 	for id in slots:
 		var entry: Dictionary=slots[id]
+		if visuals.has(id) and is_instance_valid(visuals[id]) and alive(int(id)):
+			previous[id]=position_for(int(id))
 		if float(entry.cooldown)>0.0:
 			entry.cooldown=maxf(0.0,float(entry.cooldown)-delta)
-			if float(entry.cooldown)>0.0: continue
-			if is_instance_valid(world):
-				create_visual(int(id))
-				if visuals.has(id) and is_instance_valid(visuals[id]): visuals[id].show()
-		var before: Vector3=position_for(int(id))
-		entry.phase=fposmod(float(entry.phase)+delta*(0.38+float(int(id)%5)*0.06),TAU)
-		if visuals.has(id) and is_instance_valid(visuals[id]):
-			var node: Node3D=visuals[id]
-			var after: Vector3=position_for(int(id))
-			var motion: Vector3=after-before
-			node.global_position=after
-			if motion.length_squared()>0.000001:
-				node.rotation.y=lerp_angle(node.rotation.y,atan2(-motion.x,-motion.z),minf(1.0,delta*5.0))
+			if float(entry.cooldown)<=0.0: revived.append(int(id))
+	# Advance each route once. A caught leader cannot stop a living school.
+	for driver in schools:
+		var living: bool=false
+		for member in schools[driver]:
+			if alive(int(member)):
+				living=true
+				break
+		if not living:
+			startled.erase(driver)
+			phase_rates[driver]=base_rate(int(driver))
+			continue
+		var rate: float=update_alarm(int(driver),threat,effort,delta)
+		var phase: float=fposmod(float(slots[driver].phase)+delta*rate,TAU)
+		slots[driver].phase=phase
+		for member in schools[driver]:
+			if member!=driver:
+				slots[member].phase=fposmod(phase+float(slots[member].school_offset),TAU)
+	for id in revived:
+		if is_instance_valid(world):
+			create_visual(id)
+			if visuals.has(id) and is_instance_valid(visuals[id]): visuals[id].show()
+	for id in visuals:
+		if not alive(int(id)) or not is_instance_valid(visuals[id]): continue
+		var node: Node3D=visuals[id]
+		var after: Vector3=position_for(int(id))
+		var before: Vector3=previous.get(id,after)
+		var motion: Vector3=after-before
+		node.global_position=after
+		if motion.length_squared()>0.000001:
+			node.rotation.y=lerp_angle(node.rotation.y,atan2(-motion.x,-motion.z),minf(1.0,delta*5.0))
+		var driver: int=int(slots[id].driver)
+		var tempo: float=clampf(absf(float(phase_rates[driver]))/base_rate(driver),0.65,1.85)
+		for animator in node.get_meta("swim_animators",[]):
+			if is_instance_valid(animator): animator.speed_scale=(0.85+float(int(id)%5)*0.075)*tempo
 
 func _physics_process(delta: float) -> void:
-	if terrain!=null: step(delta)
+	if terrain==null: return
+	var threat: Vector3=Vector3.INF
+	var effort: float=0.0
+	if is_instance_valid(world) and is_instance_valid(world.player) and not world.rules.living("local").is_empty():
+		var player=world.player
+		var feet: Vector3=player.global_position-Vector3.UP*0.9
+		# A person standing on the dry bank does not scare fish or block fishing.
+		if not is_instance_valid(player.car) and feet.y<terrain.WATER_Y-0.04 and terrain.water_depth(feet.x,feet.z)>0.15:
+			threat=player.global_position-Vector3.UP*0.45
+			effort=clampf(player.velocity.length()/3.0,0.0,1.0)
+	step(delta,threat,effort)
 
 func cast_point() -> Vector3:
 	if not is_instance_valid(world) or not is_instance_valid(world.player): return Vector3.INF

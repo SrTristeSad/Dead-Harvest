@@ -1,3 +1,9 @@
+# Dead Harvest 0.80 — Terreno e vegetação
+
+**0.80:** primeira etapa de acabamento visual: terreno com vegetação seca, encostas rochosas, margens úmidas e estradas desgastadas; árvores, pedras, grama e samambaias com maior variedade. Sem assets externos ou mudanças de regras, colisões e formato de salvamento. Validação desta versão e avaliação gráfica no Windows pendentes.
+
+[Notas da versão 0.80](docs/CHANGELOG_0.80.md)
+
 # Dead Harvest 0.79 — Organização do armazenamento
 
 **0.79:** baús e porta-malas com busca por nome, filtros de categoria, ordenação, barra de capacidade e transferência de quantidade exata. Botões guardam todos os recursos ou retiram recursos filtrados, respeitando capacidade física e unidades do recipiente. Equipamentos continuam individuais e mantêm desgaste e munição carregada. Arrastar itens e formato de salvamento preservados.

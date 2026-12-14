@@ -796,7 +796,7 @@ func apply_reticle_settings() -> void:
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
 	if furniture_placement_active():
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_TAB]:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_E]:
 			survival.furniture.cancel_placement()
 			get_viewport().set_input_as_handled()
 			return
@@ -807,7 +807,11 @@ func _input(event: InputEvent) -> void:
 			player.suppress_support_until_release=true
 			get_viewport().set_input_as_handled()
 			return
-	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_TAB and not settings_open() and not (is_instance_valid(survival) and survival.market_open):
+	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E,KEY_TAB] and not settings_open():
+		if is_instance_valid(survival) and survival.market_open:
+			survival.close_market()
+			get_viewport().set_input_as_handled()
+			return
 		if inventory_open(): inventory.close()
 		elif is_instance_valid(inventory) and is_instance_valid(player): inventory.open()
 		get_viewport().set_input_as_handled()
@@ -1220,7 +1224,7 @@ func attack(pick: bool) -> void:
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var event := resolve_attack("local",player,origin,direction,pick)
 	if event.is_empty():
-		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma na bancada (E)")
+		if not pick and not rules.gun_owned("local"): message("Fabrique uma arma na bancada (botão direito)")
 		elif not pick and data.get("clip",0)==0 and not data.get("reloading",false): message("Sem balas no carregador | R recarregar")
 		return
 	var worn_out: bool=false
@@ -1229,7 +1233,7 @@ func attack(pick: bool) -> void:
 		worn_out=bool(event.get("hit",false)) and rules.wear_tool("local")
 	else: player.kick_weapon()
 	publish_attack(event)
-	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (E).")
+	if worn_out: message("Ferramenta quebrada! Equipe outra na mochila ou repare na bancada (botão direito).")
 	refresh()
 
 func can_attack_support() -> bool:
@@ -1249,7 +1253,7 @@ func attack_support() -> bool:
 		player.support_swing_key=str(descriptor.key)
 		player.support_swing_epoch=player.pose_epoch
 		publish_attack(event)
-		if worn_out: message("Ferramenta da segunda mão quebrada! Repare na bancada (E).")
+		if worn_out: message("Ferramenta da segunda mão quebrada! Repare na bancada (botão direito).")
 		refresh()
 	return true
 
@@ -1401,7 +1405,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
 	var died=rules.hurt("local", amount, killer,use_armor)
-	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (E).")
+	if armor_before>0 and rules.armor_remaining("local")==0: message("Proteção do torso danificada! Repare na bancada (botão direito).")
 	if died==true:
 		drop_death_loot("local",player.global_position)
 		loot_requested=false
@@ -1434,7 +1438,7 @@ func action(kind: String) -> void:
 		return
 	if not kind in ["craft","reload","eat"]: return
 	if kind=="craft" and rules.survival_mode:
-		message("Use a bancada de trabalho (E) para fabricar munição.")
+		message("Use a bancada de trabalho (botão direito) para fabricar munição.")
 		return
 	var ok=rules.call(kind, "local")
 	if kind=="craft":
@@ -1675,7 +1679,7 @@ func toggle_vehicle(actor, id: String) -> String:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
 		actor.hide()
-	return "WASD dirige | E sai | Shift+E carga e combustível (a pé)" if rules.survival_mode else "WASD dirige | E sai"
+	return "WASD dirige | Botão direito sai | Shift+botão direito: carga (a pé)" if rules.survival_mode else "WASD dirige | Botão direito sai"
 
 # E is resolved on the physics tick using the same occlusion-aware aim query as hints.
 func submit_interaction(alternate: bool=false) -> void:
@@ -1689,33 +1693,36 @@ func submit_interaction(alternate: bool=false) -> void:
 func interact_local(alternate: bool=false) -> void:
 	if not is_instance_valid(player) or gameplay_ui_open() or player.build_mode or furniture_placement_active(): return
 	if rules.living("local").is_empty() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
-	execute_contextual_interaction(alternate)
+	if execute_contextual_interaction(alternate):
+		player.right_interaction_consumed=true
+		player.suppress_support_until_release=true
 
-# Input validation stays in the caller. This dispatch is also exercised headlessly.
-func execute_contextual_interaction(alternate: bool=false) -> void:
-	if is_instance_valid(player.car) or not rules.survival_mode:
+# Returns true only when the click is reserved for an interaction.
+# Empty aim leaves ADS / support-hand actions available.
+func execute_contextual_interaction(alternate: bool=false) -> bool:
+	if is_instance_valid(player.car):
 		toggle_car()
-		return
-	if not is_instance_valid(survival): return
+		return true
+	if not rules.survival_mode or not is_instance_valid(survival): return false
 	if survival.homestead.bite>0.0 or survival.homestead.fishing>0.0:
 		survival.homestead.start_fishing()
-		return
+		return true
 	var target := local_interaction_target()
 	var kind: String=str(target.get("kind","none"))
 	if kind=="loot":
 		message(collect_loot(player,"local"))
 		refresh()
-		return
+		return true
 	if kind=="vehicle":
 		if alternate: survival.furniture.open_vehicle()
 		else: toggle_car()
-		return
+		return true
 	if kind=="furniture":
 		if float(target.distance)>5.0:
 			message("Aproxime-se do móvel")
-			return
-		survival.furniture.interact_existing(survival.furniture.aimed_index(target.hit))
-		return
+		else:
+			survival.furniture.interact_existing(survival.furniture.aimed_index(target.hit))
+		return true
 	var piece: Node3D
 	if kind=="piece":
 		piece=target.node
@@ -1726,15 +1733,15 @@ func execute_contextual_interaction(alternate: bool=false) -> void:
 	if is_instance_valid(piece) and (piece.kind==6 or BUILD.is_door(int(piece.kind))):
 		if kind=="piece" and float(target.distance)>BUILD.MAINTENANCE_REACH:
 			message("Aproxime-se da porta")
-			return
-		message(maintain_piece(player,"local",piece,"edit_piece"))
-		refresh()
-		return
+		else:
+			message(maintain_piece(player,"local",piece,"edit_piece"))
+			refresh()
+		return true
 	var plot: Dictionary=survival.nearest_plot()
 	if not plot.is_empty():
 		survival.farm()
-		return
-	survival.open_market(true)
+		return true
+	return false
 
 func toggle_car() -> void:
 	message(toggle_vehicle(player,"local"))
@@ -1877,7 +1884,7 @@ func refresh_interaction_hint() -> void:
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var index: int=int(nearby.get_meta("site_id"))
 			if index>=0 and index<survival.SETTLEMENT.SITE_NAMES.size(): heading=str(survival.SETTLEMENT.SITE_NAMES[index])
-		interaction_hint.text=heading+"\nE • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
+		interaction_hint.text=heading+"\nBotão direito • Recolher | "+LOOT.describe(nearby.get_meta("loot"))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
@@ -1888,7 +1895,7 @@ func refresh_interaction_hint() -> void:
 		var distance: float=player.global_position.distance_to(car.global_position)
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
-			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("E entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+E carga / abastecer"
+			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / abastecer"
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):
 		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
@@ -1915,8 +1922,8 @@ func refresh_interaction_hint() -> void:
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
 				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
-				elif piece.gate_open: interaction_hint.text+=" | E fechar"
-				else: interaction_hint.text+=" | E abrir | Shift+G trancar"
+				elif piece.gate_open: interaction_hint.text+=" | Botão direito fechar"
+				else: interaction_hint.text+=" | Botão direito abrir | Shift+G trancar"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -2279,7 +2286,7 @@ func make_hud() -> void:
 	controls.offset_top=-44
 	controls.offset_bottom=-12
 	controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	controls.text="1–8 Equipar  •  Tab Inventário  •  E Interagir / fabricar"
+	controls.text="1–8 Equipar  •  E Mochila / receitas  •  Botão direito usar"
 	controls.add_theme_color_override("font_outline_color",Color("151b24"))
 	controls.add_theme_constant_override("outline_size",6)
 	minimap=Control.new()
@@ -2349,7 +2356,7 @@ func update_starter_panel() -> void:
 		last_starter_view=view.duplicate(true)
 		starter_heading.text="PRIMEIROS PASSOS %d/%d\n%s" % [int(view.done)+1,int(view.total),view.title]
 		starter_progress.text=str(view.progress)
-		starter_instruction.text=str(view.hint)+"\nTab: diário | F: comer | U: beber"
+		starter_instruction.text=str(view.hint)+"\nE: diário | F: comer | U: beber"
 		starter_panel.reset_size()
 	starter_panel.show()
 
@@ -2446,7 +2453,7 @@ func refresh() -> void:
 			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
 				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
 		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)
-		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  Tab Inventário  •  E Interagir / fabricar"
+		controls_hint.text=("1–8 Equipar" if own.get("backpack",false) else "1–2 Mãos")+"  •  E Mochila / receitas  •  Botão direito usar"
 	else:
 		hud.text="Vida %d/%d" % [data.hp,data.max_hp]
 		if is_instance_valid(player) and not player.empty_hand:

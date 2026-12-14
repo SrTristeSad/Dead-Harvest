@@ -41,26 +41,65 @@ static func vehicle_wheels(art: Node3D) -> Array[Node3D]:
 			wheels.append(node)
 	return wheels
 
+# Imported FBX objects can have arbitrary local axes and eccentric origins.
+# Measure the actual tire mesh centers in the normalized visual coordinate space.
+static func wheel_center(art: Node3D,wheel: MeshInstance3D) -> Vector3:
+	return art.to_local(wheel.global_transform*wheel.get_aabb().get_center())
+
 static func normalize_vehicle_facing(art: Node3D,wheels: Array[Node3D]) -> bool:
 	if wheels.size()!=4 or art.get_child_count()!=1: return false
-	var front: float=0.0
-	var rear: float=0.0
+	var front := Vector3.ZERO
+	var rear := Vector3.ZERO
 	var front_count: int=0
 	var rear_count: int=0
 	for wheel in wheels:
-		var z: float=art.to_local(wheel.global_position).z
+		if not wheel is MeshInstance3D: return false
+		var center: Vector3=wheel_center(art,wheel)
+		if not center.is_finite(): return false
 		if "front" in str(wheel.name).to_lower():
-			front+=z
+			front+=center
 			front_count+=1
 		else:
-			rear+=z
+			rear+=center
 			rear_count+=1
-	if front_count!=2 or rear_count!=2 or absf(front-rear)<0.1: return false
-	if front<rear:
-		# Turn the imported model within its pivot, not the physics body.
-		var model_root: Node3D=art.get_child(0)
-		model_root.transform=Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)*model_root.transform
+	if front_count!=2 or rear_count!=2: return false
+	var direction: Vector3=(front-rear)*0.5
+	direction.y=0.0
+	if direction.length()<0.1: return false
+	# Rotate the imported model within its pivot, not the gameplay body.
+	var model_root: Node3D=art.get_child(0)
+	var yaw: float=atan2(direction.x,direction.z)
+	model_root.transform=Transform3D(Basis(Vector3.UP,-yaw),Vector3.ZERO)*model_root.transform
+	var bounds := AABB()
+	var found: bool=false
+	for child in art.find_children("*","MeshInstance3D",true,false):
+		var mesh: MeshInstance3D=child
+		if mesh.mesh==null: continue
+		var part_bounds: AABB=(art.global_transform.affine_inverse()*mesh.global_transform)*mesh.get_aabb()
+		bounds=bounds.merge(part_bounds) if found else part_bounds
+		found=true
+	if not found or not bounds.size.is_finite(): return false
+	art.set_meta("model_size",bounds.size)
 	return true
+
+# The simulation expects +Y steering and +X axle spin, regardless of the
+# mesh's imported rotation/scale. Identity pivots in car space guarantee this.
+# Preserve the original mesh transform exactly when moving under the new pivot.
+static func wheel_pivots(art: Node3D,wheels: Array[Node3D]) -> Array[Node3D]:
+	var result: Array[Node3D]=[]
+	if wheels.size()!=4: return result
+	for wheel in wheels:
+		if not wheel is MeshInstance3D: return []
+	for wheel in wheels:
+		var center: Vector3=wheel_center(art,wheel)
+		var front: bool="front" in str(wheel.name).to_lower()
+		var pivot := Node3D.new()
+		pivot.name="wheel_%s_%d" % ["front" if front else "rear",result.size()]
+		art.add_child(pivot)
+		pivot.position=center
+		wheel.reparent(pivot,true)
+		result.append(pivot)
+	return result
 
 static func wheel_radius(art: Node3D,wheels: Array[Node3D]) -> float:
 	var total: float=0.0
@@ -71,3 +110,14 @@ static func wheel_radius(art: Node3D,wheels: Array[Node3D]) -> float:
 		total+=bounds.size.y*0.5
 		count+=1
 	return clampf(total/maxi(count,1),0.12,0.65)
+
+# Optional models include a skinned backpack mesh. It is presentation only.
+static func show_survivor_pack(art: Node3D,pack_tier: int) -> int:
+	if not is_instance_valid(art): return 0
+	var count: int=0
+	for child in art.find_children("*","MeshInstance3D",true,false):
+		var mesh: MeshInstance3D=child
+		if str(mesh.name).to_lower().contains("backpack"):
+			mesh.visible=pack_tier>0
+			count+=1
+	return count

@@ -2,7 +2,7 @@ extends RefCounted
 ## Read-only filtering and sorting; preserve original equipment indices.
 const LOOT = preload("res://game/loot.gd")
 const CATEGORIES := ["Todos","Materiais","Alimentos","Cultivo","Munição e combustível","Equipamentos"]
-const MATERIALS := ["wood","stone","iron","raw_iron","coal","steel","raw_copper","copper","hide"]
+const MATERIALS := ["wood","stone","iron","raw_iron","coal","steel","raw_copper","copper","hide","cloth"]
 const FOODS := ["food","greens","carrot","tomato","fish","eggs","raw_meat","milk","water"]
 const FARM := ["seed_greens","seed_carrot","seed_tomato","saplings"]
 
@@ -16,7 +16,7 @@ static func category(card: Dictionary) -> int:
 	if card.get("kind","")=="equipment": return 5
 	var key: String=str(card.get("key",""))
 	if key in MATERIALS or key.begins_with("part_"): return 1
-	if key.begins_with("furniture_") or key=="hand_lantern": return 5
+	if key.begins_with("furniture_") or key in ["hand_lantern","bandage","medkit"]: return 5
 	if key in FOODS: return 2
 	if key in FARM: return 3
 	if key in ["ammo","fuel"]: return 4

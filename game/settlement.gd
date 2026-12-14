@@ -28,6 +28,11 @@ static func reward_for(id: int) -> Dictionary:
 	if id<0 or id>=SITE_LOOT.size(): return {}
 	var reward: Dictionary=SITE_LOOT[id].duplicate()
 	if id in [0,1,5]: reward.fuel=3
+	# Finite additional medical finds. Existing saves keep their exact loot.
+	match id:
+		2: reward.merge({"cloth":2,"bandage":1},true)
+		3: reward.merge({"cloth":6,"bandage":3,"medkit":1},true)
+		9,10: reward.cloth=2
 	return reward
 
 static func xp_for(id: int) -> int:

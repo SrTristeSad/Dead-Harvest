@@ -7,6 +7,7 @@ const TEMP := SAVE_STORE.TEMP
 const RULES = preload("res://game/rules.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const REST_RECOVERY = preload("res://game/rest_recovery.gd")
+const MEDICAL = preload("res://game/medical.gd")
 var rest_session: Dictionary={}
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
@@ -499,7 +500,9 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var drop := Callable(world,"drop_crafted_output")
 	var before_drops: int=world.loot_crates.size()
 	var result: String=""
-	if kind==PORTABLE_LIGHT.ID:
+	if kind=="bandage":
+		result=MEDICAL.craft_bandage(p,drop)
+	elif kind==PORTABLE_LIGHT.ID:
 		result=PORTABLE_LIGHT.craft(p,at_bench,drop)
 	elif RULES.TOOL_PARTS.PARTS.has(kind):
 		var made: int=0

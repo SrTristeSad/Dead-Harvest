@@ -12,7 +12,9 @@ const SIZES := {
 	"shelf":Vector3(0.92,1.65,0.46),
 	"sofa":Vector3(1.85,0.95,0.86),
 	"torch":Vector3(0.44,1.35,0.44),
-	"hand_lantern":Vector3(0.30,0.30,0.30)
+	"hand_lantern":Vector3(0.30,0.30,0.30),
+	"bandage":Vector3(0.22,0.14,0.18),
+	"medkit":Vector3(0.31,0.20,0.24)
 }
 # Original furniture kit already bundled in the repository.
 const ORIGINALS := {
@@ -21,7 +23,9 @@ const ORIGINALS := {
 	"shelf":"res://assets/furniture/bookcaseOpen.glb",
 	"sofa":"res://assets/furniture/loungeSofa.glb",
 	"torch":"res://assets/survival/WoodenTorch.fbx",
-	"hand_lantern":"res://assets/survival/Torch.fbx"
+	"hand_lantern":"res://assets/survival/Torch.fbx",
+	"bandage":"res://assets/survival/Bandages.fbx",
+	"medkit":"res://assets/survival/FirstAidKit_Hard.fbx"
 }
 static var original_cache: Dictionary={}
 const WOOD := Color("8f6946")

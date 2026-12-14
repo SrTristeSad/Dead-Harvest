@@ -13,27 +13,28 @@ const MODELS := {
 	"minerals":"res://assets/furniture/cardboardBoxClosed.glb",
 	"electrical":"res://assets/survival/Battery_Big.fbx",
 	"seeds":"res://assets/furniture/cardboardBoxClosed.glb",
-	"wood":"res://assets/survival/WoodLog.fbx"
+	"wood":"res://assets/survival/WoodLog.fbx",
+	"medical":"res://assets/survival/FirstAidKit_Hard.fbx"
 }
 const NAMES := {
 	"materials":"Caixa de suprimentos","fuel":"Galão de combustível",
 	"food":"Mochila de mantimentos","minerals":"Caixa de minérios",
 	"electrical":"Componentes elétricos","seeds":"Caixa de sementes",
-	"wood":"Reserva de madeira"
+	"wood":"Reserva de madeira","medical":"Suprimentos médicos"
 }
 # Each location has its own secondary supply category.
 const SECONDARY := [
 	["fuel",["fuel"]],
 	["wood",["wood"]],
-	["food",["food"]],
-	["food",["food"]],
+	["food",["food","cloth","bandage"]],
+	["medical",["food","cloth","bandage","medkit"]],
 	["minerals",["raw_iron","coal"]],
 	["electrical",["raw_copper","copper"]],
 	["seeds",["seed_greens","seed_carrot","seed_tomato"]],
 	["fuel",["fuel"]],
 	["food",["food"]],
-	["food",["food"]],
-	["seeds",["seed_greens","seed_tomato"]],
+	["food",["food","cloth"]],
+	["seeds",["seed_greens","seed_tomato","cloth"]],
 	["fuel",["fuel"]],
 	["food",["food"]]
 ]

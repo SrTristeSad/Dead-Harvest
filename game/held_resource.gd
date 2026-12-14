@@ -12,7 +12,7 @@ const COLORS := {
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
-	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83"),"part_handle_heavy":Color("9b7147"),"part_axe_iron":Color("c6cbd0"),"part_pick_iron":Color("c6cbd0"),"part_axe_steel":Color("7293a7"),"part_pick_steel":Color("7293a7"),"part_plank":Color("a37b50"),"furniture_table":Color("a57b50"),"furniture_chair":Color("a57b50"),"furniture_shelf":Color("9a754b"),"furniture_sofa":Color("7c8a73"),"furniture_torch":Color("926c40"),"hand_lantern":Color("56636a")}
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b"),"part_handle":Color("89603b"),"part_handle_reinforced":Color("89603b"),"part_axe_wood":Color("89603b"),"part_pick_wood":Color("89603b"),"part_axe_stone":Color("777d83"),"part_pick_stone":Color("777d83"),"part_handle_heavy":Color("9b7147"),"part_axe_iron":Color("c6cbd0"),"part_pick_iron":Color("c6cbd0"),"part_axe_steel":Color("7293a7"),"part_pick_steel":Color("7293a7"),"part_plank":Color("a37b50"),"furniture_table":Color("a57b50"),"furniture_chair":Color("a57b50"),"furniture_shelf":Color("9a754b"),"furniture_sofa":Color("7c8a73"),"furniture_torch":Color("926c40"),"hand_lantern":Color("56636a"),"cloth":Color("b0a69a"),"bandage":Color("ded8c3"),"medkit":Color("8c4a43")}
 
 func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -53,6 +53,27 @@ func configure(kind: String) -> void:
 	var tint: Color=COLORS[kind]
 	if kind==PORTABLE_LIGHT.ID:
 		PORTABLE_LIGHT.attach(self)
+		return
+	if kind in ["bandage","medkit"]:
+		var record: Dictionary=FURNITURE_ART.original_record(kind)
+		if not record.is_empty():
+			var fit: float=float(record.fit)
+			var frame:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*fit),Vector3(0,-0.065,-0.045)-Vector3(record.origin)*fit)
+			for entry in record.meshes:
+				var mesh:=MeshInstance3D.new()
+				mesh.mesh=entry.mesh
+				add_child(mesh)
+				mesh.transform=frame*entry.pose
+				mesh.set_meta("source_model",FURNITURE_ART.ORIGINALS[kind])
+				mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				for i in range(entry.materials.size()):
+					if entry.materials[i]!=null: mesh.set_surface_override_material(i,entry.materials[i])
+		else: block(Vector3(0,0,-0.04),Vector3(0.20,0.09,0.14),tint)
+		return
+	if kind=="cloth":
+		for i in range(3):
+			var fold:=block(Vector3(0,-0.06+float(i)*0.025,-0.04),Vector3(0.24,0.028,0.15),tint.lightened(float(i)*0.045))
+			fold.rotation.y=float(i-1)*0.10
 		return
 	if TOOL_PARTS.PARTS.has(kind):
 		if kind=="part_plank":

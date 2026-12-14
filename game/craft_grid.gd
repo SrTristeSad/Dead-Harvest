@@ -7,8 +7,9 @@ const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
 const TOOL_PARTS = preload("res://game/tool_parts.gd")
 const WORKBENCH_TIMING = preload("res://game/workbench_timing.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua"}
-const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"],["parts","Componentes"]]
+const MEDICAL = preload("res://game/medical.gd")
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
+const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação e saúde"],["parts","Componentes"]]
 var survival
 var recipes: Array[Dictionary]=[]
 var category: String="base"
@@ -50,6 +51,7 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_lamp","Luminária","light","base",FURNITURE.recipe_cost("lamp")),
 		row("place_torch","Tocha de chão","light","base",FURNITURE.recipe_cost("torch")),
 		row(PORTABLE_LIGHT.ID,"Lanterna de mão","light","tools",PORTABLE_LIGHT.COST,true),
+		row("bandage","Curativo","bandage","food",MEDICAL.BANDAGE_COST),
 		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler")),
 		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
 		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water"))
@@ -330,6 +332,7 @@ func refresh() -> void:
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
+	if selected=="bandage": lines.append("Recupera até 18 de vida em 1,8 s. Equipe e use botão direito.")
 	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	if TOOL_PARTS.PARTS.has(selected): lines.append("Componente físico: pode ser guardado, largado e usado na montagem.")

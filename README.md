@@ -1,6 +1,12 @@
+# Dead Harvest 0.84 — Animações e efeitos
+
+**0.84:** fragmentos de impacto variados, poeira de coleta, queda de árvores com aceleração e movimento em primeira pessoa refinado. Efeitos limitados pela qualidade gráfica; sem novos assets externos ou mudanças de regras. Validação automática e avaliação gráfica no Windows pendentes.
+
+[Notas da versão 0.84](docs/CHANGELOG_0.84.md)
+
 # Dead Harvest 0.83 — Personagens e equipamentos
 
-**0.83:** variações de cor por tipo de zumbi, luvas detalhadas, ferramentas com empunhaduras e coletes com costuras e fivelas. Texturas originais, animações, atributos e salvamentos preservados. Sem novos assets externos. Validação automática e avaliação gráfica no Windows pendentes.
+**0.83:** variações de cor por tipo de zumbi, luvas detalhadas, ferramentas com empunhaduras e coletes com costuras e fivelas. Texturas originais, animações, atributos e salvamentos preservados. Sem novos assets externos. [Validação automática 0.83 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49183329326); avaliação gráfica no Windows pendente.
 
 [Notas da versão 0.83](docs/CHANGELOG_0.83.md)
 

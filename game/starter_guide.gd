@@ -3,12 +3,14 @@ extends RefCounted
 const RULES = preload("res://game/rules.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const FURNITURE = preload("res://game/furniture.gd")
+const BUILD = preload("res://game/build_layout.gd")
 const STEPS := [
 	["pack","Fabrique uma mochila"],
 	["pick","Fabrique uma picareta de madeira"],
 	["stone_pick","Fabrique uma picareta de pedra"],
 	["bench","Monte uma bancada"],
 	["chest","Construa um baú"],
+	["shelter","Monte um abrigo coberto"],
 	["camp","Monte uma fogueira"],
 	["bed","Construa uma cama"]
 ]
@@ -71,7 +73,40 @@ static func material_hint(state: Dictionary,kind: String) -> String:
 	if CARRY.space_for(trial,kind)<=0: return "Sem espaço para %s. Abra Tab e libere um espaço ou use um baú." % NAMES[kind]
 	return "Equipe o %s (1–8 ou Tab) e clique em %s." % [tool_label,"uma árvore" if kind=="wood" else "uma pedra"]
 
-func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,thirst: float,legacy_done: Dictionary={}) -> void:
+# Read-only view of player-owned structural pieces. Shared edges count from either cell.
+# A basic rain shelter needs two wall supports and a slab above the same ground cell.
+# This milestone does not claim that an open shelter is secure against zombies.
+static func shelter_progress(records: Array) -> Dictionary:
+	var edges: Dictionary={}
+	var roofs: Dictionary={}
+	var cells: Dictionary={}
+	var directions: Array[Vector2i]=[Vector2i(0,-1),Vector2i(-1,0),Vector2i(0,1),Vector2i(1,0)]
+	for record in records:
+		var cell: Vector2i=record.cell
+		var kind: int=record.kind
+		var turn: int=record.turn
+		var level: int=record.level
+		if not BUILD.valid(cell,kind,turn,level): continue
+		if level==0 and BUILD.is_wall(kind):
+			edges[BUILD.key(cell,kind,turn,level)]=true
+			cells[cell]=true
+			cells[cell+directions[turn]]=true
+		elif (kind==3 and level==0) or (kind==2 and level==1):
+			roofs[cell]=true
+			cells[cell]=true
+	var best: Dictionary={"walls":0,"roof":false,"done":false,"wood":2*BUILD.COSTS[0]+BUILD.COSTS[3]}
+	for cell in cells:
+		var walls: int=0
+		for turn in range(4):
+			if edges.has(BUILD.key(cell,0,turn,0)): walls+=1
+		walls=mini(walls,2)
+		var roof: bool=roofs.has(cell)
+		var wood: int=(2-walls)*BUILD.COSTS[0]+(0 if roof else BUILD.COSTS[3])
+		if wood< int(best.wood):
+			best={"walls":walls,"roof":roof,"done":walls>=2 and roof,"wood":wood}
+	return best
+
+func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,thirst: float,legacy_done: Dictionary={},structure: Array=[]) -> void:
 	if state.is_empty(): return
 	note("pack",CARRY.pack_tier(state)>0)
 	note("pick",tool_grade(state,"pick")>=0)
@@ -79,6 +114,8 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 	# Previously completed furniture achievements count even if dismantled.
 	for id in ["bench","chest","bed"]: note(id,id in facilities or legacy_done.has(id))
 	note("camp",camp_exists)
+	var shelter: Dictionary=shelter_progress(structure) if "shelter" not in completed else {}
+	note("shelter",bool(shelter.get("done",false)))
 	current.clear()
 	var next: Array=[]
 	for step in STEPS:
@@ -87,7 +124,7 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 			break
 	if next.is_empty(): return
 	var id: String=str(next[0])
-	var costs: Dictionary=cost_for(id)
+	var costs: Dictionary={"wood":int(shelter.get("wood",0))} if id=="shelter" else cost_for(id)
 	var quantities := PackedStringArray()
 	var missing: String=""
 	for kind in costs:
@@ -95,6 +132,10 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 		quantities.append("%s %d/%d" % [NAMES.get(kind,kind),mini(amount,int(costs[kind])),costs[kind]])
 		if amount<int(costs[kind]) and missing.is_empty(): missing=str(kind)
 	var hint: String=action_for(id) if missing.is_empty() else material_hint(state,missing)
+	if id=="shelter":
+		quantities.insert(0,"Paredes %d/2 | Teto %d/1" % [int(shelter.walls),int(shelter.roof)])
+		if missing.is_empty():
+			hint="B: construir. V: Parede, Q: girar. Coloque duas paredes na mesma célula plana, fora do nascimento. Z: volte ao térreo." if int(shelter.walls)<2 else "B: construir. V: Teto, mire no espaço entre as paredes e clique. Z: térreo. Feche os outros lados depois."
 	if id in ["pick","stone_pick"] and missing.is_empty() and state.has("carry_slots"):
 		var trial: Dictionary=state.duplicate(true)
 		for kind in costs: trial[kind]=int(trial.get(kind,0))-int(costs[kind])
@@ -109,7 +150,7 @@ func journal() -> String:
 	for step in STEPS:
 		lines.append("%s %s" % ["✓" if step[0] in completed else "○",step[1]])
 	if current.is_empty():
-		lines.append("Base inicial preparada. Explore, plante e evolua no seu ritmo.")
+		lines.append("Base inicial preparada. Complete as paredes e instale uma porta para proteger o abrigo. Explore, plante e evolua no seu ritmo.")
 	else:
 		lines.append(str(current.progress))
 		lines.append(str(current.hint))

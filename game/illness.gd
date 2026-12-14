@@ -1,5 +1,6 @@
 extends RefCounted
 ## Fictional survival balance, advanced only in active simulation.
+const CARRY = preload("res://game/carry_slots.gd")
 const KEY := "illness"
 const RAW_FOOD := ["raw_meat","fish","eggs","milk"]
 const DURATION := {"food":75.0,"water":60.0}
@@ -44,3 +45,16 @@ static func description(pack: Dictionary) -> String:
 	if conditions.has("food"): labels.append("Intoxicação alimentar")
 	if conditions.has("water"): labels.append("Mal-estar por água imprópria")
 	return " • ".join(labels)
+
+# Atomic exchange: no water consumed if the output cannot be stored or dropped.
+static func purify_water(pack: Dictionary,at_camp: bool,drop: Callable=Callable()) -> String:
+	if not pack.get("alive",false): return "Jogador indisponível"
+	if not at_camp: return "Requer fogueira"
+	var trial: Dictionary=pack.duplicate(true)
+	if not CARRY.try_change(trial,{"water":-1}): return "Sem água não tratada"
+	if CARRY.space_for(trial,"clean_water")>0:
+		if not CARRY.try_change(pack,{"water":-1,"clean_water":1}): return "Purificação indisponível"
+		return "Água potável | inventário"
+	if not drop.is_valid() or not bool(drop.call({"clean_water":1})): return "Sem espaço no inventário ou no chão"
+	CARRY.try_change(pack,{"water":-1})
+	return "Água potável | no chão"

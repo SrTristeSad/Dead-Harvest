@@ -68,10 +68,10 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 		if is_instance_valid(model):
 			center.y=float(model.get_meta("model_size",Vector3(0.5,0.7,0.5)).y)*0.5
 			extent=0.55+0.13*tier
-	elif RULES.TOOL_PARTS.PARTS.has(id) or id in [PORTABLE_LIGHT.ID,"bandage"]:
+	elif RULES.TOOL_PARTS.PARTS.has(id) or id in [PORTABLE_LIGHT.ID,"bandage","medkit","cook_water"]:
 		var prop:=HELD_RESOURCE.new()
 		art.add_child(prop)
-		prop.configure(id)
+		prop.configure("clean_water" if id=="cook_water" else id)
 		extent=0.37
 	elif id.begins_with("gear_") or id.begins_with("assemble_"):
 		var gear: String=id.trim_prefix("gear_").trim_prefix("assemble_")

@@ -3,7 +3,7 @@ extends RefCounted
 const LOOT = preload("res://game/loot.gd")
 const CATEGORIES := ["Todos","Materiais","Alimentos","Cultivo","Munição e combustível","Equipamentos"]
 const MATERIALS := ["wood","stone","iron","raw_iron","coal","steel","raw_copper","copper","hide","cloth"]
-const FOODS := ["food","greens","carrot","tomato","fish","eggs","raw_meat","milk","water"]
+const FOODS := ["food","greens","carrot","tomato","fish","eggs","raw_meat","milk","water","clean_water"]
 const FARM := ["seed_greens","seed_carrot","seed_tomato","saplings"]
 
 static func normalize(value: String) -> String:

@@ -353,6 +353,7 @@ const DAY_CYCLE = preload("res://game/day_cycle.gd")
 const NIGHT_LIGHT = preload("res://game/night_lighting.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const MEDICAL = preload("res://game/medical.gd")
+const ILLNESS = preload("res://game/illness.gd")
 const WOUNDS = preload("res://game/wounds.gd")
 const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
@@ -2207,11 +2208,11 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 			else: message("Sem espaço para a água")
 			refresh()
 			return true
-		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
-			survival.drink_stored_water()
+		if selected_item in ["water","clean_water"]:
+			survival.drink_stored_water(selected_item)
 			refresh()
 			return true
-		if selected_item in survival.ILLNESS.RAW_FOOD:
+		if selected_item in ILLNESS.RAW_FOOD:
 			if not alternate and not is_instance_valid(player.consumption_node): survival.eat_raw(selected_item)
 			refresh()
 			return true
@@ -2495,14 +2496,14 @@ func refresh_interaction_hint() -> void:
 		if MEDICAL.ITEMS.has(held_kind):
 			interaction_hint.text=str(MEDICAL.ITEMS[held_kind].name)+" • Botão direito: tratar ferimentos"
 			return
-		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
-			interaction_hint.text="Água equipada • Botão direito: "+("ferver e beber" if survival.homestead.near_camp() else "beber sem tratar (risco de mal-estar)")
+		if held_kind in ["water","clean_water"]:
+			interaction_hint.text="Água potável • Botão direito: beber" if held_kind=="clean_water" else "Água não tratada • Botão direito: beber (risco) | Ferva na fogueira"
 			if can_drink_at_aim(target): interaction_hint.text+=" | Shift + botão direito: coletar"
 			return
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
 			interaction_hint.text="Comida equipada • Botão direito: comer"
 			return
-		if RULES.CARRY.selected_stack_kind(rules.living("local")) in survival.ILLNESS.RAW_FOOD:
+		if RULES.CARRY.selected_stack_kind(rules.living("local")) in ILLNESS.RAW_FOOD:
 			interaction_hint.text="Alimento cru • Botão direito: comer (risco de intoxicação) | Cozinhe na fogueira"
 			return
 		if can_drink_at_aim(target):

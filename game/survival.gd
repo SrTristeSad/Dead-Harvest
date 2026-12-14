@@ -396,16 +396,16 @@ func drink(aimed: bool=false) -> void:
 		world.message("Água imprópria | mal-estar" if sick else "Água não tratada bebida")
 	else: world.message("Mire na água perto da margem e use o botão direito")
 
-func drink_stored_water() -> void:
+func drink_stored_water(kind: String="water") -> void:
 	var p: Dictionary=world.rules.living("local")
-	if thirst>=100.0 or not RULES.CARRY.try_change(p,{"water":-1}):
+	if kind not in ["water","clean_water"] or thirst>=100.0 or not RULES.CARRY.try_change(p,{kind:-1}):
 		world.message("Sede satisfeita ou sem água")
 		return
 	thirst=minf(100.0,thirst+35.0)
-	var boiled: bool=homestead.near_camp()
+	var boiled: bool=kind=="clean_water"
 	var sick: bool=false
 	if not boiled: sick=ILLNESS.expose(p,"water",randf())
-	world.message("Água fervida e bebida" if boiled else ("Água imprópria | mal-estar" if sick else "Água não tratada bebida"))
+	world.message("Água potável bebida" if boiled else ("Água imprópria | mal-estar" if sick else "Água não tratada bebida"))
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
 
 func eat_raw(kind: String) -> void:
@@ -532,6 +532,8 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 		result=MEDICAL.craft_bandage(p,drop)
 	elif kind=="medkit":
 		result=MEDICAL.craft_medkit(p,at_bench,drop)
+	elif kind=="cook_water":
+		result=ILLNESS.purify_water(p,homestead.near_camp(),drop)
 	elif kind==PORTABLE_LIGHT.ID:
 		result=PORTABLE_LIGHT.craft(p,at_bench,drop)
 	elif RULES.TOOL_PARTS.PARTS.has(kind):

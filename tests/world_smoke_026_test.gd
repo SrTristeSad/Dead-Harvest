@@ -98,6 +98,28 @@ func run() -> void:
 	check(world.player.swimming,"player actually swims in the deep lake")
 	check(absf(world.player.global_position.y-world.TERRAIN.SWIM_CENTER)<0.15,"player rises to water surface with real collision")
 	check(world.player.camera.global_position.y>world.TERRAIN.WATER_Y,"surface swimming keeps camera above water")
+	# Drive the same dive state as Ctrl, hold beneath the surface, then ascend.
+	world.player.aquatic.diving=true
+	world.player.global_position.y=world.TERRAIN.WATER_Y-1.2
+	world.player.velocity=Vector3.ZERO
+	for frame in range(15): await physics_frame
+	check(world.player.aquatic.underwater and world.player.aquatic.air<30.0,"real submerged camera consumes oxygen")
+	check(world.underwater_overlay.visible and world.player.camera.environment==world.underwater_environment,"underwater atmosphere only on diving camera")
+	check(is_instance_valid(world.player.swim_rig) and world.player.swim_rig.visible and not world.player.viewmodel.visible,"swim arms replace held equipment")
+	var old_hp: int=int(world.rules.players["local"].hp)
+	var old_armor_wear: int=int(world.rules.players["local"].get("armor_wear",0))
+	world.safe=0.0
+	world.player.aquatic.air=0.0
+	world.player.aquatic.drown_clock=0.99
+	for frame in range(4): await physics_frame
+	check(int(world.rules.players["local"].hp)==old_hp-5,"oxygen exhaustion damages actual player")
+	check(int(world.rules.players["local"].get("armor_wear",0))==old_armor_wear,"drowning ignores armor")
+	world.rules.players["local"].hp=old_hp
+	world.player.aquatic.diving=false
+	for frame in range(120): await physics_frame
+	check(not world.player.aquatic.underwater and world.player.aquatic.air>0.0,"ascent restores breathing")
+	check(not world.underwater_overlay.visible and world.player.camera.environment==null,"surface atmosphere restored")
+	world.player.aquatic.reset()
 	world.player.global_position=before_swim
 	world.player.velocity=Vector3.ZERO
 	for frame in range(2):

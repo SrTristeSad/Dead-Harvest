@@ -4,6 +4,7 @@ varying vec2 ground_position;
 varying float altitude;
 varying float slope;
 uniform bool roads_enabled = false;
+uniform int detail_level = 1;
 uniform sampler2D road_mask : filter_linear, repeat_disable;
 
 float hash2(vec2 p) {
@@ -25,8 +26,17 @@ void fragment() {
 	float broad = value_noise(ground_position*0.045);
 	float patch = value_noise(ground_position*0.32);
 	float small = value_noise(ground_position*0.85);
-	float fine = value_noise(ground_position*3.1);
-	float near_detail = 1.0-smoothstep(18.0,55.0,length(VERTEX));
+	float fine = 0.5;
+	float near_detail = 0.0;
+	// Skip high-frequency work when its contribution is zero.
+	if (detail_level > 0) {
+		float cutoff = detail_level == 2 ? 75.0 : 55.0;
+		float distance_to_eye = length(VERTEX);
+		if (distance_to_eye < cutoff) {
+			near_detail = 1.0-smoothstep(18.0,cutoff,distance_to_eye);
+			fine = value_noise(ground_position*3.1);
+		}
+	}
 	vec3 grass = mix(vec3(0.23,0.34,0.15),vec3(0.48,0.53,0.26),smoothstep(0.18,0.82,broad));
 	grass = mix(grass,vec3(0.43,0.39,0.23),smoothstep(0.57,0.86,patch)*0.72);
 	grass *= mix(0.87,1.10,small);

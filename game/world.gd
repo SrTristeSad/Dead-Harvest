@@ -300,6 +300,8 @@ var settings_menu
 const INVENTORY = preload("res://game/inventory_view.gd")
 var inventory
 var ground_cover: Node3D
+var terrain_surface_material: ShaderMaterial
+var cosmetic_shrubs: Array[MeshInstance3D]=[]
 var rain_particles
 var weather_state: Dictionary = {}
 var daylight_environment: Environment
@@ -618,6 +620,8 @@ func make_world() -> void:
 	var terrain_material := ShaderMaterial.new()
 	terrain_material.shader=preload("res://game/terrain.gdshader")
 	ground_mesh.material_override=terrain_material
+	terrain_surface_material=terrain_material
+	GRAPHICS.apply_surface_detail(terrain_surface_material,daylight_sky,graphics_quality)
 	ground.add_child(ground_mesh)
 	var ground_collision := CollisionShape3D.new()
 	var ground_shape := ground_mesh.mesh.create_trimesh_shape()
@@ -754,7 +758,7 @@ func apply_daylight() -> void:
 	daylight_sun.light_color=state.sun_color
 	daylight_sun.light_energy=float(state.sun_energy)*(1.0-cloud*0.65)
 	daylight_sun.shadow_enabled=GRAPHICS.SUN_SHADOWS[graphics_quality] and float(state.sun_energy)>0.01
-	daylight_sun.directional_shadow_max_distance=80.0 if graphics_quality==1 else 110.0
+	daylight_sun.directional_shadow_max_distance=GRAPHICS.SUN_SHADOW_DISTANCE[graphics_quality]
 	if is_instance_valid(daylight_clock):
 		daylight_clock.text="%s | %s" % [DAY_CYCLE.clock_text(daylight_elapsed),weather_state.label]
 
@@ -828,7 +832,10 @@ func set_graphics_quality(value: int) -> void:
 		message("Graficos: %s%s" % [GRAPHICS.NAMES[graphics_quality]," (nao salvo)" if result!=OK else ""])
 
 func apply_graphics() -> void:
+	GRAPHICS.apply_surface_detail(terrain_surface_material,daylight_sky,graphics_quality)
 	GRAPHICS.apply_cover(ground_cover,graphics_quality)
+	for shrub in cosmetic_shrubs:
+		GRAPHICS.apply_shrub(shrub,graphics_quality)
 	if is_instance_valid(rain_particles):
 		var budget: int=GRAPHICS.RAIN_COUNT[graphics_quality]
 		rain_particles.set_budget(budget)
@@ -956,7 +963,10 @@ func make_shrub(p: Vector3, radius: float) -> void:
 	var shrub := MeshInstance3D.new()
 	shrub.mesh=nature_meshes.mesh_for("shrub")
 	shrub.scale=Vector3.ONE*radius
-	shrub.material_override=color_mat(Color("49633a").lightened(layout.rng.randf_range(0.0,0.18)))
+	var shade: float=layout.rng.randf_range(0.0,0.18)
+	shrub.material_override=nature_meshes.material_for(Color("49633a").lightened(roundf(shade/0.03)*0.03))
+	cosmetic_shrubs.append(shrub)
+	GRAPHICS.apply_shrub(shrub,graphics_quality)
 	add_child(shrub)
 	shrub.position=p+Vector3(0,radius*0.36,0)
 

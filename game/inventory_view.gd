@@ -747,7 +747,7 @@ func open_basic_craft() -> void:
 	if not opened or not last_view.get("can_equip",false) or not is_instance_valid(world.survival): return
 	world.player.build_mode=false
 	close()
-	world.survival.request("craft_menu")
+	world.survival.open_market(true,false)
 
 func request(kind: String) -> void:
 	if not opened or kind not in ["craft","reload","eat"]: return

@@ -83,6 +83,21 @@ func run() -> void:
 	assert(world.resource_left(key)==30)
 	var restored: Node3D=world.resource_nodes[key].node
 	assert(restored.get_node("MineralVisual").mesh==full_mesh)
+	# A real full physical inventory must not prevent exhausting the deposit.
+	player_data.raw_iron=0
+	player_data.backpack=false
+	preload("res://game/carry_slots.gd").sync(player_data)
+	assert(preload("res://game/carry_slots.gd").space_for(player_data,"raw_iron")==0)
+	var dropped: int=0
+	while world.resource_left(key)>0:
+		var result: Dictionary=world.take_resource("local",world.resource_nodes[key].body)
+		assert(int(result.get("amount",0))>0)
+		dropped+=int(result.get("dropped",0))
+	assert(dropped==30 and int(player_data.raw_iron)==0)
+	var on_ground: int=0
+	for crate in world.loot_crates:
+		on_ground+=int(crate.get_meta("loot",{}).get("raw_iron",0))
+	assert(on_ground==30)
 	world.free()
 	print("Mineral wear: staged meshes, successful mining, failed tool checks, resource conservation, restoration and regrowth passed")
 	quit()

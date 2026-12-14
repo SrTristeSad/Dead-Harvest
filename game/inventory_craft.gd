@@ -69,6 +69,9 @@ func setup(controller) -> void:
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.custom_minimum_size.x=270
 	line.add_child(column)
+	item_preview=ITEM_PREVIEW.new()
+	column.add_child(item_preview)
+	item_preview.setup()
 	status=label_for(column,"",14)
 	feedback=label_for(column,"",14)
 	label_for(column,"Arraste materiais ou use Preencher.\nBotão direito limpa. Clique no resultado.",13)
@@ -205,6 +208,7 @@ func refresh() -> void:
 		cell.text="%s\n%s %d/%d" % [component.purpose,LABELS.get(kind,kind),placed,needed]
 		cell.tooltip_text="%s: %d unidades de %s. Possui %d no total. Arraste uma pilha ou use Preencher." % [component.purpose,needed,LABELS.get(kind,kind),int(p.get(kind,0))]
 		cell.modulate=Color("b9dfa9") if placed>=needed else (Color("e5a592") if missing.has(kind) else Color.WHITE)
+	item_preview.show_recipe(survival.world,item,p)
 	action.icon=texture_for(str(item.icon))
 	action.text=str(item.title)
 	action.disabled=not ready

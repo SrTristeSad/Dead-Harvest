@@ -21,6 +21,8 @@ var component_labels: Array[Label]=[]
 var component_icons: Array[TextureRect]=[]
 var component_tiles: Array[PanelContainer]=[]
 var picture: TextureRect
+const ITEM_PREVIEW = preload("res://game/craft_item_preview.gd")
+var item_preview: ITEM_PREVIEW
 var quantity: SpinBox
 var quantity_row: HBoxContainer
 var action: Button
@@ -122,6 +124,9 @@ func setup(controller) -> void:
 	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	panel.add_child(picture)
+	item_preview=ITEM_PREVIEW.new()
+	panel.add_child(item_preview)
+	item_preview.setup()
 	title_label=label_for(panel,"",21)
 	component_grid=GridContainer.new()
 	component_grid.columns=2
@@ -271,6 +276,8 @@ func refresh() -> void:
 		cards[key].tooltip_text=error
 	title_label.text=item.title
 	picture.texture=texture_for(str(item.icon))
+	item_preview.show_recipe(survival.world,item,p)
+	picture.visible=not item_preview.visible
 	var lines := PackedStringArray()
 	var cost: Dictionary=costs_for(item,p)
 	var gear_key: String=selected.trim_prefix("gear_")

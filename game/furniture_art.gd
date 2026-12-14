@@ -1,0 +1,101 @@
+extends RefCounted
+## Reusable low-poly furniture geometry. Sizes are in world meters.
+## No collision, gameplay, or state is owned here.
+const SIZES := {
+	"bench":Vector3(1.4,1.0,0.8),"chest":Vector3(1.1,0.65,0.8),
+	"bed":Vector3(0.95,0.48,1.8),"furnace":Vector3(1.1,1.2,1.1),
+	"generator":Vector3(1.2,0.9,0.85),"lamp":Vector3(0.38,2.2,0.38),
+	"sprinkler":Vector3(0.48,0.85,0.48),"trough_feed":Vector3(1.65,0.65,0.85),
+	"trough_water":Vector3(1.65,0.65,0.85)
+}
+const WOOD := Color("8f6946")
+const DARK := Color("62472f")
+const EDGE := Color("b58a5c")
+const METAL := Color("50595b")
+
+static func add_part(parent: Node3D,at: Vector3,size: Vector3,tint: Color,factor: float,offset: Vector3,ghost: Material=null,round_part: bool=false) -> MeshInstance3D:
+	var node:=MeshInstance3D.new()
+	if round_part:
+		var shape:=CylinderMesh.new()
+		shape.height=size.y*factor
+		shape.top_radius=size.x*factor*0.5
+		shape.bottom_radius=shape.top_radius
+		shape.radial_segments=10
+		node.mesh=shape
+	else:
+		var shape:=BoxMesh.new()
+		shape.size=size*factor
+		node.mesh=shape
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=tint
+	mat.roughness=0.87
+	node.material_override=ghost if ghost!=null else mat
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	node.position=offset+at*factor
+	return node
+
+static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3=Vector3.ZERO,ghost: Material=null) -> void:
+	if not SIZES.has(kind): return
+	var parts: Array=[]
+	match kind:
+		"bench":
+			for x in [-0.57,0.57]:
+				for z in [-0.29,0.29]: parts.append([Vector3(x,0.44,z),Vector3(0.12,0.88,0.12),DARK])
+			for i in range(5): parts.append([Vector3(0,0.93,-0.32+0.16*i),Vector3(1.4,0.14,0.155),WOOD.lightened(0.04*(i%3))])
+			parts.append([Vector3(0,0.29,0),Vector3(1.18,0.09,0.60),EDGE])
+			for z in [-0.29,0.29]: parts.append([Vector3(0,0.79,z),Vector3(1.25,0.16,0.10),DARK])
+			parts.append([Vector3(0.53,0.86,-0.35),Vector3(0.22,0.15,0.16),METAL])
+		"chest":
+			parts.append([Vector3(0,0.30,0),Vector3(1.02,0.56,0.72),DARK])
+			for i in range(4):
+				for z in [-0.37,0.37]: parts.append([Vector3(0,0.095+0.13*i,z),Vector3(1.06,0.125,0.055),WOOD.lightened(0.04*(i%3))])
+			for i in range(5): parts.append([Vector3(0,0.60,-0.30+0.15*i),Vector3(1.1,0.10,0.145),EDGE])
+			for x in [-0.39,0.39]:
+				parts.append([Vector3(x,0.605,0),Vector3(0.075,0.11,0.80),METAL])
+				for z in [-0.40,0.40]: parts.append([Vector3(x,0.30,z),Vector3(0.075,0.53,0.025),METAL])
+			parts.append([Vector3(0,0.49,-0.405),Vector3(0.15,0.13,0.04),Color("b79a61")])
+		"bed":
+			for x in [-0.40,0.40]:
+				for z in [-0.79,0.79]: parts.append([Vector3(x,0.10,z),Vector3(0.12,0.20,0.12),DARK])
+			parts.append([Vector3(0,0.20,0),Vector3(0.95,0.16,1.8),WOOD])
+			parts.append([Vector3(0,0.32,0),Vector3(0.87,0.14,1.66),Color("d4c8ae")])
+			parts.append([Vector3(0,0.405,0.23),Vector3(0.87,0.07,1.19),Color("64796f")])
+			parts.append([Vector3(0,0.425,-0.63),Vector3(0.68,0.10,0.32),Color("e5d9c5")])
+		"furnace":
+			for i in range(5):
+				for x in [-0.39,-0.13,0.13,0.39]:
+					var tone: Color=Color("777169").lightened(0.045*((i+roundi(x*10)+10)%3))
+					parts.append([Vector3(x,0.12+i*0.205,0.46),Vector3(0.25,0.195,0.17),tone])
+					if i>2 or absf(x)>0.25: parts.append([Vector3(x,0.12+i*0.205,-0.46),Vector3(0.25,0.195,0.17),tone])
+				for x in [-0.46,0.46]: parts.append([Vector3(x,0.12+i*0.205,0),Vector3(0.17,0.195,0.75),Color("706a62")])
+			parts.append([Vector3(0,0.34,-0.37),Vector3(0.56,0.52,0.06),Color("282b2b")])
+			parts.append([Vector3(0,1.09,0),Vector3(0.72,0.17,0.72),METAL,true])
+		"generator":
+			parts.append([Vector3(0,0.36,0),Vector3(0.92,0.52,0.64),Color("77834e")])
+			parts.append([Vector3(0.34,0.36,-0.34),Vector3(0.19,0.35,0.06),METAL])
+			for x in [-0.54,0.54]:
+				for z in [-0.36,0.36]: parts.append([Vector3(x,0.42,z),Vector3(0.07,0.84,0.07),METAL])
+			for y in [0.08,0.80]:
+				for z in [-0.36,0.36]: parts.append([Vector3(0,y,z),Vector3(1.15,0.07,0.07),METAL])
+			for i in range(5): parts.append([Vector3(-0.30+0.11*i,0.38,-0.34),Vector3(0.045,0.24,0.03),METAL])
+		"lamp":
+			parts.append([Vector3(0,0.08,0),Vector3(0.38,0.16,0.38),METAL,true])
+			parts.append([Vector3(0,1.08,0),Vector3(0.10,2.0,0.10),METAL,true])
+			parts.append([Vector3(0,2.03,0),Vector3(0.29,0.23,0.29),Color("e4d8a0"),true])
+			parts.append([Vector3(0,2.17,0),Vector3(0.38,0.06,0.38),METAL,true])
+		"sprinkler":
+			parts.append([Vector3(0,0.08,0),Vector3(0.46,0.16,0.46),METAL,true])
+			parts.append([Vector3(0,0.40,0),Vector3(0.12,0.65,0.12),METAL,true])
+			parts.append([Vector3(0,0.75,0),Vector3(0.48,0.10,0.10),Color("4b99a8")])
+			parts.append([Vector3(0,0.80,0),Vector3(0.16,0.08,0.16),METAL,true])
+		"trough_feed","trough_water":
+			var tint: Color=WOOD if kind=="trough_feed" else Color("697f85")
+			parts.append([Vector3(0,0.19,0),Vector3(1.6,0.18,0.8),tint.darkened(0.2)])
+			for x in [-0.77,0.77]: parts.append([Vector3(x,0.44,0),Vector3(0.10,0.42,0.85),tint])
+			for z in [-0.38,0.38]:
+				parts.append([Vector3(0,0.44,z),Vector3(1.45,0.42,0.09),tint])
+				parts.append([Vector3(0,0.62,z),Vector3(1.65,0.06,0.09),tint.lightened(0.15)])
+			for x in [-0.55,0.55]: parts.append([Vector3(x,0.08,0),Vector3(0.15,0.16,0.7),DARK])
+	for part in parts:
+		add_part(parent,part[0],part[1],part[2],factor,offset,ghost,part.size()>3 and bool(part[3]))

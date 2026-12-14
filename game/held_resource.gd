@@ -1,6 +1,7 @@
 extends Node3D
 ## Lightweight cosmetic held props. Never creates a collision body or changes inventory.
 const GRIP := Vector3(0,-0.095,0.025)
+const FURNITURE_ART = preload("res://game/furniture_art.gd")
 const COLORS := {
 	"wood":Color("89603b"),"stone":Color("777d83"),"raw_iron":Color("9d8270"),
 	"iron":Color("bfc7cc"),"coal":Color("343439"),"steel":Color("7398b0"),
@@ -48,7 +49,10 @@ func configure(kind: String) -> void:
 	if not COLORS.has(kind): return
 	var tint: Color=COLORS[kind]
 	if kind.begins_with("furniture_"):
-		block(Vector3(0,0.025,0),Vector3(0.24,0.15,0.20),tint)
+		var furniture_kind: String=kind.trim_prefix("furniture_")
+		var size: Vector3=FURNITURE_ART.SIZES[furniture_kind]
+		var factor: float=0.30/maxf(size.x,maxf(size.y,size.z))
+		FURNITURE_ART.attach(self,furniture_kind,factor,Vector3(0,-0.05,-0.04))
 		return
 	match kind:
 		"wood":

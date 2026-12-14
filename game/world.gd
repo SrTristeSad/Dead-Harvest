@@ -330,7 +330,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	if not ok: return {}
 	var pack: Dictionary=rules.living(id)
 	if excess>0: pack[material]=int(pack.get(material,0))-excess
-	RULES.CARRY.sync(pack)
+	if pack.has("carry_slots"): RULES.CARRY.sync(pack)
 	resource_remaining[key]=left-amount
 	if left==amount: exhaust_resource(key,true)
 	else: refresh_resource_visual(key)

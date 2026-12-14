@@ -7,6 +7,7 @@ const NEEDS = preload("res://game/wildlife_needs.gd")
 var trough_clock: float = 0.0
 const VEHICLES = preload("res://game/vehicle_survival.gd")
 const CARRY = preload("res://game/carry_slots.gd")
+const FURNITURE_ART = preload("res://game/furniture_art.gd")
 const LOOT = preload("res://game/loot.gd")
 const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
@@ -42,7 +43,7 @@ var furnace_buttons: Array[Button]=[]
 var placement_kind: String=""
 var placement_precrafted: bool=false
 var placement_turn: int=0
-var placement_preview: MeshInstance3D
+var placement_preview: Node3D
 var placement_commit: bool=false
 var placement_material: StandardMaterial3D
 
@@ -309,18 +310,12 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	var body: StaticBody3D=w.collider(node,Vector3(0,size.y/2,0),size)
 	body.set_meta("furniture_index",pieces.size())
 	if kind=="chest":
-		w.box(node,Vector3(0,0.29,0),Vector3(1.1,0.58,0.8),Color("795332"))
-		w.box(node,Vector3(0,0.60,0),Vector3(1.15,0.12,0.84),Color("9c7547"))
-		for x in [-0.38,0.38]:
-			w.box(node,Vector3(x,0.32,0.415),Vector3(0.09,0.6,0.04),Color("505759"))
-		w.box(node,Vector3(0,0.46,0.43),Vector3(0.14,0.15,0.07),Color("d0ae62"))
+		FURNITURE_ART.attach(node,kind)
 	elif kind=="bench":
 		w.model(node,"res://assets/furniture/table.glb",Vector3.ZERO,0.95,1.4)
 		w.model(node,"res://assets/survival/Axe.fbx",Vector3(0.3,0.97,0),0.28)
 	elif kind=="furnace":
-		w.box(node,Vector3(0,0.56,0),Vector3(1.1,1.12,1.1),Color("64605a"))
-		w.box(node,Vector3(0,0.38,-0.56),Vector3(0.65,0.55,0.05),Color("22201e"))
-		w.box(node,Vector3(0,1.13,0),Vector3(0.74,0.15,0.74),Color("414345"))
+		FURNITURE_ART.attach(node,kind)
 		var glow: Node3D=w.box(node,Vector3(0,0.3,-0.59),Vector3(0.42,0.12,0.03),Color("f39b35"))
 		glow.name="FurnaceGlow"
 		glow.hide()
@@ -361,10 +356,7 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 		var fill: Node3D=w.box(node,Vector3(0,0.36,0),Vector3(1.43,0.05,0.65),Color("9cab54") if kind=="trough_feed" else Color("5babc9"))
 		fill.name="TroughFill"
 	else:
-		w.box(node,Vector3(0,0.14,0),Vector3(0.95,0.28,1.8),Color("795332"))
-		w.box(node,Vector3(0,0.33,0),Vector3(0.91,0.18,1.72),Color("c8bfaa"))
-		w.box(node,Vector3(0,0.43,0.25),Vector3(0.91,0.1,1.15),Color("596e6b"))
-		w.box(node,Vector3(0,0.46,-0.61),Vector3(0.75,0.15,0.42),Color("e7dfcf"))
+		FURNITURE_ART.attach(node,"bed")
 	var label := Label3D.new()
 	label.position.y=size.y+0.35
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -483,17 +475,13 @@ func begin_placement(kind: String,precrafted: bool=false) -> bool:
 	w.player.suppress_attack_until_release=true
 	w.player.suppress_support_until_release=true
 	w.player.preview_tap=false
-	placement_preview=MeshInstance3D.new()
+	placement_preview=Node3D.new()
 	placement_preview.name="FurniturePlacementPreview"
-	var mesh := BoxMesh.new()
-	mesh.size=piece_size(kind)
-	placement_preview.mesh=mesh
 	placement_material=StandardMaterial3D.new()
 	placement_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	placement_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	placement_preview.material_override=placement_material
-	placement_preview.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(placement_preview)
+	FURNITURE_ART.attach(placement_preview,kind,1.0,Vector3.ZERO,placement_material)
 	placement_preview.hide()
 	w.message("Mire no local desejado. Q gira • clique posiciona • botão direito cancela.")
 	return true
@@ -522,7 +510,7 @@ func update_placement() -> void:
 	if is_instance_valid(placement_preview):
 		placement_preview.visible=candidate!=Vector3.INF
 		if candidate!=Vector3.INF:
-			placement_preview.position=candidate+Vector3.UP*piece_size(placement_kind).y/2.0
+			placement_preview.position=candidate
 			placement_preview.rotation.y=placement_turn*PI/2.0
 			placement_material.albedo_color=Color(0.12,0.85,0.95,0.38) if valid else Color(1,0.2,0.2,0.4)
 	w.interaction_hint.text="Posicionar móvel | Q gira • Clique confirma • botão direito cancela\n"+("Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre"))

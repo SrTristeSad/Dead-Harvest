@@ -305,6 +305,31 @@ func run() -> void:
 			break
 	check(not source_key.is_empty(), "stone source available")
 	world.RULES.CARRY.sync(player_state)
+	# Dismantling is finite; it requires the correct tool and never deletes cargo.
+	var salvage_state: Dictionary=player_state.duplicate(true)
+	var initial_car_count: int=world.cars.size()
+	var test_car: Node3D=world.spawn_car(world.cars[0].global_position+Vector3(6,0,0),0)
+	check(not world.salvage_vehicle("local",test_car).hit,"wooden pick cannot salvage metal")
+	world.rules.add_tool("local","pick",1)
+	test_car.set_meta("cargo",{"wood":1})
+	check(not world.salvage_vehicle("local",test_car).hit and int(test_car.get_meta("salvage_left"))==6,"loaded cargo blocks dismantling")
+	test_car.set_meta("cargo",{})
+	var before_salvage_iron: int=int(player_state.iron)
+	var before_salvage_steel: int=int(player_state.steel)
+	var before_salvage_copper: int=int(player_state.get("copper",0))
+	for hit_number in range(5):
+		check(world.salvage_vehicle("local",test_car).hit,"stone pick advances finite salvage")
+	check(test_car in world.cars and int(test_car.get_meta("salvage_left"))==1,"car remains before last hit")
+	check(int(player_state.iron)==before_salvage_iron,"no premature reward")
+	check(world.salvage_vehicle("local",test_car).hit and test_car not in world.cars,"final strike removes vehicle")
+	check(int(player_state.iron)==before_salvage_iron+12 and int(player_state.steel)==before_salvage_steel+2 and int(player_state.copper)==before_salvage_copper+1,"finite salvage awards exact metals")
+	check(not world.salvage_vehicle("local",test_car).hit and world.cars.size()==initial_car_count,"cannot salvage the same car twice")
+	var original_salvage_left: int=int(world.cars[0].get_meta("salvage_left"))
+	check(world.salvage_vehicle("local",world.cars[0]).hit,"partially dismantled vehicle remains")
+	var expected_salvage_left: int=original_salvage_left-1
+	player_state.clear()
+	player_state.merge(salvage_state,true)
+	world.refresh()
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
 	# Generated entrances have real collision leaves, default open and save
@@ -377,6 +402,7 @@ func run() -> void:
 	check(is_equal_approx(float(world.survival.furniture.pieces[2].smelt_left), float(saved.furniture.pieces[2][3])), "furnace remaining processing time restored")
 	check(is_equal_approx(float(world.cars[0].get_meta("fuel")), 57.0), "vehicle fuel restored")
 	check(world.cars[0].get_meta("cargo") == {"iron": 4, "ammo": 2}, "vehicle cargo restored")
+	check(int(world.cars[0].get_meta("salvage_left"))==expected_salvage_left,"partial salvage restored")
 	check(world.cars.size() == world.CAR_COUNT, "vehicles not duplicated during restore")
 	var loaded_drops: int=0
 	for crate in world.loot_crates:

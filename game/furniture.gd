@@ -38,6 +38,7 @@ var furnace_panel_status: Label
 var furnace_selected: int=-1
 var furnace_buttons: Array[Button]=[]
 var placement_kind: String=""
+var placement_turn: int=0
 var placement_preview: MeshInstance3D
 var placement_commit: bool=false
 var placement_material: StandardMaterial3D
@@ -214,33 +215,72 @@ func interaction_hint(hit: Dictionary) -> String:
 	if item.kind=="generator": name+=" • %ds de energia" % ceili(float(item.get("fuel_left",0.0)))
 	return name+"\nBotão direito • "+str(labels.get(item.kind,"interagir"))+" | F4 desmontar"
 
-func placement(hit: Dictionary, kind: String) -> Vector3:
-	if hit.is_empty() or hit.normal.y<0.9: return Vector3.INF
+# Site reservation rectangles are for natural generation, not interior furniture.
+# Inspect actual geometry and the support surface at the player's aim point.
+func placement_candidate(hit: Dictionary) -> Vector3:
+	if hit.is_empty() or float(hit.normal.y)<0.9: return Vector3.INF
 	var w=survival.world
 	var body: Node3D=hit.collider
-	var floor: bool=body in w.build_pieces and body.get("kind")==2 and body.get("level")==0
+	if not is_instance_valid(body): return Vector3.INF
+	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3]
 	if not floor and body.name!="NaturalTerrain": return Vector3.INF
 	var at: Vector3=hit.position
-	at.x=snappedf(at.x,0.5)
-	at.z=snappedf(at.z,0.5)
-	var ground: Vector3=w.terrain.grounded(at)
-	if not survival.free_spot(ground) or not w.spawn_is_clear(ground,0.3): return Vector3.INF
-	if Vector2(at.x,at.z).distance_to(Vector2(w.spawn.x,w.spawn.z))<2.0: return Vector3.INF
-	if floor:
-		# Stay entirely on the foundation. Furniture is supported by ground if it is destroyed.
-		if absf(at.x-body.position.x)>0.9 or absf(at.z-body.position.z)>0.9: return Vector3.INF
-		at.y=body.position.y+0.18
-	else: at.y=ground.y
-	var size: Vector3=piece_size(kind)+Vector3(0.05,0.05,0.05) if kind!="bench" else piece_size(kind)
-	if not w.terrain.flat_area(Rect2(Vector2(at.x-size.x/2,at.z-size.z/2),Vector2(size.x,size.z))): return Vector3.INF
+	at.x=snappedf(at.x,0.10)
+	at.z=snappedf(at.z,0.10)
+	if not floor: at.y=w.terrain.grounded(at).y
+	return at
+
+static func footprint(at: Vector3,size: Vector3,turn: int=0) -> Rect2:
+	var extent := Vector2(size.x,size.z) if posmod(turn,2)==0 else Vector2(size.z,size.x)
+	return Rect2(Vector2(at.x,at.z)-extent/2.0,extent)
+
+func placement(hit: Dictionary, kind: String,turn: int=0) -> Vector3:
+	var at: Vector3=placement_candidate(hit)
+	if at==Vector3.INF: return at
+	var w=survival.world
+	var body: Node3D=hit.collider
+	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3]
+	var size: Vector3=piece_size(kind)
+	var area: Rect2=footprint(at,size,turn)
+	var center := Vector2(at.x,at.z)
+	if absf(at.x)>w.MAP_EDGE-2 or absf(at.z)>w.MAP_EDGE-2: return Vector3.INF
+	if center.distance_to(Vector2(w.spawn.x,w.spawn.z))<2.0: return Vector3.INF
+	if not floor:
+		if not w.terrain.dry_area(center,maxf(size.x,size.z)*0.5): return Vector3.INF
+		if not w.terrain.flat_area(area): return Vector3.INF
+		if not w.terrain.bridge.is_empty() and w.RURAL_BRIDGE.bounds(w.terrain.bridge).intersects(area): return Vector3.INF
+	else:
+		# Floor and roof slabs are four metres square. Keep the whole footprint
+		# on the supporting slab; exact aim within it is no longer center-only.
+		var support := Rect2(Vector2(body.global_position.x,body.global_position.z)-Vector2(1.99,1.99),Vector2(3.98,3.98))
+		if not support.encloses(area): return Vector3.INF
+	# Farms and other small outdoor objects may lack a physical collider.
+	if not floor or at.y<0.3:
+		for plot in survival.plots:
+			if area.grow(0.30).has_point(Vector2(plot.pos.x,plot.pos.z)): return Vector3.INF
+		for camp in survival.camps:
+			if is_instance_valid(camp) and area.grow(0.55).has_point(Vector2(camp.position.x,camp.position.z)): return Vector3.INF
+		for trap in survival.traps:
+			if area.grow(0.4).has_point(Vector2(trap.pos.x,trap.pos.z)): return Vector3.INF
+		for pen in survival.homestead.pens:
+			if area.grow(0.65).has_point(Vector2(pen.pos.x,pen.pos.z)): return Vector3.INF
 	var shape := BoxShape3D.new()
-	shape.size=size
+	shape.size=size+Vector3(0.04,0,0.04)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape=shape
-	query.transform=Transform3D(Basis.IDENTITY,at+Vector3(0,size.y/2+0.04,0))
+	query.transform=Transform3D(Basis(Vector3.UP,posmod(turn,4)*PI/2.0),at+Vector3(0,size.y/2+0.035,0))
 	query.collision_mask=1|2|4|8
+	if floor: query.exclude=[body.get_rid()]
 	if not w.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return Vector3.INF
 	return at
+
+# Placement uses physical geometry, not virtual loot pickup bounds.
+func placement_hit() -> Dictionary:
+	var w=survival.world
+	var origin: Vector3=w.player.camera.global_position
+	var direction: Vector3=-w.player.camera.global_transform.basis.z
+	var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*5.0,15,[w.player.get_rid()])
+	return w.get_world_3d().direct_space_state.intersect_ray(query)
 
 func piece_size(kind: String) -> Vector3:
 	match kind:
@@ -252,11 +292,12 @@ func piece_size(kind: String) -> Vector3:
 		"sprinkler": return Vector3(0.48,0.85,0.48)
 	return Vector3(0.95,0.48,1.8)
 
-func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
+func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> void:
 	var w=survival.world
 	var node := Node3D.new()
 	w.add_child(node)
 	node.position=at
+	node.rotation.y=posmod(turn,4)*PI/2.0
 	var size: Vector3=piece_size(kind)
 	var body: StaticBody3D=w.collider(node,Vector3(0,size.y/2,0),size)
 	body.set_meta("furniture_index",pieces.size())
@@ -316,8 +357,9 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={}) -> void:
 	if kind=="lamp": label.text="LUMINARIA | F12"
 	if kind=="sprinkler": label.text="IRRIGADOR | SHIFT+F12"
 	node.add_child(label)
+	label.hide()
 	var clean := clean_stock(stock)
-	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":true,"label":label,"body":body,"bounds":Rect2(Vector2(at.x-size.x/2,at.z-size.z/2),Vector2(size.x,size.z))})
+	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":true,"label":label,"body":body,"turn":posmod(turn,4),"bounds":footprint(at,size,turn)})
 	w.navigation_dirty=true
 
 # Contextual E only interacts with an existing piece; it never places furniture.
@@ -375,21 +417,21 @@ func recipe_error(kind: String) -> String:
 	return ""
 
 # Direct shortcuts and visual catalogue share exactly the same validation/payment.
-func place_piece(kind: String,hit: Dictionary) -> bool:
+func place_piece(kind: String,hit: Dictionary,turn: int=0) -> bool:
 	var w=survival.world
 	var error: String=recipe_error(kind)
 	if not error.is_empty():
 		w.message(error)
 		return false
-	var at: Vector3=placement(hit,kind)
+	var at: Vector3=placement(hit,kind,turn)
 	if at==Vector3.INF:
-		w.message("Mire em solo plano ou centro de piso livre, a distância")
+		w.message("Escolha um espaço livre no chão ou piso. Q gira o móvel.")
 		return false
 	var pack: Dictionary=w.rules.living("local")
 	var changes: Dictionary={}
 	for key in recipe_cost(kind): changes[key]=-int(recipe_cost(kind)[key])
 	if not CARRY.try_change(pack,changes): return false
-	add_piece(kind,at)
+	add_piece(kind,at,{},turn)
 	w.structure_sound("place",at)
 	if kind in ["generator","lamp","sprinkler"]: w.rules.gain(pack,8,0)
 	if kind=="bed":
@@ -407,6 +449,7 @@ func begin_placement(kind: String) -> bool:
 		return false
 	cancel_placement()
 	placement_kind=kind
+	placement_turn=0
 	w.player.build_mode=false
 	w.player.cancel_consumption()
 	w.player.suppress_attack_until_release=true
@@ -424,11 +467,12 @@ func begin_placement(kind: String) -> bool:
 	placement_preview.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(placement_preview)
 	placement_preview.hide()
-	w.message("Mire no chão/piso e clique para posicionar. Esc ou botão direito cancela.")
+	w.message("Mire no local desejado. Q gira • clique posiciona • botão direito cancela.")
 	return true
 
 func cancel_placement() -> void:
 	placement_kind=""
+	placement_turn=0
 	placement_commit=false
 	if is_instance_valid(placement_preview):
 		placement_preview.hide()
@@ -441,19 +485,21 @@ func update_placement() -> void:
 	if w.rules.living("local").is_empty() or w.gameplay_ui_open() or is_instance_valid(w.player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		cancel_placement()
 		return
-	var hit: Dictionary=at_aim()
-	var at: Vector3=placement(hit,placement_kind)
+	var hit: Dictionary=placement_hit()
+	var candidate: Vector3=placement_candidate(hit)
+	var at: Vector3=placement(hit,placement_kind,placement_turn)
 	var error: String=recipe_error(placement_kind)
 	var valid: bool=at!=Vector3.INF and error.is_empty()
 	if is_instance_valid(placement_preview):
-		placement_preview.visible=at!=Vector3.INF
-		if at!=Vector3.INF:
-			placement_preview.position=at+Vector3.UP*piece_size(placement_kind).y/2.0
+		placement_preview.visible=candidate!=Vector3.INF
+		if candidate!=Vector3.INF:
+			placement_preview.position=candidate+Vector3.UP*piece_size(placement_kind).y/2.0
+			placement_preview.rotation.y=placement_turn*PI/2.0
 			placement_material.albedo_color=Color(0.12,0.85,0.95,0.38) if valid else Color(1,0.2,0.2,0.4)
-	w.interaction_hint.text="Posicionar móvel | Clique confirma • Esc / botão direito cancela\n"+("Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre"))
+	w.interaction_hint.text="Posicionar móvel | Q gira • Clique confirma • botão direito cancela\n"+("Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre"))
 	if placement_commit:
 		placement_commit=false
-		if place_piece(placement_kind,hit):
+		if place_piece(placement_kind,hit,placement_turn):
 			cancel_placement()
 			w.player.suppress_attack_until_release=true
 			w.refresh()
@@ -975,13 +1021,13 @@ func refuel_vehicle() -> void:
 
 func record() -> Dictionary:
 	var saved: Array=[]
-	for item in pieces: saved.append([item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output,item.get("smelt_kind","iron"),item.get("fuel_left",0.0),item.get("enabled",true)])
+	for item in pieces: saved.append([item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output,item.get("smelt_kind","iron"),item.get("fuel_left",0.0),item.get("enabled",true),int(item.get("turn",0))])
 	return {"pieces":saved,"bed":active_bed}
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
 		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler"] and pieces.size()<LIMIT:
-			add_piece(item[0],item[1],item[2])
+			add_piece(item[0],item[1],item[2],posmod(int(item[8]),4) if item.size()>8 else 0)
 			if item[0]=="furnace" and item.size()>=5:
 				pieces.back().smelt_left=clampf(float(item[3]),0.0,18.0)
 				pieces.back().smelt_output=clampi(int(item[4]),0,5)

@@ -1,6 +1,12 @@
+# Dead Harvest 0.86 — Otimização gráfica
+
+**0.86:** detalhe adaptativo nos shaders do terreno e céu, vento simplificado no baixo e materiais compartilhados/visibilidade por qualidade nos arbustos decorativos. Configurações reversíveis, sem alterar recursos coletáveis e salvamentos. Validação automática e desempenho real no Windows pendentes.
+
+[Notas da versão 0.86](docs/CHANGELOG_0.86.md)
+
 # Dead Harvest 0.85 — Interface e identidade visual
 
-**0.85:** tema compartilhado de sobrevivência, menu inicial reorganizado, botões com estados visuais e identidade consistente no HUD, inventário, fabricação, configurações e armazenamento. Ícones, atalhos e regras preservados. Validação automática e avaliação gráfica no Windows pendentes.
+**0.85:** tema compartilhado de sobrevivência, menu inicial reorganizado, botões com estados visuais e identidade consistente no HUD, inventário, fabricação, configurações e armazenamento. Ícones, atalhos e regras preservados. [Validação automática 0.85 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49183873585); avaliação gráfica no Windows pendente.
 
 [Notas da versão 0.85](docs/CHANGELOG_0.85.md)
 

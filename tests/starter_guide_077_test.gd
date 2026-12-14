@@ -46,9 +46,9 @@ func _initialize() -> void:
 	guide.update(p,[],false,100,100)
 	check(guide.current.id=="bench","bench after stone tools")
 	guide.update(p,[],false,100,15)
-	check(guide.current.hint.contains("pressione U"),"critical thirst takes priority")
+	check(guide.current.hint.contains("botão direito para beber"),"critical thirst takes priority")
 	guide.update(p,[],false,15,100)
-	check(guide.current.hint.contains("F para comer"),"critical hunger takes priority")
+	check(guide.current.hint.contains("botão direito para comer"),"critical hunger takes priority")
 	guide.update(p,["bench"],false,100,100)
 	check(guide.current.id=="chest","bench placement advances to chest")
 	guide.update(p,["bench","chest"],false,100,100)
@@ -57,7 +57,7 @@ func _initialize() -> void:
 	small_stack.wood=8
 	var before_shelter: Dictionary=small_stack.duplicate(true)
 	guide.update(small_stack,["bench","chest"],false,100,100)
-	check(guide.current.hint.begins_with("B: construir"),"one wall is affordable before gathering full shelter cost")
+	check(guide.current.hint.begins_with("B: escolha Parede"),"one wall is affordable before gathering full shelter cost")
 	check(small_stack==before_shelter,"shelter guide does not mutate resources")
 	var shelter: Array=[
 		{"cell":Vector2i(2,3),"kind":0,"turn":0,"level":0},
@@ -74,6 +74,9 @@ func _initialize() -> void:
 	var upper_floor: Array=shelter.slice(0,2)
 	upper_floor.append({"cell":Vector2i(2,3),"kind":2,"turn":0,"level":1})
 	check(GUIDE.shelter_progress(upper_floor).done,"upper floor also provides overhead cover")
+	var pitched: Array=shelter.slice(0,2)
+	pitched.append({"cell":Vector2i(2,3),"kind":GUIDE.BUILD.PITCHED_ROOF,"turn":1,"level":0})
+	check(GUIDE.shelter_progress(pitched).done,"pitched roof completes rain shelter")
 	var fence_only: Array=[
 		{"cell":Vector2i(2,3),"kind":5,"turn":0,"level":0},
 		{"cell":Vector2i(2,3),"kind":5,"turn":1,"level":0},

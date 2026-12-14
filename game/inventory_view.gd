@@ -783,12 +783,12 @@ func update_view() -> void:
 	buttons.gun.disabled=not v.can_equip or not v.owned
 	for i in range(piece_buttons.size()):
 		piece_buttons[i].disabled=not v.can_equip
-		piece_buttons[i].text="%s\n%s" % [BUILD.NAMES[i],BUILD_PLACEMENT.material_text(i,own)]
+		piece_buttons[i].text="%s\n%s" % [BUILD.NAMES[i],BUILD_PLACEMENT.material_text(i,own,BUILD.normalize_material(i,world.player.build_material))]
 		var enough: bool=true
 		for material in BUILD_PLACEMENT.costs(i):
 			if int(own.get(material,0))<int(BUILD_PLACEMENT.costs(i)[material]): enough=false
 		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else (Color.WHITE if enough else Color("d7a29a"))
-	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "Selecione a peça e mire no terreno. Munição e armas: bancada (F8)."
+	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B abre a construção. Escolha o material e a peça; armas e munição: bancada."
 
 func open() -> void:
 	if opened: return
@@ -848,6 +848,8 @@ func select_piece(kind: int) -> void:
 	var p=world.player
 	p.build_mode=true
 	p.build_kind=kind
+	p.build_material=BUILD.normalize_material(kind,p.build_material)
+	p.build_auto_snap=true
 	p.build_turn=posmod(roundi(p.rotation.y/(PI/2.0)),4)
 	p.build_level=clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
 	close()

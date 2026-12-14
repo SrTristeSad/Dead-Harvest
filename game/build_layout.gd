@@ -194,3 +194,25 @@ static func gable_points(side: float) -> PackedVector3Array:
 	return PackedVector3Array([
 		Vector3(x-inner,HEIGHT,-ROOF_RUN),Vector3(x-inner,HEIGHT,ROOF_RUN),Vector3(x-inner,HEIGHT+ROOF_RISE,0),
 		Vector3(x+inner,HEIGHT,-ROOF_RUN),Vector3(x+inner,HEIGHT,ROOF_RUN),Vector3(x+inner,HEIGHT+ROOF_RISE,0)])
+
+# Recover at most half the original recipe, reduced by the condition.
+# A destroyed or heavily damaged piece cannot generate free materials.
+static func dismantle_yield(kind: int,material: int,hp: int) -> Dictionary:
+	var result: Dictionary={}
+	var fraction: float=clampf(float(hp)/float(max_health(kind,material)),0.0,1.0)*0.5
+	var cost: Dictionary=material_costs(kind,material)
+	for key in cost:
+		var amount: int=floori(float(cost[key])*fraction)
+		if amount>0: result[key]=amount
+	return result
+
+static func resource_text(items: Dictionary) -> String:
+	var labels: Dictionary={"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre"}
+	var parts := PackedStringArray()
+	for key in items:
+		if int(items[key])>0: parts.append("%d %s" % [items[key],labels.get(key,key)])
+	return " + ".join(parts) if not parts.is_empty() else "nenhum material"
+
+static func material_health(kind: int,old_material: int,new_material: int,hp: int) -> int:
+	var ratio: float=clampf(float(hp)/float(max_health(kind,old_material)),0.0,1.0)
+	return clampi(floori(ratio*max_health(kind,new_material)),1,max_health(kind,new_material))

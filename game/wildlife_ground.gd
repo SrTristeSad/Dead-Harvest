@@ -72,3 +72,12 @@ static func speed_factor(terrain,feet: Vector3) -> float:
 	# Base slowdown on the actual feet height as well as terrain depth.
 	var submerged: float=minf(depth_at(terrain,feet),maxf(0.0,TERRAIN.WATER_Y-feet.y))
 	return lerpf(1.0,0.55,smoothstep(0.04,0.42,submerged))
+
+## Select a wall tangent without steering back into the obstacle.
+static func obstacle_detour(motion: Vector3, normal: Vector3, bias: float) -> Vector3:
+	var wall:=Vector3(normal.x,0.0,normal.z).normalized()
+	if wall.length_squared()<0.5 or motion.length_squared()<0.01: return Vector3.ZERO
+	var tangent: Vector3=Vector3.UP.cross(wall)
+	var alignment: float=tangent.dot(motion.normalized())
+	if alignment < -0.05 or (absf(alignment)<=0.05 and bias<0.0): tangent=-tangent
+	return (tangent+wall*0.25).normalized()*motion.length()

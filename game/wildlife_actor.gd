@@ -13,6 +13,8 @@ var terrain
 var escape_heading: Vector3 = Vector3.ZERO
 var escape_clock: float = 0.0
 var blocked_time: float = 0.0
+var detour_left: float = 0.0
+var detour_heading: Vector3 = Vector3.ZERO
 var satiety: float = 100.0
 var hydration: float = 100.0
 var deprivation: float = 0.0
@@ -351,6 +353,11 @@ func _physics_process(delta: float) -> void:
 	if seeking_supply and not infected and not following and intent in [POLICY.Intent.IDLE,POLICY.Intent.FOLLOW_MOTHER]:
 		motion=supply_direction*walk_speed
 		moving_fast=false
+	detour_left=maxf(0.0,detour_left-delta)
+	if motion.length_squared()<0.01:
+		detour_left=0.0
+	elif detour_left>0.0:
+		motion=detour_heading*motion.length()
 	motion=terrain_motion(motion,delta)
 	if escape_heading!=Vector3.ZERO: moving_fast=false
 	velocity.x = motion.x
@@ -373,6 +380,14 @@ func _physics_process(delta: float) -> void:
 		if blocked_time>0.65:
 			wander_clock=0.0
 			escape_clock=0.0
+			for index in range(get_slide_collision_count()):
+				var normal: Vector3=get_slide_collision(index).get_normal()
+				if absf(normal.y)>0.5: continue
+				var bypass: Vector3=GROUND.obstacle_detour(motion,normal,1.0 if wildlife_id%2==0 else -1.0)
+				if bypass.length_squared()>0.01:
+					detour_heading=bypass.normalized()
+					detour_left=1.2
+					break
 			blocked_time=0.0
 	else:
 		blocked_time=0.0

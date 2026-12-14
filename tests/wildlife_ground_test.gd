@@ -17,6 +17,12 @@ func _initialize() -> void:
 
 func run() -> void:
 	var bank=Bank.new()
+	var detour: Vector3=GROUND.obstacle_detour(Vector3.RIGHT*4.0,Vector3.LEFT,1.0)
+	var opposite: Vector3=GROUND.obstacle_detour(Vector3.RIGHT*4.0,Vector3.LEFT,-1.0)
+	assert(is_equal_approx(detour.length(),4.0))
+	assert(detour.x<0.0 and opposite.x<0.0 and detour.z*opposite.z<0.0)
+	assert(GROUND.obstacle_detour(Vector3.RIGHT,Vector3.UP,1.0)==Vector3.ZERO)
+	assert(GROUND.obstacle_detour(Vector3.ZERO,Vector3.LEFT,1.0)==Vector3.ZERO)
 	var adult: float=GROUND.depth_limit(1.45)
 	var calf: float=GROUND.depth_limit(0.75)
 	assert(adult>calf)

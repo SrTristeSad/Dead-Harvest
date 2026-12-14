@@ -1901,17 +1901,41 @@ func make_held_tool(parent: Node3D,key: String,tier: int) -> Vector3:
 	tool.rotation_degrees=Vector3(8,0,-28)
 	tool.scale=Vector3.ONE*0.70
 	var tool_grip: Vector3=tool.transform*Vector3(0,-0.055,0)
-	box(tool,Vector3(0,0.12,0),Vector3(0.065,0.72,0.065),Color("906444"))
+	# Tapered wooden shaft, separate wrap and tool-head collar.
+	var shaft := MeshInstance3D.new()
+	var shaft_mesh := CylinderMesh.new()
+	shaft_mesh.height=0.72
+	shaft_mesh.top_radius=0.026
+	shaft_mesh.bottom_radius=0.035
+	shaft_mesh.radial_segments=8
+	shaft.mesh=shaft_mesh
+	shaft.material_override=color_mat(Color("906444"))
+	tool.add_child(shaft)
+	shaft.position=Vector3(0,0.12,0)
+	for i in range(5):
+		var wrap := MeshInstance3D.new()
+		var band := CylinderMesh.new()
+		band.top_radius=0.037
+		band.bottom_radius=0.037
+		band.height=0.028
+		band.radial_segments=8
+		wrap.mesh=band
+		wrap.material_override=color_mat(Color("4a4236"))
+		tool.add_child(wrap)
+		wrap.position=Vector3(0,-0.14+i*0.030,0)
 	var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][clampi(tier,0,3)]
 	if key.begins_with("axe_"):
 		box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
 		box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
-		box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
+		var blade: Node3D=box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
+		blade.rotation.z=-0.10
 	else:
 		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
 		for side in [-1.0,1.0]:
 			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
 			tip.rotation.z=-side*0.35
+			var edge: Node3D=box(tool,Vector3(side*0.281,0.35,0),Vector3(0.045,0.042,0.067),tool_color.lightened(0.15))
+			edge.rotation.z=-side*0.35
 	box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
 	return tool_grip
 

@@ -1,3 +1,7 @@
+# Dead Harvest 0.89.5 — Natação e mergulho
+
+WASD nada, Ctrl mergulha e Espaço retorna à superfície. Oxigênio, dano por afogamento, visão subaquática e braçadas em primeira pessoa. Pacote de modelos 0.89.2 permanece compatível. [Notas da versão](docs/CHANGELOG_0.89.5.md).
+
 # Dead Harvest 0.89.4 — Água profunda e vegetação densa
 
 Lagos com cerca de 4,2 m, rios com até 3 m, nado automático na superfície, água com cor conforme profundidade e mais capim e samambaias. Margens, terreno seco e pacote de modelos 0.89.2 preservados. [Notas da versão](docs/CHANGELOG_0.89.4.md).

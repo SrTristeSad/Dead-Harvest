@@ -4,6 +4,10 @@ uniform bool wind_enabled = true;
 uniform vec2 wind_direction = vec2(1.0, 0.0);
 uniform float wind_strength : hint_range(0.0, 1.0) = 0.25;
 uniform float contact_strength : hint_range(0.0, 1.0) = 0.0;
+uniform bool canopy_enabled = false;
+uniform sampler2D canopy_mask : filter_linear, repeat_disable;
+uniform float canopy_strength : hint_range(0.0, 0.5) = 0.0;
+varying vec2 cover_ground;
 uniform vec4 contact_now = vec4(0.0);
 uniform vec4 contact_trail_0 = vec4(0.0);
 uniform vec4 contact_trail_1 = vec4(0.0);
@@ -21,6 +25,7 @@ vec3 contact_bend(vec3 anchor, vec4 stamp) {
 }
 
 void vertex() {
+	cover_ground = MODEL_MATRIX[3].xz;
 	if (wind_enabled) {
 		vec2 anchor = MODEL_MATRIX[3].xz;
 		float bend = clamp(VERTEX.y / 0.65, 0.0, 1.0);
@@ -52,6 +57,12 @@ void vertex() {
 	}
 }
 void fragment() {
+	float canopy = 0.0;
+	if (canopy_enabled) {
+		canopy = smoothstep(0.06,0.95,texture(canopy_mask,clamp(cover_ground/240.0+vec2(0.5),vec2(0.0),vec2(1.0))).b);
+	}
+	AO = 1.0 - canopy * canopy_strength * 0.88;
+	AO_LIGHT_AFFECT = 0.0;
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 1.0;
 }

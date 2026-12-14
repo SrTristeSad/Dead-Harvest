@@ -1,0 +1,75 @@
+extends SceneTree
+const HABITAT = preload("res://game/landscape_habitat.gd")
+const LIGHTING = preload("res://game/forest_lighting.gd")
+const TERRAIN = preload("res://game/terrain.gd")
+const COVER = preload("res://game/ground_cover.gd")
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	var terrain=TERRAIN.new()
+	terrain.generate(86,false)
+	var trees: Array=[{"at":Vector3(13,0,13),"height":5.0,"pine":false}]
+	var mask: Image=HABITAT.make_mask(terrain,trees)
+	var original: PackedByteArray=mask.get_data()
+	assert(HABITAT.sample(mask,Vector2(13,13)).b>0.8)
+	assert(HABITAT.sample(mask,Vector2(60,60)).b==0.0)
+	HABITAT.refresh_canopy(mask,[])
+	var cleared: PackedByteArray=mask.get_data()
+	for i in range(0,original.size(),3):
+		assert(original[i]==cleared[i] and original[i+1]==cleared[i+1])
+		assert(cleared[i+2]==0)
+	HABITAT.refresh_canopy(mask,trees)
+	assert(mask.get_data()==original)
+	assert(LIGHTING.strength(1.0,0.0,2)>LIGHTING.strength(0.0,0.0,2))
+	assert(LIGHTING.strength(1.0,0.0,2)>LIGHTING.strength(1.0,0.9,2))
+	assert(LIGHTING.strength(1.0,0.0,2)>LIGHTING.strength(1.0,0.0,0))
+	var world=load("res://game/main.tscn").instantiate()
+	root.add_child(world)
+	current_scene=world
+	world.set_physics_process(false)
+	world.set_process(false)
+	world.map_seed=86
+	world.layout.generate(86)
+	world.terrain.generate(86,false)
+	world.make_daylight()
+	world.terrain_surface_material=ShaderMaterial.new()
+	world.terrain_surface_material.shader=preload("res://game/terrain.gdshader")
+	var at:=Vector3(13,0,13)
+	world.make_tree(at,5.0,false)
+	world.initialize_forest_habitat()
+	world.ground_cover=Node3D.new()
+	world.add_child(world.ground_cover)
+	var allow: Callable=func(_p: Vector3,_r: float) -> bool: return true
+	COVER.populate(world.ground_cover,[world.layout.lots[0]],86,world.terrain,allow,world.habitat_image)
+	var cover_material: ShaderMaterial=world.ground_cover.get_meta("wind_material")
+	cover_material.set_shader_parameter("canopy_mask",world.habitat_texture)
+	var texture: ImageTexture=world.habitat_texture
+	world.graphics_quality=2
+	world.daylight_elapsed=120.0
+	world.apply_graphics()
+	assert(cover_material.get_shader_parameter("canopy_enabled"))
+	assert(float(world.terrain_surface_material.get_shader_parameter("canopy_strength"))>0.0)
+	assert(world.terrain_surface_material.get_shader_parameter("habitat_mask")==texture)
+	var strength_at_day: float=world.terrain_surface_material.get_shader_parameter("canopy_strength")
+	world.graphics_quality=0
+	world.apply_graphics()
+	assert(not cover_material.get_shader_parameter("canopy_enabled"))
+	assert(float(cover_material.get_shader_parameter("canopy_strength"))==0.0)
+	assert(float(world.terrain_surface_material.get_shader_parameter("canopy_strength"))<strength_at_day)
+	var key: String=world.resource_key("wood",at)
+	assert(HABITAT.sample(world.habitat_image,Vector2(13,13)).b>0.8)
+	world.exhaust_resource(key,false)
+	assert(world.canopy_dirty)
+	assert(world.refresh_forest_canopy())
+	assert(HABITAT.sample(world.habitat_image,Vector2(13,13)).b==0.0)
+	assert(HABITAT.sample(world.habitat_image,Vector2(13,13)).r>0.8)
+	assert(world.habitat_texture==texture)
+	assert(not world.refresh_forest_canopy())
+	world.make_tree(at,5.0,false,true)
+	assert(world.refresh_forest_canopy())
+	assert(HABITAT.sample(world.habitat_image,Vector2(13,13)).b>0.8)
+	world.free()
+	print("Forest lighting: dynamic canopy, persistent soil, shared texture and weather/quality settings passed")
+	quit()

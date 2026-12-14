@@ -5,6 +5,7 @@ varying float altitude;
 varying float slope;
 uniform bool roads_enabled = false;
 uniform bool habitat_enabled = false;
+uniform float canopy_strength : hint_range(0.0, 0.5) = 0.0;
 uniform sampler2D habitat_mask : filter_linear, repeat_disable;
 uniform int detail_level = 1;
 uniform sampler2D road_mask : filter_linear, repeat_disable;
@@ -46,8 +47,10 @@ void fragment() {
 	vec3 grass = mix(vec3(0.23,0.34,0.15),vec3(0.48,0.53,0.26),smoothstep(0.10,0.90,broad));
 	grass = mix(grass,vec3(0.43,0.39,0.23),smoothstep(0.48,0.92,patch)*0.42);
 	grass *= mix(0.94,1.06,small);
+	float canopy = 0.0;
 	if (habitat_enabled) {
-		vec2 habitat = texture(habitat_mask,clamp(ground_position/240.0+vec2(0.5),vec2(0.0),vec2(1.0))).rg;
+		vec3 habitat = texture(habitat_mask,clamp(ground_position/240.0+vec2(0.5),vec2(0.0),vec2(1.0))).rgb;
+		canopy = smoothstep(0.06, 0.95, habitat.b);
 		vec3 forest_floor = mix(vec3(0.21,0.24,0.13),vec3(0.38,0.32,0.19),smoothstep(0.16,0.9,patch));
 		forest_floor = mix(forest_floor,vec3(0.48,0.40,0.22),smoothstep(0.67,0.97,small)*0.42);
 		grass = mix(grass,forest_floor,smoothstep(0.06,0.93,habitat.r)*0.86);
@@ -76,6 +79,10 @@ void fragment() {
 		float coverage = clamp(track*0.8+worn*0.18-edge*(1.0-small)*0.16,0.0,1.0);
 		surface = mix(surface,dirt,coverage);
 	}
+	// Material AO affects ambient light, leaving direct lamps and flashlights intact.
+	// Modulate the soft canopy with existing ground variation, not a second shadow pass.
+	AO = 1.0 - canopy * canopy_strength * mix(0.76,1.0,small) * (1.0-bank);
+	AO_LIGHT_AFFECT = 0.0;
 	ALBEDO = surface * mix(1.0,mix(0.88,1.12,fine),near_detail);
 	ROUGHNESS = mix(0.98,0.83,bank);
 }

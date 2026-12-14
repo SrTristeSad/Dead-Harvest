@@ -40,6 +40,10 @@ const RURAL_BRIDGE = preload("res://game/rural_bridge.gd")
 var road_mask: Image
 const GROUND_COVER = preload("res://game/ground_cover.gd")
 const LANDSCAPE_HABITAT = preload("res://game/landscape_habitat.gd")
+const FOREST_LIGHTING = preload("res://game/forest_lighting.gd")
+var habitat_image: Image
+var habitat_texture: ImageTexture
+var canopy_dirty: bool=true
 const COVER_EXCLUSION = preload("res://game/cover_exclusion.gd")
 var cover_exclusion := COVER_EXCLUSION.new()
 var cover_exclusion_clock: float=0.0
@@ -135,6 +139,7 @@ func register_resource(kind: String, root: Node3D, body: StaticBody3D, at: Vecto
 	var key := resource_key(kind,at)
 	body.set_meta("resource_key",key)
 	resource_nodes[key]={"node":root,"body":body,"capacity":capacity,"bounds":bounds,"kind":kind}
+	if kind=="wood": canopy_dirty=true
 
 func resource_left(key: String) -> int:
 	if not resource_nodes.has(key): return 0
@@ -148,6 +153,7 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 	if not dormant_resources.has(key):
 		dormant_resources[key]=REGROWTH.record(str(entry.kind),root.position,root.get_meta("resource_shape",{}),rules.time)
 	resource_nodes.erase(key)
+	if entry.kind=="wood": canopy_dirty=true
 	var body: StaticBody3D=entry.body
 	body.collision_layer=0
 	body.collision_mask=0
@@ -722,17 +728,44 @@ func make_world() -> void:
 		ground_cover=Node3D.new()
 		ground_cover.name="GroundCover"
 		add_child(ground_cover)
-		var trees: Array=[]
-		for entry in resource_nodes.values():
-			if entry.kind=="wood" and is_instance_valid(entry.node):
-				var shape: Dictionary=entry.node.get_meta("resource_shape",{})
-				trees.append({"at":entry.node.position,"height":float(shape.get("height",4.5))})
-		var habitat: Image=LANDSCAPE_HABITAT.make_mask(terrain,trees)
-		terrain_material.set_shader_parameter("habitat_mask",ImageTexture.create_from_image(habitat))
-		terrain_material.set_shader_parameter("habitat_enabled",true)
-		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open,habitat)
+		initialize_forest_habitat()
+		GROUND_COVER.populate(ground_cover,layout.lots,map_seed,terrain,landscape_open,habitat_image)
+		var cover_material: ShaderMaterial=ground_cover.get_meta("wind_material",null)
+		if is_instance_valid(cover_material): cover_material.set_shader_parameter("canopy_mask",habitat_texture)
 		GRAPHICS.apply_cover(ground_cover,graphics_quality)
 		update_vegetation_wind()
+		update_forest_lighting()
+
+func habitat_trees() -> Array:
+	var trees: Array=[]
+	for entry in resource_nodes.values():
+		if entry.kind!="wood" or not is_instance_valid(entry.node) or entry.node.is_queued_for_deletion(): continue
+		var shape: Dictionary=entry.node.get_meta("resource_shape",{})
+		trees.append({"at":entry.node.position,"height":float(shape.get("height",4.5)),"pine":bool(shape.get("pine",false))})
+	return trees
+
+func initialize_forest_habitat() -> void:
+	if network.dedicated: return
+	habitat_image=LANDSCAPE_HABITAT.make_mask(terrain,habitat_trees())
+	habitat_texture=ImageTexture.create_from_image(habitat_image)
+	canopy_dirty=false
+	if is_instance_valid(terrain_surface_material):
+		terrain_surface_material.set_shader_parameter("habitat_mask",habitat_texture)
+		terrain_surface_material.set_shader_parameter("habitat_enabled",true)
+
+func refresh_forest_canopy() -> bool:
+	if not canopy_dirty or not is_instance_valid(habitat_image) or not is_instance_valid(habitat_texture): return false
+	LANDSCAPE_HABITAT.refresh_canopy(habitat_image,habitat_trees())
+	habitat_texture.update(habitat_image)
+	canopy_dirty=false
+	return true
+
+func update_forest_lighting() -> void:
+	if not is_instance_valid(habitat_texture): return
+	refresh_forest_canopy()
+	var cover_material: ShaderMaterial
+	if is_instance_valid(ground_cover): cover_material=ground_cover.get_meta("wind_material",null)
+	FOREST_LIGHTING.apply(terrain_surface_material,cover_material,habitat_texture,ambient_sun_energy,float(weather_state.get("cloud",0.0)),graphics_quality)
 
 func make_rural_bridge() -> void:
 	var bridge: Dictionary=terrain.bridge
@@ -791,6 +824,7 @@ func apply_daylight() -> void:
 	ambient_sun_energy=float(state.sun_energy)
 	weather_state=WEATHER.sample(map_seed,daylight_elapsed)
 	update_vegetation_wind()
+	update_forest_lighting()
 	var cloud: float=weather_state.cloud
 	var top: Color=state.top
 	var horizon: Color=state.horizon
@@ -2986,6 +3020,7 @@ func rebuild_navigation() -> void:
 	navigation.configure(obstacles)
 	boss_navigation.configure(obstacles+spawn_exclusions,0.9)
 	refresh_cover_exclusion()
+	refresh_forest_canopy()
 
 func refresh_cover_exclusion() -> void:
 	if not is_instance_valid(ground_cover): return

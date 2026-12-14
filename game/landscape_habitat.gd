@@ -1,5 +1,6 @@
 extends RefCounted
-## Visual-only environmental mask: red = forest floor, green = riparian influence.
+## Visual-only environmental mask: red = forest floor, green = riparian influence,
+## blue = current living canopy (updated when trees are felled or restored).
 ## One small texture shared by terrain shading and ground cover placement.
 const MAP = preload("res://game/map_layout.gd")
 const SIZE := 120
@@ -25,7 +26,7 @@ static func sample(mask: Image,point: Vector2) -> Color:
 	var d: Color=mask.get_pixel(clampi(x+1,0,SIZE-1),clampi(z+1,0,SIZE-1))
 	return a.lerp(b,fposmod(uv.x,1.0)).lerp(c.lerp(d,fposmod(uv.x,1.0)),fposmod(uv.y,1.0))
 
-static func stamp(mask: Image,point: Vector2,radius: float,shore: bool) -> void:
+static func stamp(mask: Image,point: Vector2,radius: float,shore: bool,canopy: bool=false) -> void:
 	var low: Vector2i=pixel_at(point-Vector2.ONE*radius)
 	var high: Vector2i=pixel_at(point+Vector2.ONE*radius)
 	for z in range(low.y,high.y+1):
@@ -34,7 +35,9 @@ static func stamp(mask: Image,point: Vector2,radius: float,shore: bool) -> void:
 			if distance>=radius: continue
 			var strength: float=1.0-smoothstep(radius*0.20,radius,distance)
 			var old: Color=mask.get_pixel(x,z)
-			if shore:
+			if canopy:
+				old.b=1.0-(1.0-old.b)*(1.0-strength)
+			elif shore:
 				old.g=maxf(old.g,strength)
 			else:
 				# Nearby trees gradually merge their forest-floor patches.
@@ -61,4 +64,18 @@ static func make_mask(terrain,trees: Array) -> Image:
 		var at: Vector3=entry.at
 		var height: float=clampf(float(entry.get("height",4.5)),1.0,8.0)
 		stamp(image,Vector2(at.x,at.z),clampf(height*0.95,2.6,6.0),false)
+	refresh_canopy(image,trees)
 	return image
+
+static func refresh_canopy(mask: Image,trees: Array) -> void:
+	# Preserve the generated soil and shoreline. Only the live canopy changes.
+	var data: PackedByteArray=mask.get_data()
+	for i in range(2,data.size(),3): data[i]=0
+	mask.set_data(SIZE,SIZE,false,Image.FORMAT_RGB8,data)
+	for entry in trees:
+		var at: Vector3=entry.at
+		var height: float=clampf(float(entry.get("height",4.5)),1.0,8.0)
+		var pine: bool=bool(entry.get("pine",false))
+		# Wider broadleaf crowns have a larger soft ambient influence.
+		var radius: float=clampf(height*(0.66 if pine else 0.82),2.6,6.2)
+		stamp(mask,Vector2(at.x,at.z),radius,false,true)

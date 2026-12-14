@@ -2541,10 +2541,11 @@ func update_fishing_line() -> void:
 		elif fishing.bite>0.0 and fish_population.alive(fishing.hook_fish):
 			fish_id=fishing.hook_fish
 			fish_at=fish_population.position_for(fish_id)
-	fishing_line.update_line(tip.global_position,fishing.cast_at,fishing.cast_left,fishing.fishing,fishing.bite,fishing.reel_left,player.motion_phase,fish_at)
+	var profile: Dictionary=fishing.fishing_profile()
+	fishing_line.update_line(tip.global_position,fishing.cast_at,fishing.cast_left,fishing.fishing,fishing.bite,fishing.reel_left,player.motion_phase,fish_at,float(profile.strength),float(profile.tempo))
 	if is_instance_valid(fish_population):
 		if fish_id>=0 and fishing_line.visible and fishing_line.fish_position.is_finite():
-			fish_population.show_fishing_visual(fish_id,fishing_line.fish_position,player.motion_phase,reeling)
+			fish_population.show_fishing_visual(fish_id,fishing_line.fish_position,player.motion_phase,reeling,float(profile.strength),float(profile.tempo))
 		else: fish_population.clear_fishing_visual()
 
 func update_fishing_viewmodel() -> void:

@@ -247,7 +247,7 @@ func request(command: String) -> void:
 	pending=command
 
 func hint() -> String:
-	if homestead.bite>0.0: return "FISGADA! botão direito para recolher (%d s)" % ceili(homestead.bite)
+	if homestead.bite>0.0: return homestead.bite_hint()
 	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | botão direito cancela"
 	var plot := nearest_plot()
 	if not plot.is_empty():

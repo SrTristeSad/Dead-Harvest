@@ -208,6 +208,9 @@ func route_position(id: int,driver_phase: float) -> Vector3:
 	var below_surface: float=clampf(depth*fraction+sin(phase*2.0+float(id))*0.07,0.16,maxf(0.16,depth-0.16))
 	return Vector3(point.x,terrain.WATER_Y-below_surface,point.y)
 
+func species_at(id: int) -> String:
+	return str(slots[id].species) if slots.has(id) else ""
+
 func nearest_fish(at: Vector3,radius: float=HOOK_RANGE) -> int:
 	var best: float=radius
 	var selected: int=-1
@@ -273,7 +276,7 @@ func clear_fishing_visual() -> void:
 	for animator in body.get_meta("swim_animators",[]):
 		if is_instance_valid(animator): animator.speed_scale=0.85+float(id%5)*0.075
 
-func show_fishing_visual(id: int,at: Vector3,phase: float,reeling: bool) -> void:
+func show_fishing_visual(id: int,at: Vector3,phase: float,reeling: bool,strength: float=1.0,tempo: float=1.0) -> void:
 	if not at.is_finite() or not slots.has(id) or alive(id)==reeling or not visuals.has(id) or not is_instance_valid(visuals[id]):
 		clear_fishing_visual()
 		return
@@ -282,11 +285,11 @@ func show_fishing_visual(id: int,at: Vector3,phase: float,reeling: bool) -> void
 		displayed_fish=id
 	var body: Node3D=visuals[id]
 	body.global_position=at
-	body.rotation.x=sin(phase*9.0)*0.28 if not reeling else sin(phase*9.0)*0.46
-	body.rotation.z=sin(phase*12.0)*0.34 if not reeling else sin(phase*12.0)*0.58
+	body.rotation.x=sin(phase*9.0*tempo)*(0.46 if reeling else 0.28)*strength
+	body.rotation.z=sin(phase*12.0*tempo)*(0.58 if reeling else 0.34)*strength
 	body.show()
 	for animator in body.get_meta("swim_animators",[]):
-		if is_instance_valid(animator): animator.speed_scale=1.7
+		if is_instance_valid(animator): animator.speed_scale=1.7*tempo
 
 func escape_score(driver: int,phase: float,threat: Vector3) -> float:
 	var nearest: float=INF

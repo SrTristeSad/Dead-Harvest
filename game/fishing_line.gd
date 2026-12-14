@@ -14,7 +14,7 @@ var bobber: Node3D
 var segment_transforms: Array[Transform3D]=[]
 var fish_position: Vector3=Vector3.INF
 
-static func sample(tip: Vector3,cast_at: Vector3,cast_left: float,waiting: float,bite: float,reel_left: float,phase: float,fish_at: Vector3=Vector3.INF) -> Dictionary:
+static func sample(tip: Vector3,cast_at: Vector3,cast_left: float,waiting: float,bite: float,reel_left: float,phase: float,fish_at: Vector3=Vector3.INF,strength: float=1.0,tempo: float=1.0) -> Dictionary:
 	if not tip.is_finite() or not cast_at.is_finite(): return {}
 	if maxf(maxf(cast_left,waiting),maxf(bite,reel_left))<=0.0: return {}
 	var target: Vector3=cast_at
@@ -40,13 +40,13 @@ static func sample(tip: Vector3,cast_at: Vector3,cast_left: float,waiting: float
 			# at the tip as the existing reel timer finishes.
 			fish=fish_at.lerp(tip,t)+Vector3.UP*0.52*sin(PI*t)
 	elif bite>0.0:
-		var tug: float=0.5+0.5*sin(phase*5.0)
-		target.y-=0.04+0.12*tug
+		var tug: float=0.5+0.5*sin(phase*5.0*tempo)
+		target.y-=0.04+0.12*tug*strength
 		slack=0.025
-		tilt=0.35*sin(phase*5.0)
+		tilt=0.35*sin(phase*5.0*tempo)*strength
 		if fish_at.is_finite():
 			fish=fish_at
-			var pull:=Vector2(fish.x-target.x,fish.z-target.z).limit_length(0.24)*tug
+			var pull:=Vector2(fish.x-target.x,fish.z-target.z).limit_length(0.24)*tug*strength
 			target+=Vector3(pull.x,0.0,pull.y)
 	return {"bobber":target,"slack":minf(slack,tip.distance_to(target)*0.16),"tilt":tilt,"fish":fish}
 
@@ -131,8 +131,8 @@ func put_span(start: Vector3,end: Vector3,count: int,slack: float) -> void:
 		line.multimesh.set_instance_transform(segment_transforms.size(),tr)
 		segment_transforms.append(tr)
 
-func update_line(tip: Vector3,cast_at: Vector3,cast_left: float,waiting: float,bite: float,reel_left: float,phase: float,fish_at: Vector3=Vector3.INF) -> void:
-	var state: Dictionary=sample(tip,cast_at,cast_left,waiting,bite,reel_left,phase,fish_at)
+func update_line(tip: Vector3,cast_at: Vector3,cast_left: float,waiting: float,bite: float,reel_left: float,phase: float,fish_at: Vector3=Vector3.INF,strength: float=1.0,tempo: float=1.0) -> void:
+	var state: Dictionary=sample(tip,cast_at,cast_left,waiting,bite,reel_left,phase,fish_at,strength,tempo)
 	if state.is_empty() or not is_instance_valid(line):
 		clear()
 		return

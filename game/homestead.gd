@@ -5,6 +5,7 @@ const EGG_TIME := 75.0
 const FISH_TIME := 8.0
 const BITE_TIME := 3.0
 const FISH_MOTION = preload("res://game/fishing_motion.gd")
+const FISH_SPECIES = preload("res://game/fishing_species.gd")
 var cast_left: float = 0.0
 var reel_left: float = 0.0
 var survival
@@ -18,6 +19,7 @@ var bite := 0.0
 var fishing_at := Vector3.ZERO
 var fishing_rod := -1
 var hook_fish: int = -1
+var bite_species: String=""
 var reel_fish: int = -1
 var reel_fish_at: Vector3 = Vector3.INF
 var cast_at: Vector3 = Vector3.INF
@@ -81,12 +83,44 @@ func cancel_fishing() -> void:
 	reel_left=0.0
 	fishing_rod=-1
 	hook_fish=-1
+	bite_species=""
 	reel_fish=-1
 	reel_fish_at=Vector3.INF
 	cast_at=Vector3.INF
 
+func fishing_profile() -> Dictionary:
+	return FISH_SPECIES.profile(bite_species)
+
+func bite_hint() -> String:
+	var profile: Dictionary=fishing_profile()
+	var seconds: String=("%.1f" % (ceilf(bite*10.0)/10.0)).replace(".",",")
+	return "FISGADA! %s | botão direito (%s s)" % [profile.label,seconds]
+
 func fishing_pose(phase: float) -> Dictionary:
-	return FISH_MOTION.sample(cast_left,fishing,bite,reel_left,phase)
+	var profile: Dictionary=fishing_profile()
+	return FISH_MOTION.sample(cast_left,fishing,bite,reel_left,phase,float(profile.strength),float(profile.tempo))
+
+func begin_bite() -> bool:
+	var w=survival.world
+	hook_fish=-1
+	bite_species=""
+	if is_instance_valid(w.fish_population):
+		hook_fish=int(w.fish_population.call("nearest_fish",cast_at))
+		if hook_fish<0:
+			cancel_fishing()
+			w.message("Nenhum peixe mordeu a isca. Tente outro trecho.")
+			return false
+		bite_species=str(w.fish_population.call("species_at",hook_fish))
+	bite=float(fishing_profile().window)
+	w.message(bite_hint())
+	return true
+
+func advance_bite(dt: float) -> void:
+	if bite<=0.0: return
+	bite=maxf(0.0,bite-maxf(0.0,dt))
+	if bite<=0.0:
+		cancel_fishing()
+		survival.world.message("O peixe escapou")
 
 func start_fishing() -> void:
 	var w = survival.world
@@ -144,6 +178,7 @@ func start_fishing() -> void:
 			w.message("Sem peixes neste trecho. Tente outro local.")
 			return
 	hook_fish=-1
+	bite_species=""
 	fishing_rod=uid
 	cast_left=FISH_MOTION.CAST_TIME
 	reel_left=0.0
@@ -319,21 +354,10 @@ func tick(dt: float) -> void:
 			cancel_fishing()
 			w.message("Pescaria interrompida")
 		elif bite>0.0:
-			bite=maxf(0.0,bite-dt)
-			if bite==0.0:
-				cancel_fishing()
-				w.message("O peixe escapou")
+			advance_bite(dt)
 		elif fishing>0.0:
 			fishing=maxf(0.0,fishing-dt)
-			if fishing==0.0:
-				if is_instance_valid(w.fish_population):
-					hook_fish=int(w.fish_population.call("nearest_fish",cast_at))
-					if hook_fish<0:
-						cancel_fishing()
-						w.message("Nenhum peixe mordeu a isca. Tente outro trecho.")
-						return
-				bite=BITE_TIME
-				w.message("FISGADA! Clique com o botão direito!")
+			if fishing==0.0 and not begin_bite(): return
 	cast_left=maxf(0.0,cast_left-dt)
 	reel_left=maxf(0.0,reel_left-dt)
 	if fishing<=0.0 and bite<=0.0 and cast_left<=0.0 and reel_left<=0.0 and fishing_rod>=0: cancel_fishing()

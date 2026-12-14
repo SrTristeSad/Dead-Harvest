@@ -1,6 +1,12 @@
+# Dead Harvest 0.82 — Arquitetura e materiais
+
+**0.82:** reboco envelhecido, pisos de madeira, concreto, juntas de telhados, empenas triangulares e molduras nas casas; montantes de madeira nas paredes construídas pelo jogador. Sem novos assets externos ou mudanças de colisão e salvamento. Validação automática e avaliação gráfica no Windows pendentes.
+
+[Notas da versão 0.82](docs/CHANGELOG_0.82.md)
+
 # Dead Harvest 0.81 — Iluminação e atmosfera
 
-**0.81:** céu procedural com nuvens móveis, halo solar, paletas de clima e horário, leve névoa em tempo limpo e distância de sombras por preset. Sem assets externos ou mudanças nos sistemas de sobrevivência e salvamentos. Teste de integração adicionado; validação automática desta versão e avaliação gráfica no Windows pendentes.
+**0.81:** céu procedural com nuvens móveis, halo solar, paletas de clima e horário, leve névoa em tempo limpo e distância de sombras por preset. Sem assets externos ou mudanças nos sistemas de sobrevivência e salvamentos. Teste de integração adicionado; [validação automática 0.81 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49182837815). Avaliação gráfica no Windows pendente.
 
 [Notas da versão 0.81](docs/CHANGELOG_0.81.md)
 

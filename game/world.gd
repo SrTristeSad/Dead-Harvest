@@ -352,6 +352,7 @@ var hint_acc := 0.0
 const DAY_CYCLE = preload("res://game/day_cycle.gd")
 const NIGHT_LIGHT = preload("res://game/night_lighting.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
+const MEDICAL = preload("res://game/medical.gd")
 const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
 var graphics_quality := 1
@@ -1704,6 +1705,7 @@ func mob_dead(a, killer: String) -> void:
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void:
 	if safe>0: return
 	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
+	if amount>0 and is_instance_valid(survival) and survival.medical_active(): survival.cancel_medical("Tratamento interrompido pelo dano.",false)
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
 	var died=rules.hurt("local", amount, killer,use_armor)
@@ -2035,6 +2037,7 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		toggle_car()
 		return true
 	if not rules.survival_mode or not is_instance_valid(survival): return false
+	if survival.medical_active(): return true
 	if survival.homestead.bite>0.0 or survival.homestead.fishing>0.0:
 		survival.homestead.start_fishing()
 		return true
@@ -2102,6 +2105,9 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 	# Actual aimed doors, furniture and loot take precedence. Empty aim or
 	# ordinary terrain uses the item in the active hand, not an arbitrary stack.
 	if not player.swimming and not player.aquatic.underwater:
+		if MEDICAL.ITEMS.has(selected_item) and not alternate:
+			survival.begin_medical(selected_item)
+			return true
 		if alternate and can_drink_at_aim(target):
 			if RULES.CARRY.try_change(rules.living("local"),{"water":1}):
 				message("+ 1 porção de água")
@@ -2285,6 +2291,9 @@ func refresh_interaction_hint() -> void:
 	if resting():
 		interaction_hint.text=survival.rest_detail()
 		return
+	if is_instance_valid(survival) and survival.medical_active():
+		interaction_hint.text=survival.medical_detail()
+		return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var target: Dictionary = local_interaction_target() if rules.survival_mode else {}
@@ -2374,6 +2383,10 @@ func refresh_interaction_hint() -> void:
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
 	if rules.survival_mode and not player.swimming and not player.aquatic.underwater:
+		var held_kind: String=RULES.CARRY.selected_stack_kind(rules.living("local"))
+		if MEDICAL.ITEMS.has(held_kind):
+			interaction_hint.text=str(MEDICAL.ITEMS[held_kind].name)+" • Botão direito: tratar ferimentos"
+			return
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
 			interaction_hint.text="Água equipada • Botão direito: beber"
 			if can_drink_at_aim(target): interaction_hint.text+=" | Shift + botão direito: coletar"
@@ -2986,7 +2999,9 @@ func refresh() -> void:
 		var own: Dictionary=rules.players.get("local",{})
 		var equipment: Dictionary={"name":"Mãos livres","detail":""}
 		if is_instance_valid(player):
-			if resting():
+			if survival.medical_active():
+				equipment={"name":"Tratando ferimentos","detail":survival.medical_detail()}
+			elif resting():
 				equipment={"name":"Descansando","detail":survival.rest_detail()}
 			elif is_instance_valid(player.car) or player.build_mode:
 				equipment={"name":weapon_text,"detail":ammo_text}

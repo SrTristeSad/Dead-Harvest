@@ -219,6 +219,36 @@ func run() -> void:
 		check(int(player_state.food)==1 and world.survival.hunger==70.0,"one meal restores satiety")
 		check(world.execute_contextual_interaction() and int(player_state.food)==1,"consumption animation prevents repeated meal")
 		world.player.cancel_consumption()
+	# Healing is a completed transaction, not a cosmetic animation callback.
+	player_state.clear()
+	player_state.merge(original_player,true)
+	player_state.bandage=2
+	player_state.hp=world.rules.max_health("local")-40
+	world.RULES.CARRY.sync(player_state)
+	var bandage_slot: int=-1
+	for i in range(world.RULES.CARRY.quick_count(player_state)):
+		if world.RULES.CARRY.stack(player_state,str(player_state.carry_slots[i])).get("kind","")=="bandage": bandage_slot=i
+	check(bandage_slot>=0,"curatives are physical quick-slot stacks")
+	if bandage_slot>=0:
+		player_state.carry_selected=bandage_slot
+		world.inventory.apply_selected()
+		world.player.camera.look_at(world.player.camera.global_position+Vector3(0,1,-0.1))
+		var health_before: int=int(player_state.hp)
+		check(world.execute_contextual_interaction() and world.survival.medical_active(),"right click starts treatment")
+		world.survival.tick_medical(1.0)
+		check(player_state.bandage==2 and int(player_state.hp)==health_before,"no premature consumption or healing")
+		world.execute_contextual_interaction()
+		world.survival.tick_medical(0.9)
+		check(not world.survival.medical_active() and player_state.bandage==1 and int(player_state.hp)==health_before+18,"completed treatment charges and heals exactly once")
+		world.survival.tick_medical(30.0)
+		check(player_state.bandage==1 and int(player_state.hp)==health_before+18,"completed treatment cannot duplicate")
+		world.execute_contextual_interaction()
+		world.survival.cancel_medical("Tratamento interrompido.")
+		check(player_state.bandage==1 and int(player_state.hp)==health_before+18,"interrupted treatment consumes nothing")
+		world.execute_contextual_interaction()
+		world.player.cancel_consumption()
+		world.survival.tick_medical(5.0)
+		check(not world.survival.medical_active() and player_state.bandage==1,"cancelled rig prevents healing")
 	# Water surface plane must be within reach and not behind geometry.
 	var water_point: Vector2=world.terrain.lake_center
 	world.player.global_position=Vector3(water_point.x,world.TERRAIN.WATER_Y+1.0,water_point.y)
@@ -607,6 +637,9 @@ func run() -> void:
 		break
 	check(not partial_cache.is_empty(),"partially collected cache fixture exists")
 	player_state.furniture_bed=1
+	player_state.bandage=2
+	player_state.medkit=1
+	player_state.cloth=3
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
 	world.RULES.CARRY.sync(player_state)
@@ -692,6 +725,7 @@ func run() -> void:
 	check(loaded_drops==1,"exactly one saved loose item restored")
 	check(int(loaded.get("furniture_bed",0))==1,"uninstalled furniture remains in saved inventory")
 	check(int(loaded.get("part_plank",0))==3 and int(loaded.get("part_axe_steel",0))==1,"wood and metal components survive save recovery")
+	check(int(loaded.get("bandage",0))==2 and int(loaded.get("medkit",0))==1 and int(loaded.get("cloth",0))==3 and not world.survival.medical_active(),"medical supplies persist without an offline treatment")
 	var furniture_drops: int=0
 	for crate in world.loot_crates:
 		if crate.get_meta("loot",{})==saved_furniture_payload: furniture_drops+=1

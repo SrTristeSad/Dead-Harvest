@@ -21,6 +21,7 @@ const CONSUMPTION_HANDS = preload("res://game/first_person_hands.gd")
 var consumption_node: Node3D
 var consumption_elapsed: float = 0.0
 var consumption_epoch: int = -1
+var consumption_kind: String="food"
 const MOVEMENT = preload("res://game/player_movement.gd")
 const AIM = preload("res://game/aim_motion.gd")
 var aim_offset: Vector3 = Vector3(-VIEWMODEL_REST.x,0.12,-0.08)
@@ -200,17 +201,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		preview_tap=true
 
 # Independent camera-local rig: do not swap the actual equipped item or stack.
-func play_consumption() -> void:
+func play_consumption(kind: String="food") -> void:
 	if not is_instance_valid(camera) or is_instance_valid(car) or build_mode: return
 	cancel_consumption()
+	consumption_kind=kind
 	consumption_node=Node3D.new()
 	camera.add_child(consumption_node)
 	var meal := CONSUMPTION_PROP.new()
 	consumption_node.add_child(meal)
-	meal.configure("food")
+	meal.configure(kind)
 	var hands := CONSUMPTION_HANDS.new()
 	consumption_node.add_child(hands)
-	hands.configure("resource:food",CONSUMPTION_PROP.GRIP)
+	hands.configure("resource:"+kind,CONSUMPTION_PROP.GRIP)
 	consumption_node.position=CONSUMPTION.REST
 	consumption_node.hide()
 	consumption_elapsed=0.0
@@ -232,6 +234,18 @@ func update_consumption(dt: float) -> void:
 		return
 	if world.gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
 		consumption_node.hide()
+		return
+	if consumption_kind in ["bandage","medkit"]:
+		if not is_instance_valid(world.survival) or not world.survival.medical_active():
+			cancel_consumption()
+			return
+		var info: Dictionary=world.survival.MEDICAL.ITEMS[consumption_kind]
+		var progress: float=float(world.survival.medical_session.elapsed)/float(info.duration)
+		var medical_pose: Dictionary=CONSUMPTION.medical_sample(progress)
+		consumption_node.position=medical_pose.position
+		consumption_node.rotation=medical_pose.rotation
+		consumption_node.show()
+		viewmodel.hide()
 		return
 	consumption_elapsed+=maxf(0.0,dt)
 	if consumption_elapsed>=CONSUMPTION.DURATION:

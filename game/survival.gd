@@ -9,6 +9,7 @@ const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const REST_RECOVERY = preload("res://game/rest_recovery.gd")
 const MEDICAL = preload("res://game/medical.gd")
 var rest_session: Dictionary={}
+var medical_session: Dictionary={}
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
 const STARTER_GUIDE = preload("res://game/starter_guide.gd")
@@ -600,6 +601,7 @@ func close_market() -> void:
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func on_death() -> void:
+	cancel_medical("",false)
 	stop_rest("",false)
 	furniture.cancel_placement()
 	objectives.death()
@@ -661,6 +663,7 @@ func tick(dt: float) -> void:
 	var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
 	hunger=maxf(0.0,hunger-dt*0.045*consumption)
 	thirst=maxf(0.0,thirst-dt*0.075*consumption)
+	tick_medical(dt)
 	tick_rest(dt)
 	damage_clock+=dt
 	if damage_clock>=3.0:
@@ -777,6 +780,7 @@ func save_world(notify: bool=true) -> bool:
 	return true
 
 func restore(record: Dictionary) -> void:
+	cancel_medical("",false)
 	stop_rest("",false)
 	objectives.restore(record.get("objectives",{}))
 	starter_guide.restore(record.get("starter_guide",{}))
@@ -918,7 +922,7 @@ func begin_rest(item: Dictionary) -> bool:
 	if rest_active():
 		stop_rest("Descanso encerrado.")
 		return false
-	if p.is_empty() or rest_blocked(): return false
+	if p.is_empty() or rest_blocked() or medical_active(): return false
 	if world.player.global_position.distance_to(node.global_position)>REST_RECOVERY.REACH:
 		world.message("Aproxime-se para descansar.")
 		return false
@@ -980,3 +984,54 @@ func tick_rest(dt: float) -> void:
 		stop_rest("Vida recuperada." if int(p.hp)>=world.rules.max_health("local") else "Descanso encerrado: coma e beba.")
 	elif int(result.healed)>0:
 		world.refresh()
+
+func medical_active() -> bool:
+	return not medical_session.is_empty()
+
+func medical_detail() -> String:
+	if not medical_active(): return ""
+	var info: Dictionary=MEDICAL.ITEMS[medical_session.kind]
+	return "%s • %d%% | Clique esquerdo para cancelar" % [info.name,clampi(floori(100.0*float(medical_session.elapsed)/float(info.duration)),0,100)]
+
+func begin_medical(kind: String) -> bool:
+	if medical_active(): return false
+	var p: Dictionary=world.rules.living("local")
+	if p.is_empty() or not MEDICAL.ITEMS.has(kind) or rest_active() or rest_blocked() or is_instance_valid(world.player.consumption_node): return false
+	var max_hp: int=world.rules.max_health("local")
+	var key: String=MEDICAL.selected_key(p)
+	if not MEDICAL.can_use(p,key,kind,max_hp):
+		world.message("Vida já completa ou suprimento não equipado.")
+		return false
+	var player=world.player
+	medical_session={"kind":kind,"key":key,"elapsed":0.0,"epoch":player.pose_epoch}
+	player.play_consumption(kind)
+	player.suppress_attack_until_release=true
+	player.suppress_support_until_release=true
+	world.message("Aplicando "+str(MEDICAL.ITEMS[kind].name).to_lower()+"...")
+	world.refresh()
+	return true
+
+func cancel_medical(reason: String="",refresh_view: bool=true) -> void:
+	if not medical_active(): return
+	medical_session.clear()
+	if is_instance_valid(world.player): world.player.cancel_consumption()
+	if not reason.is_empty(): world.message(reason)
+	if refresh_view: world.refresh()
+
+func tick_medical(dt: float) -> void:
+	if not medical_active(): return
+	var p: Dictionary=world.rules.living("local")
+	var player=world.player
+	var kind: String=medical_session.kind
+	var key: String=medical_session.key
+	var max_hp: int=world.rules.max_health("local")
+	if rest_active() or rest_blocked() or not is_instance_valid(player) or player.pose_epoch!=int(medical_session.epoch) or player.sprinting or not is_instance_valid(player.consumption_node) or not MEDICAL.can_use(p,key,kind,max_hp):
+		cancel_medical("Tratamento interrompido.")
+		return
+	medical_session.elapsed=float(medical_session.elapsed)+maxf(0.0,dt)
+	if float(medical_session.elapsed)<float(MEDICAL.ITEMS[kind].duration): return
+	var restored: int=MEDICAL.complete(p,key,kind,max_hp)
+	cancel_medical("",false)
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+	world.message("+%d de vida" % restored if restored>0 else "Tratamento interrompido.")
+	world.refresh()

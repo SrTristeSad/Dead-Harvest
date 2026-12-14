@@ -14,3 +14,10 @@ static func sample(elapsed: float) -> Dictionary:
 	var weight := smooth_weight(p/0.32)*smooth_weight((1.0-p)/0.32)
 	var nibble := sin((p-0.32)/0.36*TAU*2.0)*0.012 if p>0.32 and p<0.68 else 0.0
 	return {"position":REST.lerp(MOUTH,weight)+Vector3(0,nibble,0),"rotation":MOUTH_ROTATION*weight}
+
+# Medical props stay below eye level; do not use the eating pose.
+static func medical_sample(progress: float) -> Dictionary:
+	var p: float=clampf(progress,0.0,1.0)
+	var weight: float=smooth_weight(p/0.22)*smooth_weight((1.0-p)/0.22)
+	var handling: float=sin(p*TAU*2.0)*0.025*weight
+	return {"position":REST.lerp(Vector3(0.03,-0.30,-0.43),weight)+Vector3(handling,0,0),"rotation":Vector3(0.16,handling,-0.18)*weight}

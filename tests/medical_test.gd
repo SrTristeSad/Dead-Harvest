@@ -1,0 +1,53 @@
+extends SceneTree
+const MED=preload("res://game/medical.gd")
+const CARRY=preload("res://game/carry_slots.gd")
+const PROP=preload("res://game/held_resource.gd")
+const LOOT=preload("res://game/loot.gd")
+const MOTION=preload("res://game/consumption_motion.gd")
+const SITES=preload("res://game/settlement.gd")
+
+func select_kind(p: Dictionary,kind: String) -> void:
+	for i in range(p.carry_slots.size()):
+		if CARRY.stack(p,str(p.carry_slots[i])).get("kind","")==kind:
+			CARRY.swap(p,0,i)
+			p.carry_selected=0
+			return
+
+func _initialize() -> void:
+	var p: Dictionary={"alive":true,"hp":25,"bandage":2,"medkit":1,"cloth":4,"backpack":true,"carry_slots":[]}
+	CARRY.sync(p)
+	select_kind(p,"bandage")
+	var selected: String=MED.selected_key(p)
+	assert(not selected.is_empty())
+	assert(MED.complete(p,"wrong","bandage",100)==0 and p.hp==25 and p.bandage==2)
+	assert(MED.complete(p,selected,"medkit",100)==0 and p.medkit==1)
+	assert(MED.complete(p,selected,"bandage",100)==18 and p.hp==43 and p.bandage==1)
+	select_kind(p,"medkit")
+	assert(MED.complete(p,MED.selected_key(p),"medkit",60)==17 and p.hp==60 and p.medkit==0)
+	select_kind(p,"bandage")
+	assert(MED.complete(p,MED.selected_key(p),"bandage",60)==0 and p.bandage==1)
+	assert(MED.craft_bandage(p).contains("inventário") and p.cloth==2 and p.bandage==2)
+	var full: Dictionary={"alive":true,"hp":10,"cloth":16,"wood":32,"backpack":false,"carry_slots":[]}
+	CARRY.sync(full)
+	assert(MED.craft_bandage(full,func(_payload: Dictionary): return false).contains("Sem espaço"))
+	assert(full.cloth==16)
+	var dropped: Array[Dictionary]=[]
+	assert(MED.craft_bandage(full,func(payload: Dictionary):
+		dropped.append(payload)
+		return true).contains("chão"))
+	assert(full.cloth==14 and dropped==[{"bandage":1}])
+	assert(LOOT.ground_contents({"bandage":2,"medkit":1,"cloth":3})=={"bandage":2,"medkit":1,"cloth":3})
+	for kind in ["bandage","medkit"]:
+		var prop:=PROP.new()
+		prop.configure(kind)
+		assert(prop.get_child_count()>0)
+		for child in prop.get_children():
+			assert(child is MeshInstance3D and child.has_meta("source_model"))
+		assert(prop.find_children("*","CollisionShape3D",true,false).is_empty())
+		prop.free()
+	var clinic: Array[Dictionary]=SITES.cache_plan(3)
+	assert(clinic.size()==2 and clinic[1].kind=="medical" and clinic[1].loot.medkit==1 and clinic[1].loot.bandage==3)
+	assert(MOTION.medical_sample(0.0).position==MOTION.REST and MOTION.medical_sample(1.0).position==MOTION.REST)
+	assert(MOTION.medical_sample(0.5).position.y<MOTION.MOUTH.y)
+	print("Medical supplies: physical stacks, exact healing, capacity, original assets, finite site rewards")
+	quit()

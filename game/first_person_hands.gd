@@ -110,7 +110,11 @@ func apply_pose(progress: float, reloading: bool, aim: float) -> void:
 	var tuck: float = clampf(aim,0.0,1.0)*0.05
 	link_arm(right_arm,right_cuff,right+Vector3(0.045,-0.025,0.025),Vector3(0.22-tuck,-0.29,0.39))
 	link_arm(left_arm,left_cuff,left+Vector3(-0.035,-0.025,0.025),Vector3(-0.35+tuck,-0.32,0.40))
-	left_arm.visible=(not pick and not resource) or equipment_key.begins_with("rod_")
+	var medical: bool=equipment_key in ["resource:bandage","resource:medkit"]
+	if medical:
+		left_hand.position=tool_grip+Vector3(-0.16,0.025,-0.04)
+		link_arm(left_arm,left_cuff,left_hand.position+Vector3(-0.035,-0.025,0.025),Vector3(-0.35,-0.32,0.40))
+	left_arm.visible=(not pick and not resource) or equipment_key.begins_with("rod_") or medical
 	left_cuff.visible=left_arm.visible
 	left_hand.visible=left_arm.visible
 

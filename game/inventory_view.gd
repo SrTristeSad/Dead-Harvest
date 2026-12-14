@@ -203,7 +203,9 @@ func _ready() -> void:
 	var title := label(header,"MOCHILA  /  EQUIPAMENTOS",24)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color",UI.ACCENT)
-	add_button(header,"close","Voltar [Tab / Esc]",close)
+	add_button(header,"basic_craft","Receitas",open_basic_craft)
+	buttons.basic_craft.custom_minimum_size=Vector2(130,38)
+	add_button(header,"close","Voltar [E / Esc]",close)
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
 	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=UI.MUTED
 	var scroll := ScrollContainer.new()
@@ -263,7 +265,6 @@ func _ready() -> void:
 	add_button(body,"backpack","Fabricar mochila: 12 madeira",craft_backpack)
 	tool_list=VBoxContainer.new()
 	body.add_child(tool_list)
-	add_button(body,"basic_craft","Fabricação básica",open_basic_craft)
 	add_button(body,"totals_toggle","+ Recursos e estado do jogador",func(): toggle_section(totals_panel,buttons.totals_toggle,"Recursos e estado do jogador"))
 	totals_panel=VBoxContainer.new()
 	body.add_child(totals_panel)

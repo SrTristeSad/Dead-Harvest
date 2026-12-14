@@ -1,5 +1,6 @@
 extends CanvasLayer
 ## Local presentation only. All amounts come from the match snapshot.
+const UI = preload("res://game/ui_identity.gd")
 const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
@@ -85,10 +86,10 @@ func style(selected: bool=false) -> StyleBoxFlat:
 	var existing: StyleBoxFlat=selected_style if selected else normal_style
 	if is_instance_valid(existing): return existing
 	var s := StyleBoxFlat.new()
-	s.bg_color=Color("34433a") if selected else Color(0.075,0.10,0.11,0.97)
-	s.border_color=Color("e4c77f") if selected else Color("48534e")
+	s.bg_color=Color("414938") if selected else Color(0.11,0.15,0.12,0.97)
+	s.border_color=UI.ACCENT if selected else UI.EDGE
 	s.set_border_width_all(2 if selected else 1)
-	s.set_corner_radius_all(7)
+	s.set_corner_radius_all(5)
 	s.content_margin_left=10
 	s.content_margin_right=10
 	s.content_margin_top=5
@@ -143,6 +144,7 @@ func _ready() -> void:
 	layer=20
 	layout=HOTBAR.normalize(HOTBAR.DEFAULTS)
 	var overlay := Control.new()
+	UI.apply(overlay)
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -182,7 +184,8 @@ func _ready() -> void:
 		val.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		quick_values.append(val)
 	panel=ColorRect.new()
-	panel.color=Color(0.025,0.035,0.04,0.92)
+	panel.color=UI.OVERLAY
+	UI.apply(panel)
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var middle := CenterContainer.new()
@@ -190,7 +193,7 @@ func _ready() -> void:
 	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size=Vector2(900,0)
-	frame.add_theme_stylebox_override("panel",style())
+	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,14.0,7,1))
 	middle.add_child(frame)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation",8)
@@ -199,9 +202,10 @@ func _ready() -> void:
 	outer.add_child(header)
 	var title := label(header,"MOCHILA  /  EQUIPAMENTOS",24)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_color",UI.ACCENT)
 	add_button(header,"close","Voltar [Tab / Esc]",close)
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
-	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=Color("b5c9d9")
+	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=UI.MUTED
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size=Vector2(875,500)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -222,7 +226,7 @@ func _ready() -> void:
 	add_button(stack_actions,"split_stack","Dividir pilha",split_selected)
 	add_button(stack_actions,"drop_stack","Largar item",drop_selected)
 	reserve_title=label(body,"RESERVA DA MOCHILA",14)
-	reserve_title.modulate=Color("b5c9d9")
+	reserve_title.modulate=UI.MUTED
 	carry_grid=GridContainer.new()
 	carry_grid.columns=8
 	carry_grid.add_theme_constant_override("h_separation",4)
@@ -245,7 +249,7 @@ func _ready() -> void:
 		if is_quick_position(i): hands.add_child(button)
 		else: carry_grid.add_child(button)
 		carry_buttons.append(button)
-	label(body,"PROTEÇÃO  /  TORSO",16).modulate=Color("b5c9d9")
+	label(body,"PROTEÇÃO  /  TORSO",16).modulate=UI.MUTED
 	var torso := HBoxContainer.new()
 	body.add_child(torso)
 	details.armor_icon=icon_rect(torso,"armor",36)
@@ -269,7 +273,7 @@ func _ready() -> void:
 	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	journal_label.hide()
 	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21]]:
-		label(totals_panel,str(category[0]),16).modulate=Color("b5c9d9")
+		label(totals_panel,str(category[0]),16).modulate=UI.MUTED
 		var grid := GridContainer.new()
 		grid.columns=5
 		grid.add_theme_constant_override("h_separation",6)
@@ -287,7 +291,7 @@ func _ready() -> void:
 			card.add_child(column)
 			var item_name := label(column,item[1],12)
 			item_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			item_name.modulate=Color("b5c9d9")
+			item_name.modulate=UI.MUTED
 			var content := HBoxContainer.new()
 			column.add_child(content)
 			icon_rect(content,item[2],22)
@@ -309,7 +313,7 @@ func _ready() -> void:
 	build_panel=VBoxContainer.new()
 	body.add_child(build_panel)
 	build_panel.hide()
-	label(build_panel,"Selecione uma peça para posicionar no terreno",14).modulate=Color("b5c9d9")
+	label(build_panel,"Selecione uma peça para posicionar no terreno",14).modulate=UI.MUTED
 	var pieces := GridContainer.new()
 	pieces.columns=3
 	build_panel.add_child(pieces)

@@ -935,6 +935,9 @@ func settings_open() -> bool:
 func inventory_open() -> bool:
 	return is_instance_valid(inventory) and inventory.opened
 
+func resting() -> bool:
+	return rules.survival_mode and is_instance_valid(survival) and survival.rest_active()
+
 func gameplay_ui_open() -> bool:
 	return (is_instance_valid(structure_menu) and structure_menu.opened) or (is_instance_valid(build_menu) and build_menu.opened) or settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
 
@@ -1502,6 +1505,9 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	if resting():
+		survival.stop_rest("Descanso encerrado.")
+		return
 	if player.swimming or player.aquatic.underwater: return
 	if player.empty_hand or (rules.survival_mode and (RULES.CARRY.selected_rod(rules.living("local"))>=0 or not RULES.CARRY.selected_stack_kind(rules.living("local")).is_empty())): return
 	var origin: Vector3=player.camera.global_position
@@ -1521,7 +1527,7 @@ func attack(pick: bool) -> void:
 	refresh()
 
 func can_attack_support() -> bool:
-	return rules.survival_mode and not client_mode and is_instance_valid(player) and not player.swimming and not player.aquatic.underwater and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
+	return rules.survival_mode and not client_mode and not resting() and is_instance_valid(player) and not player.swimming and not player.aquatic.underwater and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
 
 func attack_support() -> bool:
 	if furniture_placement_active() or not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
@@ -1696,6 +1702,7 @@ func mob_dead(a, killer: String) -> void:
 	refresh()
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void:
 	if safe>0: return
+	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
 	damage_flash=0.22
 	var armor_before: int=rules.armor_remaining("local")
 	var died=rules.hurt("local", amount, killer,use_armor)
@@ -2020,6 +2027,9 @@ func interact_local(alternate: bool=false) -> void:
 # Returns true only when the click is reserved for an interaction.
 # Empty aim leaves ADS / support-hand actions available.
 func execute_contextual_interaction(alternate: bool=false) -> bool:
+	if resting():
+		survival.stop_rest("Descanso encerrado.")
+		return true
 	if is_instance_valid(player.car):
 		toggle_car()
 		return true
@@ -2261,6 +2271,9 @@ func update_interaction_hint(dt: float) -> void:
 
 func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
+	if resting():
+		interaction_hint.text=survival.rest_detail()
+		return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
 	var target: Dictionary = local_interaction_target() if rules.survival_mode else {}
@@ -2952,7 +2965,9 @@ func refresh() -> void:
 		var own: Dictionary=rules.players.get("local",{})
 		var equipment: Dictionary={"name":"Mãos livres","detail":""}
 		if is_instance_valid(player):
-			if is_instance_valid(player.car) or player.build_mode:
+			if resting():
+				equipment={"name":"Descansando","detail":survival.rest_detail()}
+			elif is_instance_valid(player.car) or player.build_mode:
 				equipment={"name":weapon_text,"detail":ammo_text}
 			elif furniture_placement_active():
 				equipment={"name":"Posicionando móvel","detail":"Clique confirma • Esc cancela"}

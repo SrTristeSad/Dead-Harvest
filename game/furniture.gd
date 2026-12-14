@@ -220,6 +220,11 @@ func interaction_hint(hit: Dictionary) -> String:
 		return "%s | %d/%d porções\nBotão direito: abastecer • Shift + botão direito: retirar" % [title,total(item.stock),NEEDS.CAPACITY] if distance<=3.5 else "Aproxime-se: "+title
 	var names := {"chest":"Baú","bed":"Cama","bench":"Bancada de trabalho","furnace":"Fornalha","generator":"Gerador","lamp":"Luminária","sprinkler":"Irrigador"}
 	var name: String=str(names.get(item.kind,LABELS.get("furniture_"+str(item.kind),"Móvel")))
+	if item.kind in ["chair","sofa","bed"]:
+		if distance>3.5: return "Aproxime-se: "+name
+		var seconds: int=int(survival.REST_RECOVERY.INTERVALS[item.kind])
+		if item.kind=="bed": return "Cama | +1 vida/%ds\nBotão direito: renascimento • Shift + botão direito: descansar" % seconds
+		return "%s | +1 vida/%ds\nBotão direito: descansar • F4 desmontar" % [name,seconds]
 	if item.kind=="torch":
 		if distance>3.5: return "Aproxime-se: "+name
 		var state: String="Acesa" if TORCH.burning(item) else ("Apagada" if float(item.fuel_left)>0.0 else "Sem combustível")
@@ -414,7 +419,8 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 		return
 	match kind:
 		"chest","shelf": open(index)
-		"table","chair","sofa": w.message(str(LABELS["furniture_"+kind])+" | Móvel decorativo. F4 desmonta.")
+		"table": w.message(str(LABELS["furniture_"+kind])+" | Móvel decorativo. F4 desmonta.")
+		"chair","sofa": survival.begin_rest(item)
 		"trough_feed","trough_water": use_trough(item,alternate)
 		"generator","lamp","sprinkler": use_power(index)
 		"torch":
@@ -427,9 +433,12 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 			else: w.message("Aproxime-se da bancada")
 		"furnace": open_furnace(index)
 		"bed":
-			active_bed=index
-			update_beds()
-			w.message("Ponto de renascimento definido. F5 salva o mundo.")
+			if alternate:
+				survival.begin_rest(item)
+			else:
+				active_bed=index
+				update_beds()
+				w.message("Ponto de renascimento definido. Shift + botão direito: descansar. F5 salva.")
 
 func use(kind: String) -> void:
 	var w=survival.world
@@ -699,6 +708,7 @@ func dismantle() -> void:
 		w.message("Mire no movel a desmontar")
 		return
 	var item: Dictionary=pieces[index]
+	if survival.rest_active() and survival.rest_session.get("node")==item.node: survival.stop_rest("Descanso encerrado.")
 	if total(item.stock)>0 or int(item.get("smelt_output",0))>0 or (item.kind!="torch" and float(item.get("fuel_left",0.0))>0) or TORCH.burning(item):
 		w.message("Retire os itens, produto ou aguarde o combustivel acabar")
 		return

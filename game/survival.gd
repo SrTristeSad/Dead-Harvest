@@ -6,6 +6,8 @@ const BACKUP := SAVE_STORE.BACKUP
 const TEMP := SAVE_STORE.TEMP
 const RULES = preload("res://game/rules.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
+const REST_RECOVERY = preload("res://game/rest_recovery.gd")
+var rest_session: Dictionary={}
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
 const STARTER_GUIDE = preload("res://game/starter_guide.gd")
@@ -573,6 +575,7 @@ func close_market() -> void:
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func on_death() -> void:
+	stop_rest("",false)
 	furniture.cancel_placement()
 	objectives.death()
 	homestead.cancel_fishing()
@@ -633,6 +636,7 @@ func tick(dt: float) -> void:
 	var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
 	hunger=maxf(0.0,hunger-dt*0.045*consumption)
 	thirst=maxf(0.0,thirst-dt*0.075*consumption)
+	tick_rest(dt)
 	damage_clock+=dt
 	if damage_clock>=3.0:
 		damage_clock=0.0
@@ -748,6 +752,7 @@ func save_world(notify: bool=true) -> bool:
 	return true
 
 func restore(record: Dictionary) -> void:
+	stop_rest("",false)
 	objectives.restore(record.get("objectives",{}))
 	starter_guide.restore(record.get("starter_guide",{}))
 	world.rules.time=float(record.time)
@@ -865,3 +870,77 @@ func check_traps() -> void:
 			mob.hit(45,"local")
 			world.message("Armadilha disparada!")
 			break
+
+func rest_active() -> bool:
+	return not rest_session.is_empty()
+
+func rest_blocked() -> bool:
+	var player=world.player
+	return not is_instance_valid(player) or is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.build_mode or world.furniture_placement_active() or world.gameplay_ui_open() or homestead.fishing>0.0 or homestead.bite>0.0
+
+func begin_rest(item: Dictionary) -> bool:
+	var p: Dictionary=world.rules.living("local")
+	var kind: String=str(item.get("kind",""))
+	var node: Variant=item.get("node")
+	if not REST_RECOVERY.INTERVALS.has(kind) or not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion(): return false
+	if rest_active():
+		stop_rest("Descanso encerrado.")
+		return false
+	if p.is_empty() or rest_blocked(): return false
+	if world.player.global_position.distance_to(node.global_position)>REST_RECOVERY.REACH:
+		world.message("Aproxime-se para descansar.")
+		return false
+	var max_hp: int=world.rules.max_health("local")
+	if int(p.hp)>=max_hp:
+		world.message("Sua vida já está completa.")
+		return false
+	if not REST_RECOVERY.available(kind,int(p.hp),max_hp,Vector2(hunger,thirst)):
+		world.message("Coma e beba antes de descansar.")
+		return false
+	rest_session={"kind":kind,"node":node,"origin":world.player.global_position,"credit":0.0}
+	world.player.velocity.x=0.0
+	world.player.velocity.z=0.0
+	world.player.cancel_consumption()
+	world.player.suppress_attack_until_release=true
+	world.player.suppress_support_until_release=true
+	world.player.viewmodel.hide()
+	world.message("Descansando. Mova-se ou use o botão direito para levantar.")
+	world.refresh()
+	return true
+
+func stop_rest(reason: String="",refresh_view: bool=true) -> void:
+	if not rest_active(): return
+	rest_session.clear()
+	if not reason.is_empty(): world.message(reason)
+	if refresh_view: world.refresh()
+
+func rest_detail() -> String:
+	if not rest_active(): return ""
+	var interval: float=float(REST_RECOVERY.INTERVALS[rest_session.kind])
+	return "%s • +1 vida em %ds | Mova-se ou botão direito para parar" % [str(furniture.LABELS["furniture_"+str(rest_session.kind)]),maxi(1,ceili(interval-float(rest_session.credit)))]
+
+func tick_rest(dt: float) -> void:
+	if not rest_active(): return
+	var p: Dictionary=world.rules.living("local")
+	var node: Variant=rest_session.get("node")
+	if p.is_empty() or rest_blocked() or not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion():
+		stop_rest("Descanso interrompido.")
+		return
+	var player=world.player
+	var moving: bool=false
+	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		for key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE]:
+			if Input.is_physical_key_pressed(key): moving=true
+	if moving or not REST_RECOVERY.staying(rest_session.origin,player.global_position,node.global_position):
+		stop_rest("Descanso encerrado.")
+		return
+	var result: Dictionary=REST_RECOVERY.step(rest_session.kind,int(p.hp),world.rules.max_health("local"),Vector2(hunger,thirst),float(rest_session.credit),dt)
+	rest_session.credit=result.credit
+	var needs: Vector2=result.needs
+	hunger=needs.x
+	thirst=needs.y
+	p.hp=result.hp
+	if result.done:
+		stop_rest("Vida recuperada." if int(p.hp)>=world.rules.max_health("local") else "Descanso encerrado: coma e beba.")
+	elif int(result.healed)>0:
+		world.refresh()

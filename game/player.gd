@@ -79,6 +79,16 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world.gameplay_ui_open(): return
+	if world.resting():
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			world.survival.stop_rest("Descanso encerrado.")
+			suppress_attack_until_release=true
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			world.survival.stop_rest("Descanso encerrado.")
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not is_instance_valid(car):
 			var sensitivity := SETTINGS.mouse_factor(world.local_settings,aim_blend)
@@ -350,7 +360,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not world.resting() and not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -451,10 +461,10 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
-		viewmodel.visible=not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
+		viewmodel.visible=not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	update_aquatic(dt,driving)
 	attack_timer=maxf(0,attack_timer-dt)
-	if not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
+	if not world.resting() and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06
 

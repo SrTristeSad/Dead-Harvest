@@ -528,6 +528,53 @@ func run() -> void:
 	check(is_equal_approx(float(torch.fuel_left),103.0),"extinguished torch retains fuel")
 	decor.interact_existing(7)
 	check(flame.visible and int(player_state.wood)==before_torch_wood-1,"relighting uses retained fuel")
+	# Rest is an interruptible live session, not a saved condition.
+	var resting_at: Vector3=world.player.position
+	var old_hp_before_rest: int=int(player_state.hp)
+	var max_rest_hp: int=world.rules.max_health("local")
+	var old_needs_before_rest:=Vector2(world.survival.hunger,world.survival.thirst)
+	var old_safe: float=world.safe
+	world.player.position=Vector3(22,1.1,21.1)
+	world.player.velocity=Vector3.ZERO
+	player_state.hp=max_rest_hp-20
+	world.survival.hunger=60.0
+	world.survival.thirst=60.0
+	decor.interact_existing(5)
+	check(world.survival.rest_active() and world.survival.rest_session.kind=="chair" and world.survival_hud.equipment_label.text=="Descansando","chair starts real rest and updates HUD")
+	world.survival.tick_rest(5.9)
+	check(int(player_state.hp)==max_rest_hp-20,"chair does not heal early")
+	world.survival.tick_rest(0.2)
+	check(int(player_state.hp)==max_rest_hp-19 and is_equal_approx(world.survival.hunger,59.6) and is_equal_approx(world.survival.thirst,59.4),"rest heals gradually and consumes needs")
+	check(world.execute_contextual_interaction() and not world.survival.rest_active(),"right-click cancels rest")
+	world.player.position=Vector3(24,1.1,21.1)
+	decor.interact_existing(6)
+	world.survival.tick_rest(4.1)
+	check(world.survival.rest_active() and int(player_state.hp)==max_rest_hp-18,"sofa heals faster than chair")
+	world.safe=0.0
+	world.hurt_player(1,"",false)
+	check(not world.survival.rest_active() and int(player_state.hp)==max_rest_hp-19,"damage interrupts rest without immunity")
+	world.safe=old_safe
+	decor.add_piece("bed",Vector3(26,0.2,20),{},1)
+	world.player.position=Vector3(26,1.1,21.2)
+	decor.interact_existing(8)
+	check(decor.active_bed==8 and not world.survival.rest_active(),"normal bed interaction preserves respawn selection")
+	decor.interact_existing(8,true)
+	check(world.survival.rest_active() and world.survival.rest_session.kind=="bed","alternate bed interaction begins rest")
+	world.survival.tick_rest(3.1)
+	check(int(player_state.hp)==max_rest_hp-18,"bed heals faster than sofa")
+	world.player.position+=Vector3(0.6,0,0)
+	world.survival.tick_rest(3.1)
+	check(not world.survival.rest_active() and int(player_state.hp)==max_rest_hp-18,"movement cancels before further healing")
+	world.player.position=Vector3(26,1.1,21.2)
+	world.survival.thirst=10.0
+	decor.interact_existing(8,true)
+	check(not world.survival.rest_active(),"critical thirst prevents rest healing")
+	world.survival.hunger=old_needs_before_rest.x
+	world.survival.thirst=old_needs_before_rest.y
+	player_state.hp=old_hp_before_rest
+	world.player.position=resting_at
+	world.player.velocity=Vector3.ZERO
+	world.refresh()
 	player_state.furniture_bed=1
 	player_state.part_plank=3
 	player_state.part_axe_steel=1
@@ -582,10 +629,11 @@ func run() -> void:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
 	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "selected pickaxe restored through physical inventory")
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
-	check(world.survival.furniture.pieces.size() == 8, "station, storage and decorative furniture count restored")
+	check(world.survival.furniture.pieces.size() == 9, "station, storage and decorative furniture count restored")
 	check(world.survival.furniture.pieces[3].kind=="shelf" and world.survival.furniture.pieces[3].stock.wood==120 and world.survival.furniture.pieces[3].turn==2,"shelf contents and orientation restored")
 	for index in range(3,7):
 		check(is_instance_valid(world.survival.furniture.pieces[index].node.get_node_or_null("OriginalFurniture")),"restored decor retains original model")
+	check(not world.survival.rest_active() and world.survival.furniture.active_bed==8 and world.survival.furniture.pieces[8].kind=="bed","bed respawn persists but rest sessions never resume offline")
 	var restored_torch: Dictionary=world.survival.furniture.pieces[7]
 	check(restored_torch.kind=="torch" and restored_torch.enabled and restored_torch.node.get_node("TorchFlame").visible and is_equal_approx(float(restored_torch.fuel_left),float(saved.furniture.pieces[7][6])),"lit torch and remaining fuel restored without offline consumption")
 	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")

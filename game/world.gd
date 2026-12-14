@@ -476,9 +476,9 @@ func spawn_car(p: Vector3, car_index: int) -> Node3D:
 		size = visual.get_meta("model_size",size)
 		size.y = maxf(1.3,size.y)
 		car.set_meta("visual",visual)
-		var wheels: Array=upgrade_wheels if upgraded else visual.find_children("wheel*","Node3D",true,false)
-		car.set_meta("wheels",wheels)
 		var radius: float=VISUAL_UPGRADE.wheel_radius(visual,upgrade_wheels) if upgraded else 0.3*float(visual.get_meta("model_scale",1.0))
+		var wheels: Array=VISUAL_UPGRADE.wheel_pivots(visual,upgrade_wheels) if upgraded else visual.find_children("wheel*","Node3D",true,false)
+		car.set_meta("wheels",wheels)
 		car.set_meta("wheel_radius",radius)
 		var half_track := 0.0
 		var half_wheelbase := 0.0

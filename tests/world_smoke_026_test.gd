@@ -307,6 +307,20 @@ func run() -> void:
 	world.RULES.CARRY.sync(player_state)
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
+	# Generated entrances have real collision leaves, default open and save
+	# a changed state without replacing the underlying site layout.
+	var site_door_id: int=-1
+	for id in world.survival.settlement.doors:
+		site_door_id=int(id)
+		break
+	check(site_door_id>=0,"abandoned buildings have interactive physical doors")
+	if site_door_id>=0:
+		var site_door=world.survival.settlement.doors[site_door_id]
+		check(site_door.open and site_door.leaves.size()==2,"entry has two open leaves")
+		var door_open_position: Vector3=site_door.leaves[0].global_position
+		check(site_door.toggle()=="Porta fechada","free generated entry can close")
+		check(not site_door.open and site_door.leaves[0].global_position.distance_to(door_open_position)>0.3,"door collision moves with leaf")
+		check(site_door.nav_rects().size()==2,"entry contributes door navigation obstacles")
 	var saved_drop_payload: Dictionary={"equipment":{"kind":"axe","tier":1,"wear":17}}
 	var saved_drop_at := Vector3(0.2,0,0.4)
 	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
@@ -348,6 +362,9 @@ func run() -> void:
 	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	check(world.survival.settlement.sites==expected_site_records,"community coordinates preserved after reload")
+	if site_door_id>=0:
+		check(not world.survival.settlement.doors[site_door_id].open,"closed abandoned entry restored")
+		check(world.survival.settlement.door_record()==saved.get("site_doors",{}),"site door states preserved")
 	var loaded: Dictionary = world.rules.players["local"]
 	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)

@@ -17,7 +17,17 @@ func _initialize() -> void:
 	ranks=[1,0,1]
 	check(AUDIO.choose_voice(busy,ranks,2)==1,"break preempts chest")
 	check(AUDIO.choose_voice(busy,ranks,0)==-1,"chest cannot preempt")
-	check(AUDIO.STREAMS.size()==6 and AUDIO.MAX_VOICES==6,"bounded audio")
+	check(AUDIO.STREAMS.size()==16 and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
+	check(AUDIO.craft_contact({"wood":4,"part_handle":1})=="craft_wood","woodwork contact sound")
+	check(AUDIO.craft_contact({"part_axe_steel":1,"part_handle_heavy":1})=="craft_metal","metal assembly contact sound")
+	for event in AUDIO.STREAMS:
+		check(AUDIO.RANGES.has(event) and AUDIO.PRIORITY.has(event) and AUDIO.VOLUME.has(event),"complete event profile: "+event)
+		check(not AUDIO.audible(event,float(AUDIO.RANGES[event])+0.1),"event range bounded: "+event)
+		check(float(AUDIO.PITCH.get(event,1.0))>0.0,"valid playback pitch: "+event)
+	var timing=preload("res://game/workbench_timing.gd")
+	check(timing.contact_crossed(0.2,0.4) and timing.contact_crossed(0.55,0.7),"two contact moments")
+	check(not timing.contact_crossed(0.4,0.5) and not timing.contact_crossed(0.61,0.7),"no duplicate cue in same stage")
+	check(timing.contact_strength(0.32)>0.99 and timing.contact_strength(0.61)>0.99 and timing.contact_strength(0.0)==0.0,"mallet impacts synchronized to cues")
 	for source in AUDIO.STREAMS.values():
 		check(source.get_length()>0.1,"valid audio stream")
 	print("Structure audio 0.51 failures: ",failures)

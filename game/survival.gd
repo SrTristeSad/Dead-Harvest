@@ -396,6 +396,18 @@ func near_bench() -> bool:
 		if item.kind=="bench" and is_instance_valid(item.node) and not item.node.is_queued_for_deletion() and world.player.global_position.distance_to(item.at)<3.5: return true
 	return false
 
+func workbench_sound(event: String) -> void:
+	if not bench_access(): return
+	var best: float=3.5
+	var at: Vector3=Vector3.INF
+	for item in furniture.pieces:
+		if item.kind!="bench" or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
+		var distance: float=world.player.global_position.distance_to(item.at)
+		if distance<best:
+			best=distance
+			at=item.at+Vector3.UP*0.95
+	if at.is_finite(): world.structure_sound(event,at)
+
 func bench_access() -> bool:
 	return market_open and active_shop=="bench" and near_bench() and not is_instance_valid(world.player.car) and not world.rules.living("local").is_empty()
 
@@ -481,6 +493,9 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var p: Dictionary=world.rules.living("local")
 	if p.is_empty() or is_instance_valid(world.player.car): return "Jogador indisponível"
 	at_bench=at_bench and bench_access()
+	var stock_before: Dictionary={}
+	if at_bench:
+		for key in RULES.CARRY.LIMITS: stock_before[key]=int(p.get(key,0))
 	var drop := Callable(world,"drop_crafted_output")
 	var before_drops: int=world.loot_crates.size()
 	var result: String=""
@@ -531,6 +546,13 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 		result=world.rules.repair_armor("local",true)
 	else:
 		result=homestead.craft(kind,drop,at_bench)
+	if at_bench:
+		# A completion sound follows a real paid transaction, never a cancelled
+		# animation, a failed recipe or merely equipping an existing item.
+		for key in stock_before:
+			if int(p.get(key,0))<int(stock_before[key]):
+				workbench_sound("craft_finish")
+				break
 	if world.loot_crates.size()>before_drops and not result.contains("chão"):
 		result+=" | Excedente no chão."
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
@@ -904,12 +926,16 @@ func begin_rest(item: Dictionary) -> bool:
 	world.player.suppress_attack_until_release=true
 	world.player.suppress_support_until_release=true
 	world.player.viewmodel.hide()
+	world.structure_sound("rest_sit",node.global_position+Vector3.UP*0.4)
 	world.message("Descansando. Mova-se ou use o botão direito para levantar.")
 	world.refresh()
 	return true
 
 func stop_rest(reason: String="",refresh_view: bool=true) -> void:
 	if not rest_active(): return
+	var node: Variant=rest_session.get("node")
+	if refresh_view and not reason.is_empty() and is_instance_valid(node) and node is Node3D and not node.is_queued_for_deletion():
+		world.structure_sound("rest_stand",node.global_position+Vector3.UP*0.4)
 	rest_session.clear()
 	if not reason.is_empty(): world.message(reason)
 	if refresh_view: world.refresh()

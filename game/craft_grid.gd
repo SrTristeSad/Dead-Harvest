@@ -392,6 +392,7 @@ func execute_selected() -> void:
 		assembly_progress.value=0.0
 		assembly_progress.show()
 		status.text="Preparando componentes..."
+		survival.workbench_sound("craft_prepare")
 		action.text="Cancelar montagem"
 		action.disabled=false
 		set_process(true)
@@ -415,8 +416,12 @@ func _process(delta: float) -> void:
 		cancel_assembly()
 		refresh()
 		return
+	var before: float=assembly_elapsed/assembly_duration
 	assembly_elapsed=minf(assembly_duration,assembly_elapsed+maxf(0.0,delta))
 	var progress: float=assembly_elapsed/assembly_duration
+	if progress<1.0 and WORKBENCH_TIMING.contact_crossed(before,progress):
+		var cost: Dictionary=costs_for(recipe(pending_recipe),survival.world.rules.living("local"))
+		survival.workbench_sound(preload("res://game/structure_audio.gd").craft_contact(cost))
 	assembly_progress.value=progress
 	item_preview.update_assembly(progress)
 	status.text="Preparando componentes..." if progress<0.25 else ("Montando..." if progress<WORKBENCH_TIMING.RESULT_AT else "Finalizando...")

@@ -14,6 +14,7 @@ var shown: String=""
 var model_center: Vector3=Vector3.ZERO
 var model_extent: float=1.0
 var assembly_root: Node3D
+var assembly_mallet: Node3D
 var assembly_props: Array[Node3D]=[]
 var assembly_starts: Array[Vector3]=[]
 
@@ -113,6 +114,13 @@ func begin_assembly(id: String,cost: Dictionary) -> bool:
 		FURNITURE_ART.add_part(assembly_root,tabletop+Vector3(0,0,(-0.32+float(i)*0.16)*size),Vector3(1.05,0.065,0.155)*size,Color("9c7752").lightened(0.03*float(i%3)),1.0,Vector3.ZERO)
 	for z in [-0.33,0.33]:
 		FURNITURE_ART.add_part(assembly_root,tabletop+Vector3(0,-0.07,z)*size,Vector3(1.08,0.09,0.08)*size,Color("62472f"),1.0,Vector3.ZERO)
+	assembly_mallet=Node3D.new()
+	assembly_mallet.name="AssemblyMallet"
+	assembly_root.add_child(assembly_mallet)
+	assembly_mallet.position=center+Vector3(0.29,0.11,0.03)*size
+	var handle: MeshInstance3D=FURNITURE_ART.add_part(assembly_mallet,Vector3(-0.13,0,0),Vector3(0.045,0.28,0.045),Color("9c7752"),size,Vector3.ZERO,null,true)
+	handle.rotation.z=PI/2.0
+	FURNITURE_ART.add_part(assembly_mallet,Vector3(-0.28,0,0),Vector3(0.10,0.10,0.19),Color("586163"),size,Vector3.ZERO)
 	var cells: Array[Dictionary]=RECIPE_PARTS.layout(id,cost)
 	for i in range(cells.size()):
 		var cell: Dictionary=cells[i]
@@ -137,6 +145,8 @@ func begin_assembly(id: String,cost: Dictionary) -> bool:
 func update_assembly(progress: float) -> void:
 	if not is_instance_valid(assembly_root): return
 	var t: float=clampf(progress,0.0,1.0)
+	if is_instance_valid(assembly_mallet):
+		assembly_mallet.rotation.z=lerpf(-0.95,0.20,TIMING.contact_strength(t))
 	for i in range(assembly_props.size()):
 		var prop: Node3D=assembly_props[i]
 		if not is_instance_valid(prop): continue
@@ -154,6 +164,7 @@ func end_assembly() -> void:
 		stage.remove_child(assembly_root)
 		assembly_root.queue_free()
 	assembly_root=null
+	assembly_mallet=null
 	assembly_props.clear()
 	assembly_starts.clear()
 	if is_instance_valid(art): art.show()

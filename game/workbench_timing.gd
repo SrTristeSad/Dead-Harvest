@@ -15,3 +15,17 @@ static func smooth(value: float) -> float:
 static func convergence(progress: float,index: int,count: int) -> float:
 	var delay: float=0.18*float(index)/float(maxi(count-1,1))
 	return smooth((progress-delay)/maxf(0.05,RESULT_AT-delay))
+
+# Both the tool motion and the sound use the same contact times.
+const CONTACTS := [0.32,0.61]
+
+static func contact_crossed(before: float,after: float) -> bool:
+	for contact in CONTACTS:
+		if before<float(contact) and after>=float(contact): return true
+	return false
+
+static func contact_strength(progress: float) -> float:
+	var result: float=0.0
+	for contact in CONTACTS:
+		result=maxf(result,1.0-clampf(absf(progress-float(contact))/0.12,0.0,1.0))
+	return result

@@ -424,7 +424,14 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 		"trough_feed","trough_water": use_trough(item,alternate)
 		"generator","lamp","sprinkler": use_power(index)
 		"torch":
+			var was_lit: bool=TORCH.burning(item)
+			var fuel_before: float=float(item.fuel_left)
 			w.message(TORCH.interact(w.rules.living("local"),item,alternate))
+			var lit: bool=TORCH.burning(item)
+			if was_lit!=lit:
+				w.structure_sound("torch_ignite" if lit else "torch_extinguish",item.at+Vector3.UP)
+			elif float(item.fuel_left)>fuel_before:
+				w.structure_sound("refuel",item.at+Vector3.UP*0.5)
 			TORCH.update_visual(item,torch_phase)
 			if is_instance_valid(w.inventory): w.inventory.apply_selected()
 			w.refresh()
@@ -574,10 +581,13 @@ func use_power(index: int) -> void:
 		w.message("Aproxime-se do equipamento")
 		return
 	if item.kind=="generator":
-		if POWER.refuel(w.rules.living("local"),item): w.message("+120 s de energia")
+		if POWER.refuel(w.rules.living("local"),item):
+			w.message("+120 s de energia")
+			w.structure_sound("refuel",item.at+Vector3.UP*0.5)
 		else: w.message("Precisa de 1 carvao ou tanque ja cheio")
 	else:
 		item.enabled=not bool(item.enabled)
+		w.structure_sound("light_click",item.at+Vector3.UP*0.5)
 		w.message(("Irrigador" if item.kind=="sprinkler" else "Luminaria")+(": ligado" if item.enabled else ": desligado"))
 	tick_power(0.0)
 	w.refresh()

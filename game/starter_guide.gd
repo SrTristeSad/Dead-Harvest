@@ -28,7 +28,12 @@ static func tool_grade(state: Dictionary,kind: String,usable: bool=false) -> int
 	return best
 
 func record() -> Dictionary:
-	return {"completed":completed.duplicate()}
+	# Canonical milestone order matches restore(), even for achievements
+	# unlocked out of sequence. Do not mutate the live guide while saving.
+	var ordered: Array[String]=[]
+	for step in STEPS:
+		if str(step[0]) in completed: ordered.append(str(step[0]))
+	return {"completed":ordered}
 
 func restore(raw: Variant) -> void:
 	completed.clear()
@@ -61,7 +66,7 @@ static func action_for(id: String) -> String:
 		"pick": return "E > Fabricação > Picareta de madeira > Preencher > resultado."
 		"stone_pick": return "E > Fabricação > Picareta de pedra > Preencher > resultado."
 		"camp": return "Mire no chão plano e livre. K monta a fogueira."
-		"bench","chest","bed": return "E > Fabricação > escolha o móvel > Preencher > resultado. Mire no chão e clique."
+		"bench","chest","bed": return "E > Fabricação > móvel > Preencher > resultado. Equipe o móvel, botão direito para posicionar e clique para instalar."
 	return ""
 
 static func material_hint(state: Dictionary,kind: String) -> String:

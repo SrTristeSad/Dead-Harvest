@@ -6,6 +6,13 @@ const POLICY = preload("res://game/wildlife_policy.gd")
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
+const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
+var trust: int = 0
+var feed_rest: float = 0.0
+var guide_left: float = 0.0
+var following: bool = false
+var guide_direction: Vector3 = Vector3.ZERO
+var pen_cells: Dictionary = {}
 var milk_rest: float = 0.0
 var growth_age: float = 0.0
 var gestation: float = 0.0
@@ -93,6 +100,11 @@ func become_infected() -> void:
 	gestation=0.0
 	breed_rest=0.0
 	milk_rest=0.0
+	trust=0
+	feed_rest=0.0
+	guide_left=0.0
+	following=false
+	guide_direction=Vector3.ZERO
 	infection_changed.emit(self)
 
 func tick_ecology(delta: float) -> void:
@@ -104,6 +116,9 @@ func tick_ecology(delta: float) -> void:
 func tick_breeding(delta: float) -> void:
 	if dead or infected: return
 	milk_rest=maxf(0.0,milk_rest-delta)
+	feed_rest=maxf(0.0,feed_rest-delta)
+	guide_left=maxf(0.0,guide_left-delta)
+	if trust<HUSBANDRY.TRUST_MAX and guide_left<=0.0: following=false
 	breed_rest=maxf(0.0,breed_rest-delta)
 	if incubation_left>0.0:
 		gestation=0.0
@@ -148,6 +163,11 @@ func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false
 	if incubation_left>0.0:
 		gestation=0.0
 		milk_rest=0.0
+		trust=0
+		feed_rest=0.0
+		guide_left=0.0
+		following=false
+		guide_direction=Vector3.ZERO
 	hp=maxi(0,hp-amount)
 	provoked=8.0
 	if available(attacker):
@@ -169,6 +189,11 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 	breed_rest=0.0
 	growth_age=0.0
 	milk_rest=0.0
+	trust=0
+	feed_rest=0.0
+	guide_left=0.0
+	following=false
+	guide_direction=Vector3.ZERO
 	harvest_remaining=remaining.duplicate(true)
 	corpse_ground=global_position-Vector3.UP*body_height*0.5
 	corpse_time=seconds
@@ -184,7 +209,7 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 
 func save_record() -> Dictionary:
 	var at: Vector3=corpse_ground if dead else global_position-Vector3.UP*body_height*0.5
-	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest,"growth_age":growth_age,"gestation":gestation,"breed_rest":breed_rest,"milk_rest":milk_rest}
+	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest,"growth_age":growth_age,"gestation":gestation,"breed_rest":breed_rest,"milk_rest":milk_rest,"trust":trust,"feed_rest":feed_rest}
 
 
 func _physics_process(delta: float) -> void:
@@ -230,12 +255,16 @@ func _physics_process(delta: float) -> void:
 			if offset.length() > 2.0:
 				motion = offset.normalized() * walk_speed
 		_:
-			wander_clock -= delta
-			if wander_clock <= 0.0:
-				wander_clock = randf_range(2.0, 5.0)
-				var angle: float = randf() * TAU
-				wander_direction = Vector3(sin(angle), 0.0, cos(angle)) if randf() > 0.4 else Vector3.ZERO
-			motion = wander_direction * walk_speed
+			if following and not infected and not juvenile:
+				motion=guide_direction*run_speed*0.8
+				moving_fast=guide_direction.length_squared()>0.01
+			else:
+				wander_clock -= delta
+				if wander_clock <= 0.0:
+					wander_clock = randf_range(2.0, 5.0)
+					var angle: float = randf() * TAU
+					wander_direction = Vector3(sin(angle), 0.0, cos(angle)) if randf() > 0.4 else Vector3.ZERO
+				motion = wander_direction * walk_speed
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta

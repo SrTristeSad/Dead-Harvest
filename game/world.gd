@@ -1878,7 +1878,11 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 	var target := local_interaction_target()
 	var kind: String=str(target.get("kind","none"))
 	if kind=="milk_cow" and is_instance_valid(wildlife):
-		message(str(wildlife.call("milk_cow",target.node)))
+		var food: String=RULES.CARRY.selected_stack_kind(rules.living("local"))
+		if alternate or food in ["greens","carrot","tomato"] or str(target.node.get("model_id"))=="Bull":
+			message(str(wildlife.call("feed_or_guide",target.node)))
+		else:
+			message(str(wildlife.call("milk_cow",target.node)))
 		refresh()
 		return true
 	if kind=="animal_corpse" and is_instance_valid(wildlife):
@@ -2048,7 +2052,7 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
 	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
 	var body: Node3D=hit.collider
-	if body.is_in_group("wildlife") and not bool(body.get("dead")) and not bool(body.get("infected")) and not bool(body.get("juvenile")) and str(body.get("model_id"))=="Cow":
+	if body.is_in_group("wildlife") and not bool(body.get("dead")) and not bool(body.get("infected")) and not bool(body.get("juvenile")) and str(body.get("model_id")) in ["Cow","Bull"]:
 		return {"kind":"milk_cow","node":body,"distance":best,"hit":hit}
 	if body in build_pieces: return {"kind":"piece","node":body,"distance":best,"hit":hit}
 	if body.has_meta("furniture_index"): return {"kind":"furniture","node":body,"distance":best,"hit":hit}
@@ -2091,7 +2095,7 @@ func refresh_interaction_hint() -> void:
 		interaction_hint.text=survival.hint()
 		return
 	if target.get("kind")=="milk_cow" and is_instance_valid(wildlife):
-		interaction_hint.text=str(wildlife.call("milk_hint",target.node))
+		interaction_hint.text=str(wildlife.call("care_hint",target.node))
 		return
 	if target.get("kind")=="animal_corpse" and is_instance_valid(wildlife):
 		interaction_hint.text=str(wildlife.call("corpse_hint",target.node))

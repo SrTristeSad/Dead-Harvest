@@ -8,6 +8,9 @@ const ECOLOGY = preload("res://game/wildlife_ecology.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
 const DAIRY = preload("res://game/wildlife_dairy.gd")
 const CARRY = preload("res://game/carry_slots.gd")
+const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
+const PEN = preload("res://game/wildlife_pen.gd")
+var pen = PEN.new()
 const INTERACTION = preload("res://game/interaction_target.gd")
 const LOOT = preload("res://game/loot.gd")
 const CORPSE_REACH := 3.0
@@ -63,6 +66,8 @@ func load_animal(entry: Dictionary) -> void:
 	actor.set("gestation",float(entry.get("gestation",0.0)))
 	actor.set("breed_rest",float(entry.get("breed_rest",0.0)))
 	actor.set("milk_rest",float(entry.get("milk_rest",0.0)))
+	actor.set("trust",int(entry.get("trust",0)))
+	actor.set("feed_rest",float(entry.get("feed_rest",0.0)))
 	if bool(entry.dead):
 		actor.call("set_corpse",entry.remaining,float(entry.corpse_time),true)
 
@@ -203,8 +208,12 @@ func _physics_process(delta: float) -> void:
 	if scan_left>0.0: return
 	scan_left=ECOLOGY.SCAN_SECONDS
 	var player_target: Node3D=world.player if not world.rules.living("local").is_empty() else null
+	pen.update(world.build_pieces)
 	for animal in animals:
-		if living_animal(animal): choose_target(animal,player_target)
+		if living_animal(animal):
+			animal.set("pen_cells",pen.region(PEN.cell_at(animal.global_position)))
+			choose_target(animal,player_target)
+			update_guide(animal,player_target)
 
 # Count deferred living records too; missing assets cannot bypass the caps.
 func population_counts() -> Vector2i:
@@ -281,6 +290,8 @@ func try_birth(cow: Node3D) -> bool:
 				clear=false
 				break
 		if not clear: continue
+		var enclosure: Dictionary=cow.get("pen_cells")
+		if not enclosure.is_empty() and not enclosure.has(PEN.cell_at(point)): continue
 		var origin: Vector3=cow.global_position
 		var query:=PhysicsRayQueryParameters3D.create(origin,point+Vector3.UP*0.6,1|4|8,[cow.get_rid()])
 		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
@@ -316,8 +327,9 @@ func choose_target(animal: Node3D, player_target: Node3D) -> void:
 		var distance: float=animal.global_position.distance_to(other.global_position)
 		var provoked: bool=other==memory and float(animal.get("provoked"))>0.0
 		var relation: int=ECOLOGY.Relation.THREAT if is_player or is_zombie else relation_between(animal,other)
-		# Healthy cows and calves tolerate an unprovoked player. Adults bulls remain territorial.
-		if is_player and not provoked and not bool(animal.get("infected")) and (str(animal.get("species"))=="cow" or bool(animal.get("juvenile"))):
+		# Untamed bulls still defend themselves; selected vegetables allow a calm approach.
+		var calm_bull: bool=str(animal.get("species"))=="bull" and (int(animal.get("trust"))>=HUSBANDRY.TRUST_MAX or bool(animal.get("following")) or CARRY.selected_stack_kind(world.rules.living("local")) in HUSBANDRY.FEED_KEYS)
+		if is_player and not provoked and not bool(animal.get("infected")) and (str(animal.get("species"))=="cow" or bool(animal.get("juvenile")) or calm_bull):
 			relation=ECOLOGY.Relation.NEUTRAL
 		var calf_threat: bool=false
 		if protect:
@@ -427,3 +439,78 @@ func milk_cow(cow: Node3D) -> String:
 	cow.set("milk_rest",float(mother_record.milk_rest))
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
 	return "+ 1 leite cru | Ferva na fogueira"
+
+func update_guide(animal: Node3D,player_target: Node3D) -> void:
+	animal.set("guide_direction",Vector3.ZERO)
+	if not bool(animal.get("following")): return
+	if not healthy_for_breeding(animal) or not is_instance_valid(player_target) or is_instance_valid(world.player.car):
+		animal.set("following",false)
+		return
+	var enclosure: Dictionary=animal.get("pen_cells")
+	if not enclosure.is_empty() and not enclosure.has(PEN.cell_at(player_target.global_position)):
+		animal.set("following",false)
+		animal.set("guide_left",0.0)
+		return
+	if is_instance_valid(animal.get("target")): return
+	var offset: Vector3=player_target.global_position-animal.global_position
+	offset.y=0.0
+	var distance: float=offset.length()
+	if distance>HUSBANDRY.GUIDE_RANGE:
+		animal.set("following",false)
+		return
+	if distance<2.6: return
+	var direction: Vector3=offset.normalized()
+	if not world.navigation.segment_clear(animal.global_position,player_target.global_position):
+		var route: PackedVector3Array=world.navigation.route(animal.global_position,player_target.global_position)
+		direction=Vector3.ZERO
+		for point in route:
+			var step: Vector3=point-animal.global_position
+			step.y=0.0
+			if step.length()>0.65:
+				direction=step.normalized()
+				break
+	animal.set("guide_direction",direction)
+
+func care_error(animal: Node3D) -> String:
+	if not living_animal(animal) or animal not in animals: return "Animal indisponível"
+	if not HUSBANDRY.eligible(animal.call("save_record")): return "Animal não pode ser conduzido"
+	if world.player.swimming or world.player.aquatic.underwater: return "Volte à margem"
+	if world.player.global_position.distance_to(animal.global_position)>HUSBANDRY.REACH: return "Aproxime-se do animal"
+	if float(animal.get("provoked"))>0.0 or bool(animal.get("defend_calf")): return "Animal assustado"
+	var danger: Node3D=animal.get("target")
+	if is_instance_valid(danger) and danger!=world.player: return "Afaste o perigo primeiro"
+	if not world.clear_shot(animal,world.player): return "Aproxime-se sem obstáculos"
+	return ""
+
+func feed_or_guide(animal: Node3D) -> String:
+	var reason: String=care_error(animal)
+	if not reason.is_empty(): return reason
+	var entry: Dictionary=animal.call("save_record")
+	var state: Dictionary=world.rules.living("local")
+	var food: String=CARRY.selected_stack_kind(state)
+	if food in HUSBANDRY.FEED_KEYS:
+		if float(animal.get("feed_rest"))>0.0: return "Animal alimentado recentemente"
+		if not HUSBANDRY.feed(state,entry,food): return "Alimento indisponível"
+		animal.set("trust",int(entry.trust))
+		animal.set("feed_rest",float(entry.feed_rest))
+		animal.set("guide_left",HUSBANDRY.GUIDE_SECONDS)
+		animal.set("following",true)
+		animal.set("target",null)
+		if is_instance_valid(world.inventory): world.inventory.apply_selected()
+		return "Animal seguindo | Confiança %d/%d" % [entry.trust,HUSBANDRY.TRUST_MAX]
+	if not HUSBANDRY.tame(entry): return "Equipe hortaliças, cenoura ou tomate para alimentar"
+	var follow: bool=not bool(animal.get("following"))
+	animal.set("following",follow)
+	return "Animal seguindo" if follow else "Animal permanece aqui"
+
+func care_hint(animal: Node3D) -> String:
+	var title: String=str(HARVEST.LABELS.get(animal.get("species"),"Animal"))
+	var enclosure: Dictionary=animal.get("pen_cells")
+	var status: String=" | Curral fechado" if not enclosure.is_empty() else " | Área aberta"
+	if bool(animal.get("following")): status+=" | Seguindo"
+	var trust: int=int(animal.get("trust"))
+	var text: String=title+status+" | Confiança %d/%d" % [trust,HUSBANDRY.TRUST_MAX]
+	text+="\nShift + botão direito: alimentar / conduzir"
+	if str(animal.get("model_id"))=="Cow":
+		text+="\n"+milk_hint(animal)
+	return text

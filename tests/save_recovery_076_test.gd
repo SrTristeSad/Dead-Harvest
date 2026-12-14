@@ -113,6 +113,8 @@ func run() -> void:
 func test_wildlife(base: Dictionary) -> void:
 	var record: Dictionary=base.duplicate(true)
 	var mother: Dictionary=WILDLIFE.make_record(1,"Cow",false,Vector3(20,0,20))
+	mother.trust=2
+	mother.feed_rest=12.0
 	var calf: Dictionary=WILDLIFE.make_record(2,"Cow",false,Vector3(23,0,20),true,1)
 	var wolf: Dictionary=WILDLIFE.make_record(3,"Wolf",true,Vector3(30,0,30))
 	calf.incubation=18.0

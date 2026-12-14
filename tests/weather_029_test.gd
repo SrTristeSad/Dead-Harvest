@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --path . --script tests/weather_029_test.gd
 const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
+const DAY_CYCLE = preload("res://game/day_cycle.gd")
 var failures := 0
 
 func check(condition: bool, description: String) -> void:
@@ -46,5 +47,28 @@ func run() -> void:
 	check(multi.visible_instance_count==100 and batch.visibility_range_end==80.0,"high restores full density")
 	check(multi.instance_count==100,"preset does not regenerate data")
 	group.free()
-	print("Weather 0.29 failures: ",failures)
+	# Integration: ensure the visual sky is driven by the same clock and weather.
+	var world=load("res://game/main.tscn").instantiate()
+	root.add_child(world)
+	world.set_physics_process(false)
+	world.map_seed=77
+	world.graphics_quality=1
+	world.make_daylight()
+	check(world.daylight_sky is ShaderMaterial,"procedural sky shader bound")
+	check(world.daylight_environment.sky.sky_material==world.daylight_sky,"sky material installed")
+	for elapsed in [0.0,120.0,300.0,480.0,719.0]:
+		world.daylight_elapsed=elapsed
+		world.apply_daylight()
+		var expected: Dictionary=WEATHER.sample(77,elapsed)
+		var cycle: Dictionary=DAY_CYCLE.sample(elapsed)
+		check(is_equal_approx(float(world.daylight_sky.get_shader_parameter("cloud_cover")),float(expected.cloud)),"clouds follow weather")
+		check(is_equal_approx(world.daylight_environment.fog_density,maxf(0.0008,float(expected.fog))),"haze does not override dense weather")
+		check(is_equal_approx(world.daylight_sun.light_energy,float(cycle.sun_energy)*(1.0-float(expected.cloud)*0.65)),"sun energy unchanged")
+		var direction: Vector3=world.daylight_sky.get_shader_parameter("sun_direction")
+		check(direction.is_equal_approx(world.daylight_sun.transform.basis.z.normalized()),"sun aligned with light")
+	world.graphics_quality=0
+	world.apply_daylight()
+	check(not world.daylight_sun.shadow_enabled,"low preset keeps sun shadows disabled")
+	world.free()
+	print("Weather and atmosphere failures: ",failures)
 	quit(1 if failures else 0)

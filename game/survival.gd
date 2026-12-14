@@ -380,14 +380,17 @@ func camp() -> void:
 		world.message("Fogueira: precisa de 8 madeira")
 		return
 	add_camp(at)
-	world.message("Fogueira instalada. F: comer. Descanso recupera vida perto dela.")
+	world.message("Fogueira instalada. Equipe comida e use o botão direito para comer. Descanso recupera vida perto dela.")
 
-func drink() -> void:
+func drink(aimed: bool=false) -> void:
 	var pos: Vector3=world.player.global_position
-	if world.terrain.water_depth(pos.x,pos.z)>0.01:
+	if world.player.swimming or world.player.aquatic.underwater:
+		world.message("Volte à margem para beber")
+		return
+	if aimed or world.terrain.water_depth(pos.x,pos.z)>0.01:
 		thirst=minf(100.0,thirst+35.0)
-		world.message("Agua coletada do rio")
-	else: world.message("Entre na margem do rio e pressione U")
+		world.message("Água bebida")
+	else: world.message("Mire na água perto da margem e use o botão direito")
 
 func near_bench() -> bool:
 	for item in furniture.pieces:
@@ -764,7 +767,7 @@ func restore(record: Dictionary) -> void:
 		extra_crops[kind]=int(record.get("extra_crops",{}).get(kind,0))
 	for item in record.get("traps",[]): add_trap(item[0],bool(item[1]))
 	for item in record.pieces:
-		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]))
+		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]),int(item[8]) if item.size()>8 else 0)
 		if is_instance_valid(piece):
 			piece.set_health(int(item[4]))
 			if item.size()>5:

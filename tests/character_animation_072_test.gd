@@ -84,16 +84,20 @@ func run() -> void:
 		check(UPGRADE.zombie_path(kind,location)==UPGRADE.zombie_path(kind,location),"new appearance choice deterministic")
 		for file in UPGRADE.ZOMBIES[kind]: candidates[str(file)]=true
 	check(candidates.size()==8,"eight new infected outfits configured")
+	var pack_installed: bool=FileAccess.file_exists("res://assets/visual_upgrade/manifest.json")
 	var imported: int=0
 	for file in candidates:
 		var path: String=UPGRADE.CHAR_ROOT+str(file)+".glb"
-		if not ResourceLoader.exists(path): continue
+		if not ResourceLoader.exists(path):
+			check(not pack_installed,"installed pack has imported infected: "+str(file))
+			continue
 		var model: Node3D=load(path).instantiate()
 		root.add_child(model)
 		check(UPGRADE.has_zombie_clips(model),"new infected has all required clips: "+str(file))
 		check(not model.find_children("*","MeshInstance3D",true,false).is_empty(),"new infected has skinned geometry")
 		imported+=1
 		model.free()
+	check(not pack_installed or imported==8,"all eight installed infected import")
 	print("Optional upgraded infected imported: ",imported,"/8")
 	check(UPGRADE.car_path(2).ends_with("/pickup.fbx") and UPGRADE.car_path(3).is_empty(),"saved car index compatibility")
 	var vehicle := Node3D.new()
@@ -115,7 +119,63 @@ func run() -> void:
 	for wheel in wheels:
 		if "front" in str(wheel.name): check(vehicle.to_local(wheel.global_position).z>0.0,"front wheels point in game forward direction")
 	check(is_equal_approx(UPGRADE.wheel_radius(vehicle,wheels),0.3),"radius derived from model bounds")
+	# Reparent rotated/scaled mesh under an identity axle without disturbing the art.
+	var original: Array[Transform3D]=[]
+	var centers: Array[Vector3]=[]
+	for wheel in wheels:
+		wheel.rotation.x=-PI/2.0
+		wheel.scale=Vector3.ONE*1.1
+		original.append(wheel.global_transform)
+		centers.append(UPGRADE.wheel_center(vehicle,wheel))
+	var pivots: Array[Node3D]=UPGRADE.wheel_pivots(vehicle,wheels)
+	check(pivots.size()==4,"four dedicated axle pivots")
+	for i in range(pivots.size()):
+		check(pivots[i].basis.is_equal_approx(Basis.IDENTITY),"axle axes independent of FBX rotation")
+		check(pivots[i].position.is_equal_approx(centers[i]),"axle centered on tire geometry")
+		check(wheels[i].global_transform.is_equal_approx(original[i]),"reparent retains imported mesh transform")
+		pivots[i].rotate_x(0.8)
+		check(UPGRADE.wheel_center(vehicle,wheels[i]).is_equal_approx(centers[i]),"rotation retains tire center")
 	vehicle.free()
+	# When the ZIP is installed, test the real imported models rather than
+	# treating missing resources as a successful optional fallback.
+	if pack_installed:
+		for i in range(3):
+			var path: String=UPGRADE.car_path(i)
+			check(ResourceLoader.exists(path),"installed car imports: "+path)
+			if not ResourceLoader.exists(path): continue
+			var art := Node3D.new()
+			root.add_child(art)
+			var scene: PackedScene=load(path)
+			art.add_child(scene.instantiate())
+			var actual_wheels: Array[Node3D]=UPGRADE.vehicle_wheels(art)
+			check(actual_wheels.size()==4,"real FBX has four separate wheels")
+			check(UPGRADE.normalize_vehicle_facing(art,actual_wheels),"real FBX facing valid")
+			if actual_wheels.size()==4:
+				check(UPGRADE.wheel_pivots(art,actual_wheels).size()==4,"real FBX axle pivots")
+			art.free()
+		for filename in ["survivor_m.glb","survivor_f.glb"]:
+			var path: String=UPGRADE.CHAR_ROOT+filename
+			check(ResourceLoader.exists(path),"installed survivor imports: "+filename)
+			if not ResourceLoader.exists(path): continue
+			var art: Node3D=load(path).instantiate()
+			root.add_child(art)
+			check(not art.find_children("*","AnimationPlayer",true,false).is_empty(),"survivor has animation player")
+			var pack_meshes: int=UPGRADE.show_survivor_pack(art,0)
+			if filename=="survivor_m.glb": check(pack_meshes>0,"male model contains separate backpack")
+			for child in art.find_children("*","MeshInstance3D",true,false):
+				if str(child.name).to_lower().contains("backpack"): check(not child.visible,"real backpack hidden when unequipped")
+			UPGRADE.show_survivor_pack(art,1)
+			for child in art.find_children("*","MeshInstance3D",true,false):
+				if str(child.name).to_lower().contains("backpack"): check(child.visible,"real backpack visible when equipped")
+			art.free()
+	var sample := Node3D.new()
+	root.add_child(sample)
+	var pack := MeshInstance3D.new()
+	pack.name="Backpack"
+	sample.add_child(pack)
+	check(UPGRADE.show_survivor_pack(sample,0)==1 and not pack.visible,"portrait hides backpack without inventory upgrade")
+	check(UPGRADE.show_survivor_pack(sample,1)==1 and pack.visible,"portrait shows owned backpack")
+	sample.free()
 	check(is_zero_approx(WEAPON.landing_impulse(2.0)) and WEAPON.landing_impulse(12.0)==1.0,"landing bounds")
 	var neutral: Dictionary=WEAPON.travel_pose(0,0,0,0)
 	var sprint: Dictionary=WEAPON.travel_pose(1,0,0,0)

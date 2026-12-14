@@ -427,8 +427,7 @@ func _physics_process(dt: float) -> void:
 			cancel_consumption()
 			if world.furniture_placement_active(): world.survival.furniture.cancel_placement()
 			if is_instance_valid(world.survival):
-				world.survival.homestead.fishing=0.0
-				world.survival.homestead.bite=0.0
+				world.survival.homestead.cancel_fishing()
 		if not swimming: aquatic.diving=false
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
 		sprinting = captured and not swimming and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))

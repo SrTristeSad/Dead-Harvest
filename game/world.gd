@@ -119,7 +119,9 @@ var boss_actor
 var mobs: Array = []
 const WILDLIFE = preload("res://game/wildlife_population.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
+const FISHING_LINE = preload("res://game/fishing_line.gd")
 var fish_population: Node3D
+var fishing_line: Node3D
 var wildlife: Node3D
 var cars: Array = []
 var deposits: Array = []
@@ -1064,6 +1066,7 @@ func _process(dt: float) -> void:
 		apply_daylight()
 	update_vegetation_contact(dt)
 	update_underwater_particles(dt)
+	update_fishing_line()
 	update_night_lights()
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
 		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
@@ -2492,6 +2495,40 @@ func update_support_hand(dt: float) -> void:
 	player.support_rig.position=player.support_rig.position.lerp(target,1.0-exp(-dt*15.0))
 	player.support_rig.show()
 
+func make_fishing_rod(parent: Node3D) -> Node3D:
+	var rod:=Node3D.new()
+	rod.name="FishingRod"
+	parent.add_child(rod)
+	rod.rotation_degrees=Vector3(-35,0,-12)
+	box(rod,Vector3(0,-0.08,0),Vector3(0.065,0.28,0.065),Color("51483b"))
+	box(rod,Vector3(0,0.42,0),Vector3(0.033,0.80,0.033),Color("96744c"))
+	box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),Color("bca479"))
+	box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),Color("505b62"))
+	var tip:=Marker3D.new()
+	tip.name="LineTip"
+	rod.add_child(tip)
+	tip.position=Vector3(0,1.19,0)
+	return rod
+
+func update_fishing_line() -> void:
+	if network.dedicated or client_mode: return
+	if not is_instance_valid(survival) or not is_instance_valid(player) or rules.living("local").is_empty():
+		if is_instance_valid(fishing_line): fishing_line.clear()
+		return
+	var fishing=survival.homestead
+	if not is_instance_valid(player.viewmodel) or player.current_model!="rod_0" or not player.viewmodel.is_visible_in_tree() or player.swimming or player.aquatic.underwater or player.build_mode or is_instance_valid(player.car) or fishing.fishing_rod<0 or fishing.equipped_rod()!=fishing.fishing_rod or not fishing.cast_at.is_finite() or maxf(maxf(fishing.cast_left,fishing.fishing),maxf(fishing.bite,fishing.reel_left))<=0.0:
+		if is_instance_valid(fishing_line): fishing_line.clear()
+		return
+	var tip: Marker3D=player.viewmodel.get_node_or_null("FishingRod/LineTip")
+	if not is_instance_valid(tip):
+		if is_instance_valid(fishing_line): fishing_line.clear()
+		return
+	if not is_instance_valid(fishing_line):
+		fishing_line=FISHING_LINE.new()
+		fishing_line.name="LocalFishingLine"
+		add_child(fishing_line)
+	fishing_line.update_line(tip.global_position,fishing.cast_at,fishing.cast_left,fishing.fishing,fishing.bite,fishing.reel_left,player.motion_phase)
+
 func update_fishing_viewmodel() -> void:
 	if client_mode or not is_instance_valid(survival): return
 	var pose: Dictionary=survival.homestead.fishing_pose(player.motion_phase)
@@ -2529,14 +2566,8 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		prop.configure(resource)
 		tool_grip=HELD_RESOURCE.GRIP
 	elif key=="rod_0":
-		var rod:=Node3D.new()
-		player.viewmodel.add_child(rod)
-		rod.rotation_degrees=Vector3(-35,0,-12)
+		var rod: Node3D=make_fishing_rod(player.viewmodel)
 		tool_grip=rod.transform*Vector3(0,-0.08,0)
-		box(rod,Vector3(0,-0.08,0),Vector3(0.065,0.28,0.065),Color("51483b"))
-		box(rod,Vector3(0,0.42,0),Vector3(0.033,0.80,0.033),Color("96744c"))
-		box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),Color("bca479"))
-		box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),Color("505b62"))
 	elif key.begins_with("pick_") or key.begins_with("axe_"):
 		tool_grip=make_held_tool(player.viewmodel,key,rules.effective_tool_tier("local"))
 	else:

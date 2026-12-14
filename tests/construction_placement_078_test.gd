@@ -10,6 +10,12 @@ func check(ok: bool,label: String) -> void:
 		printerr("FAIL: ",label)
 func _initialize() -> void:
 	call_deferred("run")
+func roof_score_check() -> bool:
+	var a:=Vector2i(2,3)
+	var b:=Vector2i(2,2)
+	var at:=Vector3(8,2.7,10)
+	return GUIDE.roof_candidates(a,0)==[a,b] and GUIDE.roof_snap_score(at,a,2,false)>GUIDE.roof_snap_score(at,b,1,false) and GUIDE.roof_snap_score(at,a,2,true)<GUIDE.roof_snap_score(at,b,1,false)
+
 func run() -> void:
 	var cell := Vector2i(3,3)
 	var center: Vector3=BUILD.center(cell)
@@ -91,6 +97,37 @@ func run() -> void:
 	var duplicate_cost: int=int(p.stone)
 	check(not world.try_build_piece(world.player,"local",cell,BUILD.WINDOW,0,0,1).contains("construída") and p.stone==duplicate_cost,"occupied slot does not charge")
 	check(world.roof_supports(cell,"local",0)==2,"window supports roof like a wall")
+	# Both roof slopes cover the entire cell, with convex end caps.
+	var pitched: int=BUILD.PITCHED_ROOF
+	check(BUILD.key(cell,pitched,0)==BUILD.key(cell,3,0),"pitched and flat roof share slot")
+	check(BUILD.key(cell,pitched,1)==BUILD.key(cell,2,0,1),"pitched roof reserves upper floor slot")
+	check(BUILD.valid(cell,pitched,1,2),"roof works on upper storeys")
+	check(not BUILD.is_edge(pitched) and BUILD.location(cell,pitched,1)==BUILD.center(cell),"pitched roof centered")
+	check(roof_score_check(),"assisted roof selects supported empty room")
+	var iron_before: int=int(p.iron)
+	check(world.try_build_piece(world.player,"local",cell,pitched,1,0,2).contains("construída"),"metal pitched roof constructed")
+	var sloped=world.piece_at(BUILD.key(cell,pitched,1))
+	check(is_instance_valid(sloped) and sloped.kind==pitched and sloped.material_kind==2,"correct roof orientation and material")
+	check(p.iron==iron_before-12,"pitched roof exact metal cost")
+	check(not world.has_owned_slab(cell,"local",1),"pitched roof is not an upper floor")
+	check(world.build_error(world.player,"local",cell,3,0,0)=="Encaixe ocupado","flat ceiling cannot overlap pitched roof")
+	check(sloped.nav_rects().is_empty(),"overhead roof does not block ground navigation")
+	var caps: int=0
+	for child in sloped.get_children():
+		if child is CollisionShape3D and child.shape is ConvexPolygonShape3D: caps+=1
+	check(caps==2,"two physical gables")
+	await physics_frame
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D=world.get_world_3d().direct_space_state
+	for x in [-1.8,-0.9,0.0,0.9,1.8]:
+		for z in [-1.8,0.0,1.8]:
+			var at: Vector3=center+Vector3(x,0,z)
+			var ray:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*8.0,at+Vector3.UP*2.65,1)
+			var hit: Dictionary=space.intersect_ray(ray)
+			check(not hit.is_empty() and hit.collider==sloped,"rain ray stopped by actual roof slopes")
+	check(sloped.save_record()[8]==2,"metal roof saves material")
+	world.destroy_build_piece(window)
+	check(not is_instance_valid(world.piece_at(BUILD.key(cell,pitched,1))),"roof collapses without supports")
 	var menu=world.build_menu
 	menu.open()
 	check(menu.opened and world.gameplay_ui_open(),"construction palette owns mouse input")

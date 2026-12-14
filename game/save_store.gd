@@ -59,6 +59,7 @@ static func valid_record(record: Variant) -> bool:
 		if record.has(key) and not record[key] is Dictionary: return false
 	for item in record.pieces:
 		if not fields(item,[TYPE_VECTOR2I,TYPE_INT,TYPE_INT,TYPE_INT,TYPE_INT]): return false
+		if item.size()>8 and (not item[8] is int or int(item[8])<0 or int(item[8])>2): return false
 	for item in record.plots:
 		if not item is Array or item.size()<2 or not point(item[0]) or not number(item[1]): return false
 	for at in record.camps:

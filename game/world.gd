@@ -56,6 +56,8 @@ var hit_marker: Label
 var hit_time := 0.0
 var health_bar: ProgressBar
 var damage_overlay: ColorRect
+var underwater_overlay: ColorRect
+var underwater_environment: Environment
 var damage_flash := 0.0
 var xp_bar: ProgressBar
 var status_panel: PanelContainer
@@ -877,6 +879,8 @@ func apply_graphics() -> void:
 
 func update_rain(dt: float) -> void:
 	if not is_instance_valid(rain_particles) or not is_instance_valid(player): return
+	rain_particles.visible=not player.aquatic.underwater
+	if player.aquatic.underwater: return
 	if DisplayServer.get_name()=="headless": return
 	rain_particles.step(player.camera.global_position,get_world_3d().direct_space_state,float(weather_state.get("rain",0.0)),dt)
 
@@ -1298,6 +1302,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	if player.swimming or player.aquatic.underwater: return
 	if player.empty_hand or (rules.survival_mode and (RULES.CARRY.selected_rod(rules.living("local"))>=0 or not RULES.CARRY.selected_stack_kind(rules.living("local")).is_empty())): return
 	var origin: Vector3=player.camera.global_position
 	var direction: Vector3=-player.camera.global_transform.basis.z
@@ -1316,7 +1321,7 @@ func attack(pick: bool) -> void:
 	refresh()
 
 func can_attack_support() -> bool:
-	return rules.survival_mode and not client_mode and is_instance_valid(player) and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
+	return rules.survival_mode and not client_mode and is_instance_valid(player) and not player.swimming and not player.aquatic.underwater and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
 
 func attack_support() -> bool:
 	if furniture_placement_active() or not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
@@ -1508,6 +1513,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		if is_instance_valid(survival): survival.on_death()
 		player.position=survival.furniture.respawn(spawn) if is_instance_valid(survival) else spawn
 		player.pose_epoch+=1
+		player.reset_aquatic()
 		player.tool_mode=true
 		player.build_mode=false
 		if is_instance_valid(inventory): inventory.apply_selected()
@@ -2063,6 +2069,27 @@ func refresh_interaction_hint() -> void:
 		interaction_hint.text=("CLIQUE • +%d pedra | ferramenta de pedra libera ferro" % rules.stone_amount("local") if rules.effective_tool_tier("local")==0 else "CLIQUE • +%d ferro" % rules.mining_amount("local")) if player.tool_mode and rules.tool_matches("local","ore") else "Picareta necessária"
 		return
 
+# Camera-local environment, so weather, sunlight and the surface world
+# are never overwritten by the underwater presentation.
+func update_underwater_view(submerged: bool) -> void:
+	if not is_instance_valid(player) or not is_instance_valid(player.camera): return
+	if is_instance_valid(underwater_overlay): underwater_overlay.visible=submerged
+	if not submerged:
+		if player.camera.environment==underwater_environment: player.camera.environment=null
+		return
+	if not is_instance_valid(daylight_environment): return
+	if not is_instance_valid(underwater_environment):
+		underwater_environment=daylight_environment.duplicate()
+		underwater_environment.background_mode=Environment.BG_COLOR
+		underwater_environment.background_color=Color("235957")
+		underwater_environment.fog_enabled=true
+		underwater_environment.fog_light_color=Color("285e5e")
+		underwater_environment.fog_sun_scatter=0.0
+		underwater_environment.fog_density=0.085
+		underwater_environment.ambient_light_color=Color("76a99f")
+	underwater_environment.ambient_light_energy=daylight_environment.ambient_light_energy*0.55
+	player.camera.environment=underwater_environment
+
 func update_feedback(dt: float) -> void:
 	if damage_flash>0:
 		damage_flash=maxf(0,damage_flash-dt)
@@ -2132,7 +2159,7 @@ func update_support_hand(dt: float) -> void:
 	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
 	var active: String=HAND_SLOTS.active_key(own)
 	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
-	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.swimming and not player.aquatic.underwater and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	if not visible:
 		player.support_swing_left=0.0
 		if is_instance_valid(player.support_rig): player.support_rig.hide()
@@ -2245,6 +2272,12 @@ func make_hud() -> void:
 	canvas.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	underwater_overlay=ColorRect.new()
+	overlay.add_child(underwater_overlay)
+	underwater_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	underwater_overlay.color=Color(0.04,0.26,0.29,0.16)
+	underwater_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	underwater_overlay.hide()
 	damage_overlay=ColorRect.new()
 	overlay.add_child(damage_overlay)
 	damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2552,8 +2585,11 @@ func refresh() -> void:
 				equipment={"name":RULES.item_name(item),"detail":"P: pescar" if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
 			elif not player.empty_hand and bool(data.gun_owned):
 				equipment={"name":str(INVENTORY.WEAPON_NAMES.get(data.weapon,data.weapon)),"detail":ammo_text}
-			if player.swimming and not str(equipment.detail).contains("NADANDO"):
-				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"NADANDO"
+			if player.swimming:
+				equipment={"name":"Mergulho" if player.aquatic.underwater else "Natação","detail":"Ctrl: descer • Espaço: subir"}
+			equipment.air=player.aquatic.air
+			equipment.underwater=player.aquatic.underwater
+			equipment.swimming=player.swimming
 			if player.flashlight_enabled and not is_instance_valid(player.car) and not str(equipment.detail).contains("LANTERNA"):
 				equipment.detail=str(equipment.detail)+(" | " if not str(equipment.detail).is_empty() else "")+"Lanterna ligada"
 		survival_hud.update_view(data,own,Vector2(survival.hunger,survival.thirst),float(xp_bar.value),equipment)

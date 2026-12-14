@@ -9,6 +9,8 @@ var cell := Vector2i.ZERO
 var kind := 0
 var turn := 0
 var level := 0
+var material_kind: int=0
+var palette: Array[Color]=[]
 var builder_id := ""
 var hp := 0
 var gate_open := false
@@ -30,34 +32,42 @@ var wood_variants: Array[StandardMaterial3D]=[]
 var powered := false
 var wire_material: StandardMaterial3D
 
-func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor_level: int=0) -> void:
+func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor_level: int=0,material: int=0) -> void:
 	cell=c
 	kind=k
 	turn=r
 	level=floor_level
+	material_kind=LAYOUT.normalize_material(kind,material)
+	palette.assign(WOOD_COLORS if material_kind==0 else ([Color("a8a39a"),Color("b7b1a4"),Color("88867f")] if material_kind==1 else [Color("73818a"),Color("86949a"),Color("5b696e")]))
 	builder_id=id
 	preview=ghost
-	hp=LAYOUT.HEALTH[kind]
+	hp=LAYOUT.max_health(kind,material_kind)
 	position=LAYOUT.location(cell,kind,turn,level)
 	rotation.y=turn*PI/2.0
 	collision_layer=0 if ghost else 1
 	collision_mask=0
 	timber_material=StandardMaterial3D.new()
-	timber_material.albedo_color=Color("b88955")
+	timber_material.albedo_color=palette[0]
 	timber_material.roughness=0.95
-	timber_material.albedo_texture=WOOD_TEXTURE
+	timber_material.albedo_texture=WOOD_TEXTURE if material_kind==0 else (METAL_TEXTURE if material_kind==2 else null)
+	timber_material.metallic=0.38 if material_kind==2 else 0.0
 	wood_variants=[timber_material]
-	for i in range(1,WOOD_COLORS.size()):
+	for i in range(1,palette.size()):
 		var variant := StandardMaterial3D.new()
-		variant.albedo_color=WOOD_COLORS[i]
+		variant.albedo_color=palette[i]
 		variant.roughness=0.95
-		variant.albedo_texture=WOOD_TEXTURE
+		variant.albedo_texture=timber_material.albedo_texture
+		variant.metallic=timber_material.metallic
 		wood_variants.append(variant)
 	trim_material=StandardMaterial3D.new()
 	trim_material.albedo_color=Color("515955") if kind in [7,8,LAYOUT.REINFORCED_DOOR] else Color("755033")
 	trim_material.roughness=0.9
 	trim_material.albedo_texture=METAL_TEXTURE if kind in [7,8,LAYOUT.REINFORCED_DOOR] else WOOD_TEXTURE
 	if kind in [7,8,LAYOUT.REINFORCED_DOOR]: trim_material.metallic=0.55
+	if material_kind>0:
+		trim_material.albedo_color=Color("55544e") if material_kind==1 else Color("414d55")
+		trim_material.albedo_texture=METAL_TEXTURE if material_kind==2 else null
+		trim_material.metallic=0.4 if material_kind==2 else 0.0
 	if ghost:
 		ghost_material=StandardMaterial3D.new()
 		ghost_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -81,7 +91,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if kind==6 and is_zero_approx(p[0].x):
 			gate_panel=pivot
 			if not ghost: gate_collision=get_child(get_child_count()-1) as CollisionShape3D
-		var entries := VISUAL.boards(kind,p[0],size)
+		var entries := VISUAL.boards(kind,p[0],size,material_kind)
 		for material_index in range(4):
 			var combined := VISUAL.mesh_for(entries,material_index)
 			if combined==null: continue
@@ -109,8 +119,14 @@ func make_door() -> void:
 	add_child(door_panel)
 	door_panel.transform=LAYOUT.door_transform(0.0)
 	var size: Vector3=LAYOUT.DOOR_SIZE
+	var leaf_material: StandardMaterial3D=timber_material
+	if material_kind==1:
+		leaf_material=StandardMaterial3D.new()
+		leaf_material.albedo_color=WOOD_COLORS[0]
+		leaf_material.albedo_texture=WOOD_TEXTURE
+		leaf_material.roughness=0.95
 	for i in range(6):
-		board(door_panel,Vector3(-size.x/2.0+(i+0.5)*size.x/6.0,0,0),Vector3(size.x/6.0-0.008,size.y,size.z),timber_material)
+		board(door_panel,Vector3(-size.x/2.0+(i+0.5)*size.x/6.0,0,0),Vector3(size.x/6.0-0.008,size.y,size.z),leaf_material)
 	for y in [-0.72,0.72]:
 		board(door_panel,Vector3(0,y,0),Vector3(size.x,0.14,0.22),trim_material)
 	for z in [-0.15,0.15]:
@@ -155,6 +171,9 @@ func save_record() -> Array:
 	if locked:
 		if entry.size()==6: entry.append([])
 		entry.append(true)
+	if material_kind>0:
+		while entry.size()<8: entry.append([] if entry.size()==6 else false)
+		entry.append(material_kind)
 	return entry
 
 # Legacy saves have no lock field. Reject inconsistent open/locked records.
@@ -230,9 +249,9 @@ func set_valid(ok: bool) -> void:
 	if ghost_material!=null: ghost_material.albedo_color=Color(0.12,0.85,0.95,0.42) if ok else Color(1.0,0.19,0.17,0.48)
 
 func set_health(value: int) -> void:
-	hp=clampi(value,0,LAYOUT.HEALTH[kind])
+	hp=clampi(value,0,LAYOUT.max_health(kind,material_kind))
 	for i in range(wood_variants.size()):
-		wood_variants[i].albedo_color=WOOD_COLORS[i].darkened(0.40*(1.0-float(hp)/LAYOUT.HEALTH[kind]))
+		wood_variants[i].albedo_color=palette[i].darkened(0.40*(1.0-float(hp)/LAYOUT.max_health(kind,material_kind)))
 
 func hit(amount: int, _attacker: String="") -> void:
 	if preview or world==null or world.client_mode or is_queued_for_deletion() or amount<=0: return

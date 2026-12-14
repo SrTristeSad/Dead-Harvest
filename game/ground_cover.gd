@@ -2,8 +2,9 @@ extends RefCounted
 ## Cosmetic only: independent RNG, no colliders, no gameplay state.
 const WIND_SHADER = preload("res://game/ground_cover.gdshader")
 const KINDS := ["grass", "flower", "fern"]
-const BUDGET := {"forest":Vector3i(120,8,24),"grove":Vector3i(150,14,14),"meadow":Vector3i(190,24,6)}
+const BUDGET := {"forest":Vector3i(490,10,95),"grove":Vector3i(550,20,74),"meadow":Vector3i(650,30,38)}
 const RANGE := 60.0
+const OLD_BUDGET := {"forest":Vector3i(120,8,24),"grove":Vector3i(150,14,14),"meadow":Vector3i(190,24,6)}
 
 static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable) -> Dictionary:
 	var rect: Rect2=lot.rect
@@ -27,18 +28,25 @@ static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable) 
 			if not terrain.dry_area(point,0.35): continue
 			var p: Vector3=terrain.grounded(Vector3(point.x,0.0,point.y))
 			if not clear.call(p,0.45): continue
-			var size := rng.randf_range(0.55,1.45)
+			var size := rng.randf_range(0.75,1.75) if kind=="grass" else rng.randf_range(0.65,1.55)
+			if kind!="flower" and near_shore(point,terrain): size*=1.32
 			var angle := rng.randf_range(0.0,TAU)
 			var tint := Color.WHITE
 			if kind=="flower": tint=Color(1.0,rng.randf_range(0.78,1.0),rng.randf_range(0.78,1.0))
 			else:
 				var dryness: float=rng.randf()
-				tint=Color(0.78,0.88,0.76).lerp(Color(1.0,0.77,0.50),smoothstep(0.55,1.0,dryness))
+				tint=Color(0.68,0.91,0.65).lerp(Color(1.0,0.84,0.57),smoothstep(0.58,1.0,dryness))
 				# Keep the cosmetic sampling stream aligned with earlier versions.
 				rng.randf()
 				rng.randf()
 			accepted.append({"position":p,"scale":size,"yaw":angle,"tint":tint})
 	return out
+
+static func near_shore(point: Vector2,terrain) -> bool:
+	for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var sample: Vector2=point+direction*2.8
+		if terrain.water_depth(sample.x,sample.y)>0.02: return true
+	return false
 
 static func triangle(st: SurfaceTool, a: Vector3,b: Vector3,c: Vector3, tint: Color) -> void:
 	# Both faces are drawn; upward normals blend with the natural ground lighting.
@@ -65,11 +73,11 @@ static func make_mesh(kind: String) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if kind=="grass":
-		for i in range(6):
-			leaf(st,TAU*i/6.0,0.20+0.09*(i%3),0.027+0.008*(i%2),0.12+0.035*(i%2),Color("718e45").lerp(Color("9a9b56"),float(i%3)/4.0))
+		for i in range(8):
+			leaf(st,TAU*i/8.0,0.32+0.12*(i%3),0.032+0.009*(i%2),0.20+0.055*(i%3),Color("63883f").lerp(Color("95a653"),float(i%3)/4.0))
 	elif kind=="fern":
-		for i in range(7):
-			leaf(st,TAU*i/7.0,0.25+0.065*(i%3),0.075+0.015*(i%2),0.38+0.045*(i%3),Color("4d894a").lerp(Color("71934a"),float(i%3)/4.0))
+		for i in range(9):
+			leaf(st,TAU*i/9.0,0.37+0.095*(i%3),0.085+0.018*(i%2),0.48+0.065*(i%3),Color("3f8045").lerp(Color("71934a"),float(i%3)/4.0))
 	else:
 		leaf(st,0.0,0.24,0.025,0.11,Color("659447"))
 		leaf(st,PI,0.23,0.025,0.12,Color("659447"))
@@ -106,7 +114,7 @@ static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clea
 				multi.set_instance_transform(i,Transform3D(basis,item.position-origin))
 				multi.set_instance_color(i,item.tint)
 			var half := rect.size*0.5
-			multi.custom_aabb=AABB(Vector3(-half.x-1,-2,-half.y-1),Vector3(rect.size.x+2,18,rect.size.y+2))
+			multi.custom_aabb=AABB(Vector3(-half.x-2,-2,-half.y-2),Vector3(rect.size.x+4,20,rect.size.y+4))
 			var batch := MultiMeshInstance3D.new()
 			batch.name="Cover_%s_%d" % [kind,total]
 			batch.multimesh=multi

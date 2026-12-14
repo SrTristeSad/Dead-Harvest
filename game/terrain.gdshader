@@ -2,8 +2,10 @@ shader_type spatial;
 render_mode diffuse_burley;
 varying vec2 ground_position;
 varying float altitude;
+varying float slope;
 uniform bool roads_enabled = false;
 uniform sampler2D road_mask : filter_linear, repeat_disable;
+
 float hash2(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -16,19 +18,40 @@ float value_noise(vec2 p) {
 void vertex() {
 	ground_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	altitude = VERTEX.y;
+	slope = 1.0 - clamp(NORMAL.y, 0.0, 1.0);
 }
 void fragment() {
+	// Broad regions, irregular patches and near-ground grain; no extra textures.
 	float broad = value_noise(ground_position*0.045);
-	float small = value_noise(ground_position*0.6);
-	ALBEDO = mix(vec3(0.30,0.42,0.20), vec3(0.56,0.61,0.34), smoothstep(0.20,0.80,broad));
-	ALBEDO = mix(ALBEDO, vec3(0.43,0.45,0.30), smoothstep(3.0,10.0,altitude)*0.65);
-	ALBEDO = mix(ALBEDO,vec3(0.62,0.56,0.37),1.0-smoothstep(-0.15,0.0,altitude));
+	float patch = value_noise(ground_position*0.32);
+	float small = value_noise(ground_position*0.85);
+	float fine = value_noise(ground_position*3.1);
+	float near_detail = 1.0-smoothstep(18.0,55.0,length(VERTEX));
+	vec3 grass = mix(vec3(0.23,0.34,0.15),vec3(0.48,0.53,0.26),smoothstep(0.18,0.82,broad));
+	grass = mix(grass,vec3(0.43,0.39,0.23),smoothstep(0.57,0.86,patch)*0.72);
+	grass *= mix(0.87,1.10,small);
+
+	// Exposed earth and rock on the hills without changing their geometry.
+	float exposed = smoothstep(0.035,0.16,slope+(patch-0.5)*0.035);
+	vec3 rock = mix(vec3(0.34,0.33,0.26),vec3(0.51,0.49,0.39),small);
+	vec3 surface = mix(grass,rock,exposed*0.82);
+	surface = mix(surface,vec3(0.44,0.44,0.30),smoothstep(3.0,10.0,altitude)*0.22);
+
+	// Narrow earthy shoreline, darker below the existing water level.
+	float bank = (1.0-smoothstep(-0.12,0.0,altitude));
+	vec3 sand = mix(vec3(0.45,0.37,0.25),vec3(0.62,0.54,0.36),small);
+	vec3 wet = sand*vec3(0.73,0.78,0.76);
+	surface = mix(surface,mix(wet,sand,smoothstep(-0.55,-0.08,altitude)),bank);
+
 	if (roads_enabled && altitude >= -0.12) {
 		float track = texture(road_mask, clamp(ground_position/240.0+vec2(0.5),vec2(0.0),vec2(1.0))).r;
-		vec3 dirt = mix(vec3(0.37,0.27,0.17),vec3(0.55,0.43,0.29),small);
-		ALBEDO = mix(ALBEDO,dirt,track*0.94);
+		float worn = smoothstep(0.22,0.78,track);
+		vec3 dirt = mix(vec3(0.32,0.25,0.17),vec3(0.53,0.43,0.30),small);
+		dirt = mix(dirt,vec3(0.46,0.42,0.34),smoothstep(0.64,0.90,patch)*0.45);
+		float edge = smoothstep(0.02,0.35,track) * (1.0-smoothstep(0.48,0.92,track));
+		float coverage = clamp(track*0.8+worn*0.18-edge*(1.0-small)*0.16,0.0,1.0);
+		surface = mix(surface,dirt,coverage);
 	}
-	float fine = value_noise(ground_position*2.8);
-	ALBEDO *= mix(0.92,1.08,small)*mix(0.96,1.04,fine);
-	ROUGHNESS = 1.0;
+	ALBEDO = surface * mix(1.0,mix(0.89,1.11,fine),near_detail);
+	ROUGHNESS = mix(0.98,0.83,bank);
 }

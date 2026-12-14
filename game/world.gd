@@ -2447,18 +2447,16 @@ func make_held_tool(parent: Node3D,key: String,tier: int) -> Vector3:
 		tool.add_child(wrap)
 		wrap.position=Vector3(0,-0.14+i*0.030,0)
 	var tool_color: Color=[Color("936841"),Color("777d83"),Color("c6cbd0"),Color("7293a7")][clampi(tier,0,3)]
-	if key.begins_with("axe_"):
-		box(tool,Vector3(0,0.39,0),Vector3(0.16,0.13,0.11),tool_color)
-		box(tool,Vector3(0.15,0.38,0),Vector3(0.18,0.22,0.065),tool_color)
-		var blade: Node3D=box(tool,Vector3(0.245,0.38,0),Vector3(0.025,0.23,0.045),tool_color.lightened(0.2))
-		blade.rotation.z=-0.10
-	else:
-		box(tool,Vector3(0,0.42,0),Vector3(0.30,0.09,0.10),tool_color)
-		for side in [-1.0,1.0]:
-			var tip := box(tool,Vector3(side*0.20,0.38,0),Vector3(0.17,0.065,0.085),tool_color)
-			tip.rotation.z=-side*0.35
-			var edge: Node3D=box(tool,Vector3(side*0.281,0.35,0),Vector3(0.045,0.042,0.067),tool_color.lightened(0.15))
-			edge.rotation.z=-side*0.35
+	var head:=MeshInstance3D.new()
+	head.name="ToolHead"
+	head.mesh=preload("res://game/tool_visual.gd").head_mesh(key.begins_with("axe_"),tier)
+	var finish:=StandardMaterial3D.new()
+	finish.albedo_color=tool_color
+	finish.roughness=0.86 if tier<=1 else 0.48
+	finish.metallic=0.0 if tier<=1 else 0.55
+	finish.cull_mode=BaseMaterial3D.CULL_DISABLED
+	head.material_override=finish
+	tool.add_child(head)
 	box(tool,Vector3(0,0.36,0),Vector3(0.09,0.15,0.09),Color("49515a"))
 	return tool_grip
 

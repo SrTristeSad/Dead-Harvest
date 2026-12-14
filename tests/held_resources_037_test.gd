@@ -31,6 +31,12 @@ func _initialize() -> void:
 		state.carry_selected=0
 		state.carry_stacks["stack:1"].count=0
 		assert(CARRY.selected_stack_kind(state).is_empty())
+	var tool_art=preload("res://game/tool_visual.gd")
+	for tier in range(4):
+		for axe in [false,true]:
+			var head: ArrayMesh=tool_art.head_mesh(axe,tier)
+			assert(head.get_surface_count()==1 and head.get_aabb().size.is_finite())
+			assert(head.get_aabb().size.x>0.25 and head.get_aabb().size.z>0.06)
 	var hands:=HANDS.new()
 	root.add_child(hands)
 	hands.configure("resource:wood",PROP.GRIP)

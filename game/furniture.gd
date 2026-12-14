@@ -312,8 +312,9 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	if kind=="chest":
 		FURNITURE_ART.attach(node,kind)
 	elif kind=="bench":
-		w.model(node,"res://assets/furniture/table.glb",Vector3.ZERO,0.95,1.4)
-		w.model(node,"res://assets/survival/Axe.fbx",Vector3(0.3,0.97,0),0.28)
+		FURNITURE_ART.attach(node,kind)
+		var axe: Node3D=w.model(node,"res://assets/survival/Axe.fbx",Vector3(-0.30,0.99,0),0.28)
+		if is_instance_valid(axe): axe.rotation.z=PI/2.0
 	elif kind=="furnace":
 		FURNITURE_ART.attach(node,kind)
 		var glow: Node3D=w.box(node,Vector3(0,0.3,-0.59),Vector3(0.42,0.12,0.03),Color("f39b35"))

@@ -53,6 +53,7 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 	elif id.begins_with("backpack"):
 		var tier: int=clampi(RULES.CARRY.pack_tier(pack)+1,1,3)
 		var model: Node3D=world.model(art,"res://assets/survival/Backpack.fbx",Vector3.ZERO,0.55+0.13*tier)
+		if is_instance_valid(model): preload("res://game/visual_upgrade.gd").finish_pack(model,tier)
 		if is_instance_valid(model):
 			center.y=float(model.get_meta("model_size",Vector3(0.5,0.7,0.5)).y)*0.5
 			extent=0.55+0.13*tier
@@ -60,7 +61,7 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 		var gear: String=id.trim_prefix("gear_")
 		var recipe: Dictionary=RULES.GEAR.get(gear,{})
 		if recipe.has("kind"):
-			var tier: int=int(recipe.get("tool_tier",recipe.get("tier",0)))
+			var tier: int=int(recipe.get("grade",0))
 			world.make_held_tool(art,str(recipe.kind)+"_"+str(tier),tier)
 			center.y=0.15
 			extent=0.66

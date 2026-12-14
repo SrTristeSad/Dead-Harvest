@@ -124,6 +124,7 @@ static func show_survivor_pack(art: Node3D,pack_tier: int) -> int:
 		var mesh: MeshInstance3D=child
 		if str(mesh.name).to_lower().contains("backpack"):
 			mesh.visible=pack_tier>0
+			if pack_tier>0: tint_pack_mesh(mesh,pack_tier)
 			count+=1
 	return count
 
@@ -209,3 +210,23 @@ static func manifest_errors() -> PackedStringArray:
 	for path in expected:
 		if path not in seen: errors.append("Sem registro: "+path)
 	return errors
+
+static func finish_pack(art: Node3D,tier: int) -> void:
+	for node in art.find_children("*","MeshInstance3D",true,false):
+		tint_pack_mesh(node,tier)
+
+static func tint_pack_mesh(mesh: MeshInstance3D,tier: int) -> void:
+	if mesh.mesh==null: return
+	var sources: Dictionary=mesh.get_meta("pack_original_materials",{})
+	for i in range(mesh.mesh.get_surface_count()):
+		var source: Material=sources.get(i,mesh.get_active_material(i))
+		if not source is BaseMaterial3D: continue
+		sources[i]=source
+		if tier<=1:
+			mesh.set_surface_override_material(i,source)
+			continue
+		var material: BaseMaterial3D=source.duplicate() as BaseMaterial3D
+		var tint: Color=Color("777b4d") if tier==2 else Color("465f62")
+		material.albedo_color=material.albedo_color.lerp(tint,0.28 if tier==2 else 0.40)
+		mesh.set_surface_override_material(i,material)
+	mesh.set_meta("pack_original_materials",sources)

@@ -137,7 +137,10 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 	navigation_dirty=true
 	if animate and entry.kind=="wood":
 		var tween := create_tween()
-		tween.tween_property(root,"rotation:z",1.45,0.55)
+		var heading: float=float(posmod(hash(key),360))*PI/180.0
+		var axis := Vector3(cos(heading),0,sin(heading))
+		var fall_pose := Quaternion(axis,1.45)
+		tween.tween_property(root,"quaternion",fall_pose,0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tween.tween_callback(root.queue_free)
 	else:
 		root.hide()
@@ -1343,7 +1346,7 @@ func render_attack(event: Dictionary) -> void:
 		old.queue_free()
 	var effect := COMBAT_FX.new()
 	add_child(effect)
-	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,str(event.get("impact_material","")))
+	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,str(event.get("impact_material","")),graphics_quality)
 	live_fx.append(effect)
 
 func confirm_attack(event: Dictionary) -> void:

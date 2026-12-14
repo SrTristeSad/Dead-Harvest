@@ -245,12 +245,12 @@ func request(command: String) -> void:
 	pending=command
 
 func hint() -> String:
-	if homestead.bite>0.0: return "FISGADA! E para recolher (%d s)" % ceili(homestead.bite)
-	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | E cancela"
+	if homestead.bite>0.0: return "FISGADA! botão direito para recolher (%d s)" % ceili(homestead.bite)
+	if homestead.fishing>0.0: return "Pescando... aguarde a fisgada | botão direito cancela"
 	var plot := nearest_plot()
 	if not plot.is_empty():
 		var left := maxf(0.0,float(CROPS[plot.kind].grow)-(world.rules.time-float(plot.planted)))
-		return "E: colher " + str(CROPS[plot.kind].name) if left<=0 else "%s | pronta em %d s" % [CROPS[plot.kind].name,ceili(left)]
+		return "Botão direito: colher " + str(CROPS[plot.kind].name) if left<=0 else "%s | pronta em %d s" % [CROPS[plot.kind].name,ceili(left)]
 	return ""
 
 func nearest_plot() -> Dictionary:
@@ -425,6 +425,11 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	title.add_theme_font_size_override("font_size",25)
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	column.add_child(title)
+	if crafting and not at_bench:
+		var backpack := Button.new()
+		backpack.text="Mochila"
+		backpack.pressed.connect(return_to_backpack)
+		column.add_child(backpack)
 	market_status=Label.new()
 	column.add_child(market_status)
 	skill_buttons.clear()
@@ -449,7 +454,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 	trade_feedback.custom_minimum_size=Vector2(620,45)
 	column.add_child(trade_feedback)
 	var close := Button.new()
-	close.text="Voltar [Esc]"
+	close.text="Voltar [E / Esc]"
 	close.pressed.connect(close_market)
 	column.add_child(close)
 	update_market()
@@ -517,6 +522,11 @@ func trade(kind: String) -> void:
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()
 	update_market()
 	world.refresh()
+
+func return_to_backpack() -> void:
+	if not market_open or active_shop!="craft": return
+	close_market()
+	if is_instance_valid(world.inventory): world.inventory.open()
 
 func close_market() -> void:
 	market_open=false

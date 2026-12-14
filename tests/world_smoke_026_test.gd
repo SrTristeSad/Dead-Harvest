@@ -251,7 +251,8 @@ func run() -> void:
 	world.survival.craft_panel.select_category("tools")
 	world.survival.craft_panel.select_recipe("gear_wood_pick")
 	world.survival.craft_panel.quantity.value=2
-	check(world.survival.craft_panel.detail.text.contains("Madeira: 24 / 8"),"bench quantity displays full material cost")
+	world.survival.craft_panel.refresh()
+	check(world.survival.craft_panel.detail.text.contains("Madeira: %d / 8" % int(player_state.wood)),"bench quantity displays full material cost")
 	world.survival.craft_panel.select_category("weapons")
 	world.survival.trade("ammo")
 	check(player_state.ammo == 24 and player_state.iron == 25, "bench recipe produces ammunition and charges materials")

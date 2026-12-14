@@ -4,7 +4,10 @@ const CELL := 4.0
 const HEIGHT := 2.8
 const LIMIT := 29
 const MAX_LEVEL := 2
-const LEVEL_STRIDE := 44
+const LEVEL_STRIDE := 48
+const WINDOW := 11
+const MATERIAL_NAMES := ["Madeira","Pedra","Metal"]
+const MATERIAL_KEYS := ["wood","stone","iron"]
 const DOOR := 9
 const REINFORCED_DOOR := 10
 const DOOR_HINGE := Vector3(-0.83,1.25,0)
@@ -15,9 +18,9 @@ const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforcada"]
-const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18]
-const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela"]
+const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10]
+const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140]
 
 static func is_door(kind: int) -> bool:
 	return kind in [DOOR, REINFORCED_DOOR]
@@ -25,27 +28,28 @@ static func is_door(kind: int) -> bool:
 static func iron_cost(kind: int) -> int:
 	return 10 if kind==REINFORCED_DOOR else (6 if kind in [7,8] else 0)
 
-static func cost_text(kind: int) -> String:
-	var text := "%d madeira" % COSTS[kind]
-	if iron_cost(kind)>0: text+=" + %d ferro" % iron_cost(kind)
-	if kind==8: text+=" + 4 cobre"
-	return text
+static func cost_text(kind: int, material: int=0) -> String:
+	var labels := {"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre"}
+	var parts := PackedStringArray()
+	var cost: Dictionary=material_costs(kind,material)
+	for key in cost: parts.append("%d %s" % [cost[key],labels[key]])
+	return " + ".join(parts)
 
-static func repair_material(kind: int) -> String:
-	return "iron" if kind==REINFORCED_DOOR else "wood"
+static func repair_material(kind: int,material: int=0) -> String:
+	return "iron" if kind==REINFORCED_DOOR else MATERIAL_KEYS[normalize_material(kind,material)]
 
-static func repair_label(kind: int) -> String:
-	return "ferro" if kind==REINFORCED_DOOR else "madeira"
+static func repair_label(kind: int,material: int=0) -> String:
+	return {"wood":"madeira","stone":"pedra","iron":"ferro"}[repair_material(kind,material)]
 
-static func repair_cost(kind: int, hp: int) -> int:
-	var hp_per_unit := 40 if kind==REINFORCED_DOOR else HP_PER_WOOD
-	return ceili(float(maxi(0,int(HEALTH[kind])-hp))/hp_per_unit)
+static func repair_cost(kind: int, hp: int, material: int=0) -> int:
+	var hp_per_unit: int=[HP_PER_WOOD,35,50][normalize_material(kind,material)] if kind!=REINFORCED_DOOR else 40
+	return ceili(float(maxi(0,max_health(kind,material)-hp))/hp_per_unit)
 
-static func edited_health(old_kind: int, new_kind: int, hp: int) -> int:
-	return clampi(floori(float(hp)*HEALTH[new_kind]/HEALTH[old_kind]),1,HEALTH[new_kind])
+static func edited_health(old_kind: int, new_kind: int, hp: int, material: int=0) -> int:
+	return clampi(floori(float(hp)*max_health(new_kind,material)/max_health(old_kind,material)),1,max_health(new_kind,material))
 
 static func valid(cell: Vector2i, kind: int, turn: int, level: int=0) -> bool:
-	return level>=0 and level<=MAX_LEVEL and (kind<5 or is_door(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
+	return level>=0 and level<=MAX_LEVEL and (kind<5 or is_wall(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
 
 static func encode(cell: Vector2i) -> int:
 	return (cell.x+LIMIT)*(LIMIT*2+1)+cell.y+LIMIT
@@ -76,7 +80,7 @@ static func key(cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
 	return "ramp:%d:%d:%d" % [cell.x,cell.y,level]
 
 static func is_wall(kind: int) -> bool:
-	return kind in [0,1] or is_door(kind)
+	return kind in [0,1,WINDOW] or is_door(kind)
 
 static func door_transform(angle: float) -> Transform3D:
 	var basis := Basis(Vector3.UP,-angle)
@@ -87,6 +91,7 @@ static func parts(kind: int) -> Array:
 	match kind:
 		0: return [[Vector3(0,1.4,0),Vector3(3.78,2.8,0.22),0.0]]
 		1, DOOR, REINFORCED_DOOR: return [[Vector3(-1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(0,2.56,0),Vector3(1.70,0.48,0.22),0.0]]
+		WINDOW: return [[Vector3(0,0.48,0),Vector3(3.78,0.96,0.22),0.0],[Vector3(0,2.53,0),Vector3(3.78,0.54,0.22),0.0],[Vector3(-1.36,1.61,0),Vector3(1.06,1.30,0.22),0.0],[Vector3(1.36,1.61,0),Vector3(1.06,1.30,0.22),0.0]]
 		2: return [[Vector3(0,0.09,0),Vector3(3.98,0.18,3.98),0.0]]
 		3: return [[Vector3(0,2.89,0),Vector3(3.98,0.18,3.98),0.0]]
 		4: return [[Vector3(0,1.506,0),Vector3(3.65,0.18,sqrt(CELL*CELL+HEIGHT*HEIGHT)),atan2(HEIGHT,CELL)]]
@@ -130,3 +135,31 @@ static func slab_extension(point: Vector3, cell: Vector2i) -> Vector2i:
 
 static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2i:
 	return snap_cell(aim_point(origin,forward,2,level),2,0)
+
+# Preserve legacy piece IDs and costs. Alternative materials apply to house
+# pieces only; special defensive fences and reinforced gates keep their recipes.
+static func supports_material(kind: int) -> bool:
+	return kind in [0,1,2,3,4,DOOR,WINDOW]
+
+static func normalize_material(kind: int,material: int) -> int:
+	return clampi(material,0,2) if supports_material(kind) else 0
+
+static func material_costs(kind: int,material: int=0) -> Dictionary:
+	if kind<0 or kind>=COSTS.size(): return {}
+	material=normalize_material(kind,material)
+	var base: int=COSTS[kind]
+	if material==1: return {"stone":ceili(base*1.5),"wood":4 if kind==DOOR else 2}
+	if material==2: return {"iron":base,"wood":2}
+	var result: Dictionary={"wood":base}
+	if iron_cost(kind)>0: result.iron=iron_cost(kind)
+	if kind==8: result.copper=4
+	return result
+
+static func max_health(kind: int,material: int=0) -> int:
+	return roundi(float(HEALTH[kind])*[1.0,1.6,2.0][normalize_material(kind,material)])
+
+static func nearest_edge_turn(point: Vector3,cell: Vector2i,fallback: int) -> int:
+	var offset: Vector3=point-center(cell)
+	if maxf(absf(offset.x),absf(offset.z))<CELL*0.22: return fallback
+	if absf(offset.x)>absf(offset.z): return 3 if offset.x>0.0 else 1
+	return 2 if offset.z>0.0 else 0

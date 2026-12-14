@@ -53,6 +53,12 @@ func _initialize() -> void:
 	check(guide.current.id=="chest","bench placement advances to chest")
 	guide.update(p,["bench","chest"],false,100,100)
 	check(guide.current.id=="shelter" and guide.current.progress.contains("Paredes 0/2"),"covered shelter after chest")
+	var small_stack: Dictionary=p.duplicate(true)
+	small_stack.wood=8
+	var before_shelter: Dictionary=small_stack.duplicate(true)
+	guide.update(small_stack,["bench","chest"],false,100,100)
+	check(guide.current.hint.begins_with("B: construir"),"one wall is affordable before gathering full shelter cost")
+	check(small_stack==before_shelter,"shelter guide does not mutate resources")
 	var shelter: Array=[
 		{"cell":Vector2i(2,3),"kind":0,"turn":0,"level":0},
 		{"cell":Vector2i(1,3),"kind":0,"turn":3,"level":0}

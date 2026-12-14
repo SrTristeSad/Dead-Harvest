@@ -5,6 +5,7 @@ const ROOT := "res://assets/wildlife/"
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const STATE = preload("res://game/wildlife_state.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
+const BREEDING = preload("res://game/wildlife_breeding.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
 const LOOT = preload("res://game/loot.gd")
 const CORPSE_REACH := 3.0
@@ -24,6 +25,7 @@ var deferred: Array[Dictionary] = []
 var next_id: int = 1
 var initialized: bool = false
 var scan_left: float = 0.0
+var breeding_scan_left: float = 0.0
 
 func initial_population() -> void:
 	if initialized: return
@@ -55,6 +57,9 @@ func load_animal(entry: Dictionary) -> void:
 	actor.set("hp",int(entry.hp))
 	actor.set("incubation_left",float(entry.get("incubation",0.0)))
 	actor.set("hunt_rest",float(entry.get("hunt_rest",0.0)))
+	actor.set("growth_age",float(entry.get("growth_age",0.0)))
+	actor.set("gestation",float(entry.get("gestation",0.0)))
+	actor.set("breed_rest",float(entry.get("breed_rest",0.0)))
 	if bool(entry.dead):
 		actor.call("set_corpse",entry.remaining,float(entry.corpse_time),true)
 
@@ -137,6 +142,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	animal.corpse_size = shape.size
+	animal.body_collider = collider
 	animal.add_child(collider)
 	animal.attack_range = maxf(1.7,shape.size.z*0.55+0.85)
 	animal.animation = animal.find_animation(art)
@@ -183,12 +189,103 @@ func _physics_process(delta: float) -> void:
 	for i in range(animals.size()-1,-1,-1):
 		if not is_instance_valid(animals[i]) or animals[i].is_queued_for_deletion(): animals.remove_at(i)
 	if not is_instance_valid(world) or not is_instance_valid(world.player): return
+	breeding_scan_left-=delta
+	if breeding_scan_left<=0.0:
+		breeding_scan_left=2.0
+		update_breeding()
 	scan_left-=delta
 	if scan_left>0.0: return
 	scan_left=ECOLOGY.SCAN_SECONDS
 	var player_target: Node3D=world.player if not world.rules.living("local").is_empty() else null
 	for animal in animals:
 		if living_animal(animal): choose_target(animal,player_target)
+
+# Count deferred living records too; missing assets cannot bypass the caps.
+func population_counts() -> Vector2i:
+	var counts:=Vector2i.ZERO
+	for entry in record().animals:
+		if bool(entry.dead): continue
+		counts.y+=1
+		if entry.model in ["Cow","Bull"]: counts.x+=1
+	return counts
+
+func has_dependent(id: int) -> bool:
+	for animal in animals:
+		if is_instance_valid(animal) and not animal.is_queued_for_deletion() and int(animal.get("mother_id"))==id: return true
+	for entry in deferred:
+		if int(entry.mother_id)==id: return true
+	return false
+
+func healthy_for_breeding(animal: Node3D) -> bool:
+	return living_animal(animal) and not bool(animal.get("infected")) and float(animal.get("incubation_left"))<=0.0
+
+func update_breeding() -> void:
+	for animal in animals.duplicate():
+		if not healthy_for_breeding(animal): continue
+		if bool(animal.get("juvenile")) and float(animal.get("growth_age"))>=BREEDING.MATURITY_SECONDS:
+			try_mature(animal)
+	var counts: Vector2i=population_counts()
+	for cow in animals.duplicate():
+		if not healthy_for_breeding(cow) or bool(cow.get("juvenile")) or str(cow.get("model_id"))!="Cow": continue
+		if has_dependent(int(cow.get("wildlife_id"))): continue
+		if counts.x>=BREEDING.MAX_CATTLE or counts.y>=BREEDING.MAX_LIVING or animals.size()+deferred.size()>=STATE.MAX_ANIMALS: continue
+		var progress: float=float(cow.get("gestation"))
+		if progress>=BREEDING.GESTATION_SECONDS:
+			if try_birth(cow):
+				counts+=Vector2i.ONE
+			continue
+		if progress>0.0 or float(cow.get("breed_rest"))>0.0 or is_instance_valid(cow.get("target")): continue
+		var cow_record: Dictionary=cow.call("save_record")
+		for bull in animals:
+			if bull==cow or not healthy_for_breeding(bull) or str(bull.get("model_id"))!="Bull" or bool(bull.get("juvenile")) or is_instance_valid(bull.get("target")): continue
+			var bull_record: Dictionary=bull.call("save_record")
+			if BREEDING.can_conceive(cow_record,bull_record,false,cow.global_position.distance_to(bull.global_position),counts.x,counts.y) and world.clear_shot(cow,bull):
+				cow.set("gestation",0.01)
+				break
+
+func try_mature(animal: Node3D) -> bool:
+	var model: String=str(animal.get("model_id"))
+	var height: float=STATE.height_for(model,false)
+	var old_height: float=float(animal.get("body_height"))
+	if old_height<=0.0 or height<=old_height: return false
+	# Check room for the larger body before changing the existing actor.
+	var size: Vector3=animal.get("corpse_size")
+	var shape:=BoxShape3D.new()
+	shape.size=size*(height/old_height)
+	shape.size.y=maxf(0.1,shape.size.y-0.25)
+	var query:=PhysicsShapeQueryParameters3D.new()
+	query.shape=shape
+	query.transform=Transform3D(animal.global_basis,animal.global_position+Vector3.UP*((height-old_height)*0.5+0.1))
+	query.collision_mask=1|2|4|8
+	query.exclude=[animal.get_rid()]
+	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return false
+	return bool(animal.call("mature",height,STATE.max_health(model,false)))
+
+func try_birth(cow: Node3D) -> bool:
+	# Birth only on dry, unobstructed ground near the mother, never through a wall.
+	if is_instance_valid(cow.get("target")): return false
+	for i in range(8):
+		var angle: float=float(i)*TAU/8.0
+		var point: Vector3=cow.global_position+Vector3(cos(angle)*3.0,0.0,sin(angle)*3.0)
+		point=world.terrain.grounded(point)
+		if not world.landscape_open(point,0.7) or not world.spawn_is_clear(point,0.7): continue
+		var clear: bool=true
+		for other in animals:
+			if is_instance_valid(other) and other.global_position.distance_to(point)<1.8:
+				clear=false
+				break
+		if not clear: continue
+		var origin: Vector3=cow.global_position
+		var query:=PhysicsRayQueryParameters3D.create(origin,point+Vector3.UP*0.6,1|4|8,[cow.get_rid()])
+		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
+		var id: int=next_id
+		next_id+=1
+		load_animal(STATE.make_record(id,BREEDING.calf_model(id),false,point,true,int(cow.get("wildlife_id"))))
+		cow.set("gestation",0.0)
+		cow.set("breed_rest",BREEDING.REST_SECONDS)
+		link_families()
+		return true
+	return false
 
 func choose_target(animal: Node3D, player_target: Node3D) -> void:
 	var radius: float=float(animal.get("detection_radius"))

@@ -5,6 +5,11 @@ signal died(animal: Node3D)
 const POLICY = preload("res://game/wildlife_policy.gd")
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
+const BREEDING = preload("res://game/wildlife_breeding.gd")
+var growth_age: float = 0.0
+var gestation: float = 0.0
+var breed_rest: float = 0.0
+var body_collider: CollisionShape3D
 signal infection_changed(animal: Node3D)
 var incubation_left: float = 0.0
 var hunt_rest: float = 0.0
@@ -82,6 +87,8 @@ func become_infected() -> void:
 	infected=true
 	incubation_left=0.0
 	hunt_rest=0.0
+	gestation=0.0
+	breed_rest=0.0
 	infection_changed.emit(self)
 
 func tick_ecology(delta: float) -> void:
@@ -90,9 +97,50 @@ func tick_ecology(delta: float) -> void:
 		incubation_left=maxf(0.0,incubation_left-delta)
 		if incubation_left<=0.0: become_infected()
 
+func tick_breeding(delta: float) -> void:
+	if dead or infected: return
+	breed_rest=maxf(0.0,breed_rest-delta)
+	if incubation_left>0.0:
+		gestation=0.0
+		return
+	if juvenile:
+		growth_age=BREEDING.tick_progress(growth_age,delta,BREEDING.MATURITY_SECONDS)
+	elif gestation>0.0:
+		gestation=BREEDING.tick_progress(gestation,delta,BREEDING.GESTATION_SECONDS)
+
+func mature(height: float, max_health: int) -> bool:
+	if dead or infected or not juvenile or growth_age<BREEDING.MATURITY_SECONDS or height<=body_height: return false
+	var ratio: float=height/body_height
+	var old_mother: Node3D=mother
+	if is_instance_valid(old_mother) and old_mother.get("calf")==self: old_mother.set("calf",null)
+	mother=null
+	mother_id=0
+	juvenile=false
+	growth_age=0.0
+	gestation=0.0
+	breed_rest=BREEDING.REST_SECONDS if model_id=="Cow" else 0.0
+	if is_instance_valid(visual_root):
+		visual_root.scale*=ratio
+		visual_root.position.y=-height*0.5
+	if is_instance_valid(body_collider) and body_collider.shape is BoxShape3D:
+		var new_shape: BoxShape3D=body_collider.shape.duplicate() as BoxShape3D
+		new_shape.size*=ratio
+		body_collider.shape=new_shape
+		corpse_size=new_shape.size
+	global_position.y+=(height-body_height)*0.5
+	body_height=height
+	# Preserve the fraction of health rather than healing injuries at maturity.
+	hp=clampi(roundi(float(hp)*float(max_health)/30.0),1,max_health)
+	walk_speed=1.3
+	run_speed=4.0
+	attack_damage=roundi(7.0+height*6.0)
+	attack_range=maxf(1.7,corpse_size.z*0.55+0.85)
+	return true
+
 func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false) -> void:
 	if dead or amount<=0: return
 	incubation_left=ECOLOGY.bite_incubation(incubation_left,infected,infectious)
+	if incubation_left>0.0: gestation=0.0
 	hp=maxi(0,hp-amount)
 	provoked=8.0
 	if available(attacker):
@@ -109,6 +157,9 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 	dead=true
 	incubation_left=0.0
 	hunt_rest=0.0
+	gestation=0.0
+	breed_rest=0.0
+	growth_age=0.0
 	harvest_remaining=remaining.duplicate(true)
 	corpse_ground=global_position-Vector3.UP*body_height*0.5
 	corpse_time=seconds
@@ -124,7 +175,7 @@ func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> 
 
 func save_record() -> Dictionary:
 	var at: Vector3=corpse_ground if dead else global_position-Vector3.UP*body_height*0.5
-	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest}
+	return {"id":wildlife_id,"model":model_id,"infected":infected,"juvenile":juvenile,"at":at,"yaw":rotation.y,"hp":hp,"mother_id":mother_id,"dead":dead,"corpse_time":maxf(0.0,corpse_time) if dead else 0.0,"remaining":harvest_remaining.duplicate(true) if dead else {},"incubation":incubation_left,"hunt_rest":hunt_rest,"growth_age":growth_age,"gestation":gestation,"breed_rest":breed_rest}
 
 
 func _physics_process(delta: float) -> void:
@@ -133,6 +184,7 @@ func _physics_process(delta: float) -> void:
 		if corpse_time <= 0.0: queue_free()
 		return
 	tick_ecology(delta)
+	tick_breeding(delta)
 	attack_clock = maxf(0.0, attack_clock - delta)
 	provoked = maxf(0.0, provoked - delta)
 	var target_valid: bool = available(target)

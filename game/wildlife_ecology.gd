@@ -7,7 +7,7 @@ const SCAN_SECONDS := 0.35
 const CALF_DEFENSE_RADIUS := 5.0
 
 static func wolf_prey(kind: String, young: bool) -> bool:
-	return kind in ["deer","alpaca"] or (kind=="cow" and young)
+	return kind in ["deer","alpaca"] or (kind in ["cow","bull"] and young)
 
 static func relation(kind: String, sick: bool, young: bool, other_kind: String, other_sick: bool, other_young: bool, resting: bool=false) -> int:
 	if sick:

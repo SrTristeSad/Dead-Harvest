@@ -2,6 +2,7 @@ extends RefCounted
 ## Optional versioned save block, with a whitelist of original models.
 const HARVEST = preload("res://game/wildlife_harvest.gd")
 const ECOLOGY = preload("res://game/wildlife_ecology.gd")
+const BREEDING = preload("res://game/wildlife_breeding.gd")
 const MAX_ANIMALS := 128
 const MODELS := {
 	"Deer":["deer",1.25], "Stag":["deer",1.55], "Wolf":["wolf",0.85],
@@ -12,13 +13,13 @@ const MODELS := {
 
 static func height_for(model: String, juvenile: bool) -> float:
 	if not MODELS.has(model): return 0.0
-	return 0.75 if juvenile and model=="Cow" else float(MODELS[model][1])
+	return 0.75 if juvenile and model in ["Cow","Bull"] else float(MODELS[model][1])
 
 static func max_health(model: String, juvenile: bool) -> int:
 	return 30 if juvenile else roundi(45.0+height_for(model,false)*25.0)
 
 static func make_record(id: int, model: String, infected: bool, at: Vector3, juvenile: bool=false, mother_id: int=0) -> Dictionary:
-	return {"id":id,"model":model,"infected":infected,"juvenile":juvenile,"at":at,"yaw":0.0,"hp":max_health(model,juvenile),"mother_id":mother_id,"dead":false,"corpse_time":0.0,"remaining":{},"incubation":0.0,"hunt_rest":0.0}
+	return {"id":id,"model":model,"infected":infected,"juvenile":juvenile,"at":at,"yaw":0.0,"hp":max_health(model,juvenile),"mother_id":mother_id,"dead":false,"corpse_time":0.0,"remaining":{},"incubation":0.0,"hunt_rest":0.0,"growth_age":0.0,"gestation":0.0,"breed_rest":0.0}
 
 static func finite_number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
@@ -39,7 +40,7 @@ static func valid(value: Variant) -> bool:
 		if not model is String or not MODELS.has(model): return false
 		for key in ["infected","juvenile","dead"]:
 			if not item.get(key) is bool: return false
-		if item.juvenile and model!="Cow": return false
+		if item.juvenile and model not in ["Cow","Bull"]: return false
 		var at: Variant=item.get("at")
 		if not at is Vector3 or not at.is_finite(): return false
 		if not finite_number(item.get("yaw")) or not finite_number(item.get("corpse_time")): return false
@@ -55,6 +56,15 @@ static func valid(value: Variant) -> bool:
 		var rest: float=float(item.get("hunt_rest",0.0))
 		if incubation<0.0 or incubation>ECOLOGY.INCUBATION_SECONDS or rest<0.0 or rest>ECOLOGY.HUNT_REST_SECONDS: return false
 		if (item.infected or item.dead) and (incubation>0.0 or rest>0.0): return false
+		for key in ["growth_age","gestation","breed_rest"]:
+			if not finite_number(item.get(key,0.0)): return false
+		var age: float=float(item.get("growth_age",0.0))
+		var gestation: float=float(item.get("gestation",0.0))
+		var breed_rest: float=float(item.get("breed_rest",0.0))
+		if age<0.0 or age>BREEDING.MATURITY_SECONDS or gestation<0.0 or gestation>BREEDING.GESTATION_SECONDS or breed_rest<0.0 or breed_rest>BREEDING.REST_SECONDS: return false
+		if (not item.juvenile or item.dead) and age>0.0: return false
+		if (item.juvenile or model!="Cow" or item.infected or item.dead) and (gestation>0.0 or breed_rest>0.0): return false
+		if gestation>0.0 and (incubation>0.0 or breed_rest>0.0): return false
 		var seconds: float=float(item.corpse_time)
 		if item.dead:
 			if seconds<=0.0 or seconds>HARVEST.CORPSE_SECONDS: return false

@@ -2,6 +2,7 @@ extends SceneTree
 const APPEARANCE = preload("res://game/zombie_appearance.gd")
 const MOTION = preload("res://game/zombie_motion.gd")
 const WEAPON = preload("res://game/weapon_motion.gd")
+const UPGRADE = preload("res://game/visual_upgrade.gd")
 var checks: int=0
 var failures: int=0
 func check(ok: bool,label: String) -> void:
@@ -75,6 +76,46 @@ func run() -> void:
 		motion.attack("runner",0.26,0.65)
 		check(motion.state=="death","death cannot be interrupted")
 		model.free()
+	# New art can be installed separately. The old models remain functional
+	# until imported resources pass the same animation compatibility contract.
+	var candidates: Dictionary={}
+	for kind in UPGRADE.ZOMBIES:
+		var location := Vector3(14,0,27)
+		check(UPGRADE.zombie_path(kind,location)==UPGRADE.zombie_path(kind,location),"new appearance choice deterministic")
+		for file in UPGRADE.ZOMBIES[kind]: candidates[str(file)]=true
+	check(candidates.size()==8,"eight new infected outfits configured")
+	var imported: int=0
+	for file in candidates:
+		var path: String=UPGRADE.CHAR_ROOT+str(file)+".glb"
+		if not ResourceLoader.exists(path): continue
+		var model: Node3D=load(path).instantiate()
+		root.add_child(model)
+		check(UPGRADE.has_zombie_clips(model),"new infected has all required clips: "+str(file))
+		check(not model.find_children("*","MeshInstance3D",true,false).is_empty(),"new infected has skinned geometry")
+		imported+=1
+		model.free()
+	print("Optional upgraded infected imported: ",imported,"/8")
+	check(UPGRADE.car_path(2).ends_with("/pickup.fbx") and UPGRADE.car_path(3).is_empty(),"saved car index compatibility")
+	var vehicle := Node3D.new()
+	root.add_child(vehicle)
+	var model_root := Node3D.new()
+	vehicle.add_child(model_root)
+	for end in ["front","rear"]:
+		for side in [-1.0,1.0]:
+			var wheel := MeshInstance3D.new()
+			wheel.name="test_wheel_"+end+("_left" if side>0.0 else "_right")
+			var shape := BoxMesh.new()
+			shape.size=Vector3(0.2,0.6,0.6)
+			wheel.mesh=shape
+			model_root.add_child(wheel)
+			wheel.position=Vector3(side,0.3,-1.2 if end=="front" else 1.2)
+	var wheels: Array[Node3D]=UPGRADE.vehicle_wheels(vehicle)
+	check(wheels.size()==4,"vehicle wheels recognized without prefix dependency")
+	check(UPGRADE.normalize_vehicle_facing(vehicle,wheels),"vehicle facing normalized")
+	for wheel in wheels:
+		if "front" in str(wheel.name): check(vehicle.to_local(wheel.global_position).z>0.0,"front wheels point in game forward direction")
+	check(is_equal_approx(UPGRADE.wheel_radius(vehicle,wheels),0.3),"radius derived from model bounds")
+	vehicle.free()
 	check(is_zero_approx(WEAPON.landing_impulse(2.0)) and WEAPON.landing_impulse(12.0)==1.0,"landing bounds")
 	var neutral: Dictionary=WEAPON.travel_pose(0,0,0,0)
 	var sprint: Dictionary=WEAPON.travel_pose(1,0,0,0)

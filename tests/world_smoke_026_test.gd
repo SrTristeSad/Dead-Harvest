@@ -118,6 +118,41 @@ func run() -> void:
 
 	# Use real station UI authorization and recipes, with fixture materials.
 	var player_state: Dictionary = world.rules.players["local"]
+	var original_player: Dictionary=player_state.duplicate(true)
+	player_state.wood=8
+	world.RULES.CARRY.sync(player_state)
+	world.refresh()
+	var inventory_key := InputEventKey.new()
+	inventory_key.keycode=KEY_E
+	inventory_key.pressed=true
+	world._input(inventory_key)
+	check(world.inventory.opened and not world.survival.market_open,"E opens integrated inventory without backpack")
+	var craft_panel=world.inventory.inventory_craft
+	check(is_instance_valid(craft_panel) and craft_panel.ingredients.size()==4,"actual 2x2 fabrication area")
+	check(world.RULES.CARRY.capacity(player_state)==2 and world.RULES.CARRY.pack_tier(player_state)==0,"fabrication does not require backpack")
+	craft_panel.fill_ingredients()
+	check(not craft_panel.action.disabled,"wooden pick recipe ready despite full hands")
+	var before_wood: int=int(player_state.wood)
+	world.inventory.close()
+	check(player_state.wood==before_wood and craft_panel.reserved.is_empty(),"closing fabrication releases virtual ingredients without loss")
+	world.inventory.open()
+	craft_panel.fill_ingredients()
+	var original_crates: int=world.loot_crates.size()
+	var original_tools: int=world.rules.tool_items("local").size()
+	craft_panel.execute_selected()
+	check(player_state.wood==4,"craft consumes exact four wood")
+	check(world.rules.tool_items("local").size()==original_tools,"full hands do not grant invisible equipment")
+	check(world.loot_crates.size()==original_crates+1,"crafted overflow creates collectible ground item")
+	if world.loot_crates.size()>original_crates:
+		var crafted_crate: Node3D=world.loot_crates.back()
+		var crafted_payload: Dictionary=crafted_crate.get_meta("loot")
+		check(crafted_payload.get("equipment",{})=={"kind":"pick","tier":0,"wear":0},"ground item contains exact crafted pickaxe")
+		check(float(crafted_crate.get_meta("expiry"))==0.0,"crafted overflow does not expire")
+		world.discard_loot(crafted_crate)
+	world.inventory.close()
+	player_state.clear()
+	player_state.merge(original_player,true)
+	world.refresh()
 	world.rules.gain(player_state, 500, 0)
 	# Current survival begins with one axe and two physical slots. Prepare
 	# a legitimately expanded inventory before injecting advanced fixtures.
@@ -142,20 +177,17 @@ func run() -> void:
 	world.rules.spend_skill("local", "reload")
 	world.player.camera.look_at(world.player.camera.global_position+Vector3(0,1,-0.1),Vector3.UP)
 	check(not world.execute_contextual_interaction(),"right click without target leaves aim available")
-	var inventory_key := InputEventKey.new()
-	inventory_key.keycode=KEY_E
-	inventory_key.pressed=true
 	world._input(inventory_key)
-	check(world.inventory.opened and world.inventory.buttons.basic_craft.visible,"E opens backpack with recipes")
+	check(world.inventory.opened and world.inventory.buttons.basic_craft.visible,"E opens inventory with recipes")
 	world.inventory.open_basic_craft()
-	check(world.survival.active_shop=="craft" and not world.inventory.opened,"recipes accessible from backpack")
-	world.survival.return_to_backpack()
-	check(world.inventory.opened and not world.survival.market_open,"recipes return to backpack")
-	world.inventory.open_basic_craft()
-	check(world.survival.active_shop=="craft","recipe catalogue reopens")
-	check(is_instance_valid(world.survival.craft_panel) and world.survival.craft_panel.grid.columns==4,"crafting uses visual grid")
-	check(world.survival.craft_panel.cards.has("place_bench") and world.survival.craft_panel.cards.has("place_chest"),"bench and chest available in basic craft")
-	world.survival.trade("place_bench")
+	check(world.inventory.opened and not world.survival.market_open,"recipes stay in inventory")
+	var bench_recipe: int=-1
+	for i in range(craft_panel.recipes.size()):
+		if craft_panel.recipes[i].id=="place_bench": bench_recipe=i
+	check(bench_recipe>=0,"bench available in basic craft")
+	craft_panel.choose_recipe(bench_recipe)
+	craft_panel.fill_ingredients()
+	craft_panel.execute_selected()
 	check(world.furniture_placement_active() and player_state.wood==48,"placement mode does not charge")
 	world.survival.furniture.cancel_placement()
 	check(not world.furniture_placement_active() and player_state.wood==48,"cancel is free")

@@ -817,6 +817,10 @@ func apply_reticle_settings() -> void:
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
 	if furniture_placement_active():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Q:
+			survival.furniture.placement_turn=posmod(survival.furniture.placement_turn+(-1 if event.shift_pressed else 1),4)
+			get_viewport().set_input_as_handled()
+			return
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_E]:
 			survival.furniture.cancel_placement()
 			get_viewport().set_input_as_handled()

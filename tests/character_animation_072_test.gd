@@ -85,6 +85,12 @@ func run() -> void:
 		for file in UPGRADE.ZOMBIES[kind]: candidates[str(file)]=true
 	check(candidates.size()==8,"eight new infected outfits configured")
 	var pack_installed: bool=FileAccess.file_exists("res://assets/visual_upgrade/manifest.json")
+	check(UPGRADE.expected_asset_paths().size()==13,"all manifest models enumerated once")
+	if pack_installed:
+		var errors: PackedStringArray=UPGRADE.manifest_errors()
+		check(errors.is_empty(),"installed asset hashes and sizes: "+", ".join(errors))
+	else:
+		check(not UPGRADE.manifest_errors().is_empty(),"missing pack reported by explicit validation")
 	var imported: int=0
 	for file in candidates:
 		var path: String=UPGRADE.CHAR_ROOT+str(file)+".glb"
@@ -136,6 +142,29 @@ func run() -> void:
 		pivots[i].rotate_x(0.8)
 		check(UPGRADE.wheel_center(vehicle,wheels[i]).is_equal_approx(centers[i]),"rotation retains tire center")
 	vehicle.free()
+	var painter := UPGRADE.new()
+	var car_art := Node3D.new()
+	root.add_child(car_art)
+	var original_paint := StandardMaterial3D.new()
+	original_paint.resource_name="body dark yellow"
+	original_paint.albedo_color=Color.YELLOW
+	var glass := StandardMaterial3D.new()
+	glass.resource_name="windows"
+	glass.albedo_color=Color("304050")
+	for i in range(3):
+		var part := MeshInstance3D.new()
+		var shape := BoxMesh.new()
+		shape.material=glass if i==2 else original_paint
+		part.mesh=shape
+		car_art.add_child(part)
+	check(UPGRADE.paint_index(0,0)!=UPGRADE.paint_index(1,0),"different cars receive different paint")
+	check(UPGRADE.paint_index(12,1)==UPGRADE.paint_index(12,1),"paint stable for saved ordinal")
+	check(painter.finish_car(car_art,2)==2,"only body paint modified")
+	var painted: StandardMaterial3D=car_art.get_child(0).get_active_material(0)
+	check(painted!=original_paint and painted.albedo_color==UPGRADE.PAINTS[2],"muted color applied privately")
+	check(car_art.get_child(1).get_active_material(0)==painted,"matching paint materials reused")
+	check(car_art.get_child(2).get_active_material(0)==glass and original_paint.albedo_color==Color.YELLOW,"glass and source unchanged")
+	car_art.free()
 	# When the ZIP is installed, test the real imported models rather than
 	# treating missing resources as a successful optional fallback.
 	if pack_installed:
@@ -150,6 +179,7 @@ func run() -> void:
 			var actual_wheels: Array[Node3D]=UPGRADE.vehicle_wheels(art)
 			check(actual_wheels.size()==4,"real FBX has four separate wheels")
 			check(UPGRADE.normalize_vehicle_facing(art,actual_wheels),"real FBX facing valid")
+			check(painter.finish_car(art,i)>0,"real FBX named finish materials available")
 			if actual_wheels.size()==4:
 				check(UPGRADE.wheel_pivots(art,actual_wheels).size()==4,"real FBX axle pivots")
 			art.free()

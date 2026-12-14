@@ -47,6 +47,25 @@ func run() -> void:
 	await physics_frame
 	world.discard_loot(a)
 	world.discard_loot(b)
+	# Permanent crafted/manual items are non-solid and use lower aim bounds.
+	var drop: Node3D=world.spawn_loot_crate(Vector3(0,0,-1.3),{"equipment":{"kind":"pick","tier":0,"wear":0}},0.0)
+	check(world.loose_drop(drop),"permanent manual drop classified as loose")
+	check(is_instance_valid(drop.get_node_or_null("LooseDropArt")),"pickaxe rendered directly on ground")
+	check(not drop.find_children("*","MeshInstance3D",true,false).is_empty(),"loose tool has visible geometry")
+	check(drop.find_children("*","Label3D",true,false).is_empty(),"no floating names on loose items")
+	check(drop.find_children("*","CollisionShape3D",true,false).is_empty(),"loose items are non-solid")
+	look_at_point(world,drop.global_position+Vector3.UP*0.13)
+	await physics_frame
+	await physics_frame
+	check(world.local_interaction_target().get("node")==drop,"lower item can be aimed at")
+	world.refresh_interaction_hint()
+	check(world.interaction_hint.text.contains("Item no chão"),"contextual prompt identifies loose item")
+	look_at_point(world,drop.global_position+Vector3.UP*0.52)
+	check(world.local_interaction_target().get("node")!=drop,"no hovering pickup hitbox above loose item")
+	drop.set_meta("loot",{"food":1})
+	world.refresh_loot_vest(drop)
+	check(is_instance_valid(drop.get_node_or_null("LooseDropArt")) and not drop.find_children("*","MeshInstance3D",true,false).is_empty(),"partially collected drop redraws remaining resource")
+	world.discard_loot(drop)
 	var car := Node3D.new()
 	world.add_child(car)
 	car.position=Vector3(0,0,-3)

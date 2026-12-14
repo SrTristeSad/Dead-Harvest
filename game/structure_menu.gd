@@ -15,6 +15,7 @@ var demolition: Button
 var confirmation: HBoxContainer
 var confirm_button: Button
 var confirm_pending: bool=false
+var refresh_left: float=0.0
 
 func setup(w) -> void:
 	world=w
@@ -84,7 +85,7 @@ func make_button(parent: Control,content: String) -> Button:
 	return result
 
 func valid_target() -> bool:
-	return is_instance_valid(target) and not target.is_queued_for_deletion() and target in world.build_pieces and target.builder_id=="local" and not world.rules.living("local").is_empty() and world.maintenance_distance(world.player,target)<=BUILD.MAINTENANCE_REACH
+	return is_instance_valid(world.player) and not is_instance_valid(world.player.car) and not world.player.swimming and not world.player.aquatic.underwater and is_instance_valid(target) and not target.is_queued_for_deletion() and target in world.build_pieces and target.builder_id=="local" and not world.rules.living("local").is_empty() and world.maintenance_distance(world.player,target)<=BUILD.MAINTENANCE_REACH
 
 func open(piece: Node3D) -> bool:
 	if opened or not is_instance_valid(world.player) or world.player.swimming or world.player.aquatic.underwater or is_instance_valid(world.player.car) or world.gameplay_ui_open(): return false
@@ -115,6 +116,16 @@ func close() -> void:
 		world.player.right_interaction_consumed=true
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
+# Recheck dynamic conditions without rebuilding strings every physics frame.
+func tick(dt: float) -> void:
+	if not valid_target():
+		close()
+		return
+	refresh_left-=dt
+	if refresh_left<=0.0:
+		refresh_left=0.25
+		refresh()
+
 func refresh() -> void:
 	if not opened: return
 	if not valid_target():
@@ -139,7 +150,9 @@ func refresh() -> void:
 			if int(state.get(resource,0))<int(cost[resource]): b.disabled=true
 		b.tooltip_text="Custo total da troca; não reembolsa o material anterior."
 	var error: String=world.demolition_error(target)
-	demolition.text="Desmontar • recuperar "+BUILD.resource_text(BUILD.dismantle_yield(kind,material,target.hp))
+	var recovery: String=BUILD.resource_text(BUILD.dismantle_yield(kind,material,target.hp))
+	demolition.text="Desmontar • recuperar "+recovery
+	confirm_button.text="Confirmar • "+recovery
 	demolition.disabled=not error.is_empty()
 	confirm_button.disabled=demolition.disabled
 	status.text=error if not error.is_empty() else "Excedentes ficam no chão. A troca de material não recupera o material anterior."

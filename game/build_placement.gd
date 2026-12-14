@@ -28,20 +28,15 @@ static func snap_on_slab(point: Vector3,kind: int,turn: int,level: int,slab_cell
 	if kind==4 and level==surface: return slab_cell
 	return BUILD.snap_cell(point,kind,turn)
 
-static func costs(kind: int) -> Dictionary:
-	var result: Dictionary={"wood":BUILD.COSTS[kind]}
-	var iron: int=BUILD.iron_cost(kind)
-	if iron>0: result.iron=iron
-	if kind==8: result.copper=4
-	return result
+static func costs(kind: int,material: int=0) -> Dictionary:
+	return BUILD.material_costs(kind,material)
 
-static func material_text(kind: int,state: Dictionary) -> String:
+static func material_text(kind: int,state: Dictionary,material: int=0) -> String:
 	var parts := PackedStringArray()
-	var required: Dictionary=costs(kind)
-	for i in range(3):
-		var key: String=["wood","iron","copper"][i]
-		if not required.has(key): continue
-		parts.append("%s %d/%d" % [NAMES[i],maxi(0,int(state.get(key,0))),int(required[key])])
+	var required: Dictionary=costs(kind,material)
+	var labels := {"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre"}
+	for key in required:
+		parts.append("%s %d/%d" % [labels[key],maxi(0,int(state.get(key,0))),int(required[key])])
 	return " | ".join(parts)
 
 static func support_text(kind: int,level: int,walls: int,has_slab: bool) -> String:
@@ -50,12 +45,12 @@ static func support_text(kind: int,level: int,walls: int,has_slab: bool) -> Stri
 	if level>0: return "Apoio: piso presente" if has_slab else "Apoio: precisa de piso neste andar"
 	return ""
 
-static func preview_text(kind: int,level: int,state: Dictionary,walls: int,has_slab: bool,error: String) -> String:
-	var lines := PackedStringArray(["%s • andar %d" % [BUILD.NAMES[kind],level+1],material_text(kind,state)])
+static func preview_text(kind: int,level: int,state: Dictionary,walls: int,has_slab: bool,error: String,material: int=0) -> String:
+	var lines := PackedStringArray(["%s • %s • andar %d" % [BUILD.NAMES[kind],BUILD.MATERIAL_NAMES[material],level+1],material_text(kind,state,material)])
 	var support: String=support_text(kind,level,walls,has_slab)
 	if not support.is_empty(): lines.append(support)
 	lines.append("Clique para construir" if error.is_empty() else "Não pode construir: "+error)
-	lines.append("V/Shift+V peça • Q girar • Z/X andar • B sair")
+	lines.append("Botão direito: peças • Q girar • Esc sair")
 	return "\n".join(lines)
 
 static func rectangle(rect: Rect2,y: float) -> PackedVector3Array:

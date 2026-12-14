@@ -16,15 +16,22 @@ func setup(controller) -> void:
 	add_theme_constant_override("separation",5)
 	var header := HBoxContainer.new()
 	add_child(header)
-	label_for(header,"FABRICAÇÃO 2 × 2",17)
+	var heading: Label=label_for(header,"FABRICAÇÃO 2 × 2",17)
+	heading.autowrap_mode=TextServer.AUTOWRAP_OFF
+	heading.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	picker=OptionButton.new()
 	picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	picker.custom_minimum_size.y=34
+	picker.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	picker.clip_text=true
 	header.add_child(picker)
 	for item in recipes:
-		picker.add_icon_item(texture_for(str(item.icon)),str(item.title))
+		picker.add_item(str(item.title))
 	picker.item_selected.connect(choose_recipe)
 	var fill := Button.new()
 	fill.text="Preencher"
+	fill.custom_minimum_size=Vector2(100,34)
+	fill.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	fill.pressed.connect(fill_ingredients)
 	header.add_child(fill)
 	var line := HBoxContainer.new()
@@ -39,7 +46,7 @@ func setup(controller) -> void:
 		var cell := CELL.new()
 		cell.panel=self
 		cell.ingredient_index=i
-		cell.custom_minimum_size=Vector2(124,66)
+		cell.custom_minimum_size=Vector2(120,62)
 		cell.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		cell.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		cell.add_theme_constant_override("icon_max_width",24)
@@ -48,9 +55,11 @@ func setup(controller) -> void:
 		squares.add_child(cell)
 		ingredients.append(cell)
 	var arrow := label_for(line,"→",26)
+	arrow.autowrap_mode=TextServer.AUTOWRAP_OFF
+	arrow.custom_minimum_size.x=24
 	arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	action=Button.new()
-	action.custom_minimum_size=Vector2(158,136)
+	action.custom_minimum_size=Vector2(156,128)
 	action.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	action.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 	action.add_theme_constant_override("icon_max_width",44)
@@ -58,10 +67,11 @@ func setup(controller) -> void:
 	line.add_child(action)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	column.custom_minimum_size.x=270
 	line.add_child(column)
 	status=label_for(column,"",14)
 	feedback=label_for(column,"",14)
-	label_for(column,"Arraste uma pilha para o componente indicado ou use Preencher. Botão direito limpa o quadrado. Clique no resultado para fabricar.",13)
+	label_for(column,"Arraste materiais ou use Preencher.\nBotão direito limpa. Clique no resultado.",13)
 	add_child(HSeparator.new())
 	var initial: int=0
 	for i in range(recipes.size()):

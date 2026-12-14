@@ -128,3 +128,21 @@ func configure_support(grip: Vector3) -> void:
 	left_hand.position=grip
 	left_hand.rotation=Vector3(-0.15,0.0,0.30)
 	link_arm(left_arm,left_cuff,grip+Vector3(-0.035,-0.025,0.025),Vector3(-0.22,-0.29,0.39))
+
+# Alternating reaches and pulls in camera space. No item or collision state.
+func apply_swim(phase: float,effort: float) -> void:
+	if equipment_key!="swim" or not is_instance_valid(right_hand): return
+	for side in [-1.0,1.0]:
+		var p: float=phase+(PI if side<0.0 else 0.0)
+		var reach: float=(sin(p)+1.0)*0.5
+		var sweep: float=0.08+0.10*effort
+		var wrist:=Vector3(side*(0.26+sweep*(1.0-reach)),-0.43+0.10*reach,-0.43-0.35*reach*effort)
+		var hand: Node3D=left_hand if side<0.0 else right_hand
+		var arm: MeshInstance3D=left_arm if side<0.0 else right_arm
+		var cuff: MeshInstance3D=left_cuff if side<0.0 else right_cuff
+		hand.position=wrist
+		hand.rotation=Vector3(-0.3-0.55*reach,side*0.2,side*0.18)
+		link_arm(arm,cuff,wrist+Vector3(side*0.03,-0.025,0.045),Vector3(side*0.37,-0.66,0.03))
+		hand.show()
+		arm.show()
+		cuff.show()

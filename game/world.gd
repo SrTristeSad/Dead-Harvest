@@ -1756,6 +1756,12 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		if alternate: survival.furniture.open_vehicle()
 		else: toggle_car()
 		return true
+	if kind=="site_door":
+		if float(target.distance)>BUILD.MAINTENANCE_REACH: message("Aproxime-se da porta")
+		else:
+			message(target.node.toggle())
+			refresh()
+		return true
 	if kind=="furniture":
 		if float(target.distance)>5.0:
 			message("Aproxime-se do móvel")
@@ -1880,6 +1886,7 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 	var body: Node3D=hit.collider
 	if body in build_pieces: return {"kind":"piece","node":body,"distance":best,"hit":hit}
 	if body.has_meta("furniture_index"): return {"kind":"furniture","node":body,"distance":best,"hit":hit}
+	if body.has_meta("site_door"): return {"kind":"site_door","node":body.get_meta("site_door"),"distance":best,"hit":hit}
 	var parent := body.get_parent()
 	if parent in cars and parent.get_meta("parked_body",null)==body:
 		return {"kind":"vehicle","node":parent,"distance":best,"hit":hit}
@@ -1936,6 +1943,11 @@ func refresh_interaction_hint() -> void:
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
 			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / abastecer"
+		return
+	if target.get("kind")=="site_door":
+		if float(target.distance)<=BUILD.MAINTENANCE_REACH:
+			highlight_candidate=target.node
+			interaction_hint.text="Porta | Botão direito: "+("fechar" if target.node.open else "abrir")
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):
 		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
@@ -2678,7 +2690,9 @@ func hurt_competitor(id: String, amount: int, killer: String = "") -> void:
 func rebuild_navigation() -> void:
 	navigation_dirty=false
 	var obstacles: Array=building_bounds.duplicate()
-	if is_instance_valid(survival): obstacles.append_array(survival.furniture.bounds())
+	if is_instance_valid(survival):
+		obstacles.append_array(survival.furniture.bounds())
+		obstacles.append_array(survival.settlement.door_bounds())
 	for deposit in deposits:
 		if is_instance_valid(deposit): obstacles.append(Rect2(Vector2(deposit.position.x-0.65,deposit.position.z-0.65),Vector2(1.3,1.3)))
 	for piece in build_pieces:

@@ -8,7 +8,7 @@ const CONCRETE := 3
 static var materials: Dictionary={}
 
 static func material_for(tint: Color, finish: int) -> ShaderMaterial:
-	var key := Vector2i(tint.to_rgba32(),finish)
+	var key: String="%s:%d" % [tint.to_html(),finish]
 	if materials.has(key): return materials[key]
 	var mat := ShaderMaterial.new()
 	mat.shader=SHADER
@@ -32,7 +32,8 @@ static func gable(parent: Node3D, z: float, tint: Color) -> void:
 	var b := Vector3(4.15,2.8,z)
 	var c := Vector3(0,4.15,z)
 	for normal in [Vector3.FORWARD,Vector3.BACK]:
-		var points: Array[Vector3]=[a,b,c] if normal==Vector3.FORWARD else [b,a,c]
+		var points: Array[Vector3]=[a,b,c]
+		if normal==Vector3.BACK: points=[b,a,c]
 		for point in points:
 			st.set_normal(normal)
 			st.add_vertex(point)

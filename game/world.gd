@@ -305,6 +305,9 @@ var settings_menu
 const INVENTORY = preload("res://game/inventory_view.gd")
 const BUILD_MENU = preload("res://game/build_menu.gd")
 var build_menu: BUILD_MENU
+const STRUCTURE_MENU = preload("res://game/structure_menu.gd")
+var structure_menu: STRUCTURE_MENU
+var renovation_request: Array=[]
 var inventory
 var ground_cover: Node3D
 var terrain_surface_material: ShaderMaterial
@@ -797,7 +800,7 @@ func inventory_open() -> bool:
 	return is_instance_valid(inventory) and inventory.opened
 
 func gameplay_ui_open() -> bool:
-	return (is_instance_valid(build_menu) and build_menu.opened) or settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
+	return (is_instance_valid(structure_menu) and structure_menu.opened) or (is_instance_valid(build_menu) and build_menu.opened) or settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
 
 func open_settings() -> void:
 	if inventory_open(): inventory.close()
@@ -821,6 +824,13 @@ func apply_reticle_settings() -> void:
 
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
+	if is_instance_valid(structure_menu) and structure_menu.opened:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E,KEY_TAB,KEY_B]:
+			structure_menu.close()
+			get_viewport().set_input_as_handled()
+			if event.keycode in [KEY_E,KEY_TAB] and is_instance_valid(inventory): inventory.open()
+			elif event.keycode==KEY_B and is_instance_valid(build_menu): build_menu.open()
+		return
 	if started and is_instance_valid(player) and is_instance_valid(build_menu) and rules.survival_mode and not client_mode and not furniture_placement_active():
 		if build_menu.opened:
 			if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_B,KEY_E,KEY_TAB]:
@@ -1543,6 +1553,8 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		player.pose_epoch+=1
 		player.reset_aquatic()
 		if is_instance_valid(build_menu): build_menu.close(true)
+		if is_instance_valid(structure_menu): structure_menu.close()
+		renovation_request.clear()
 		player.tool_mode=true
 		player.build_mode=false
 		if is_instance_valid(inventory): inventory.apply_selected()
@@ -1878,12 +1890,18 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		var origin: Vector3=player.camera.global_position
 		var direction: Vector3=-player.camera.global_transform.basis.z
 		piece=near_open_gate(player,origin,direction,float(target.get("distance",BUILD.MAINTENANCE_REACH)))
+	if is_instance_valid(piece) and alternate and piece.builder_id=="local" and is_instance_valid(structure_menu):
+		if float(target.get("distance",BUILD.MAINTENANCE_REACH))>BUILD.MAINTENANCE_REACH or not structure_menu.open(piece): message("Aproxime-se da estrutura")
+		return true
 	if is_instance_valid(piece) and (piece.kind==6 or BUILD.is_door(int(piece.kind))):
 		if kind=="piece" and float(target.distance)>BUILD.MAINTENANCE_REACH:
 			message("Aproxime-se da porta")
 		else:
 			message(maintain_piece(player,"local",piece,"edit_piece"))
 			refresh()
+		return true
+	if kind=="piece" and is_instance_valid(piece) and piece.builder_id=="local" and not player.swimming and not player.aquatic.underwater and RULES.CARRY.selected_stack_kind(rules.living("local"))!="food" and is_instance_valid(structure_menu):
+		if float(target.distance)>BUILD.MAINTENANCE_REACH or not structure_menu.open(piece): message("Aproxime-se da estrutura")
 		return true
 	# Actual aimed doors, furniture and loot take precedence. Empty aim or
 	# ordinary terrain uses the item in the active hand, not an arbitrary stack.
@@ -1938,6 +1956,13 @@ func _physics_process(dt: float) -> void:
 		build_request.clear()
 		message(try_build_piece(player,"local",request[0],request[1],request[2],request[3],int(request[4]) if request.size()>4 else 0))
 		refresh()
+	if not renovation_request.is_empty():
+		var request: Array=renovation_request.duplicate()
+		renovation_request.clear()
+		if is_instance_valid(request[0]): message(maintain_piece(player,"local",request[0],str(request[1])))
+		else: message("Peça indisponível")
+		refresh()
+	if is_instance_valid(structure_menu) and structure_menu.opened: structure_menu.refresh()
 	if not maintenance_request.is_empty():
 		var command := maintenance_request
 		maintenance_request=""
@@ -2092,6 +2117,8 @@ func refresh_interaction_hint() -> void:
 				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
 				elif piece.gate_open: interaction_hint.text+=" | Botão direito fechar"
 				else: interaction_hint.text+=" | Botão direito abrir | Shift+G trancar"
+			if is_instance_valid(structure_menu):
+				interaction_hint.text+="\nShift + botão direito: reformar" if (piece.kind==6 or BUILD.is_door(piece.kind) or RULES.CARRY.selected_stack_kind(rules.living("local"))=="food") else "\nBotão direito: reformar"
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d %s)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST,BUILD.repair_label(piece.kind,piece.material_kind)]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
@@ -2520,6 +2547,9 @@ func make_hud() -> void:
 		build_menu=BUILD_MENU.new()
 		add_child(build_menu)
 		build_menu.setup(self)
+		structure_menu=STRUCTURE_MENU.new()
+		add_child(structure_menu)
+		structure_menu.setup(self)
 func make_starter_panel(overlay: Control,style: StyleBoxFlat) -> void:
 	starter_panel=PanelContainer.new()
 	overlay.add_child(starter_panel)

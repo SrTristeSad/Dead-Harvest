@@ -1,6 +1,12 @@
+# Dead Harvest 0.89 — Atualização visual
+
+**0.89:** integração opcional de oito infectados modulares, três veículos RGS Dev e prévia 3D do sobrevivente no inventário. Os binários CC0 preparados estão em um pacote externo; extraia-o na raiz do projeto (`assets/visual_upgrade/`). O jogo mantém os modelos antigos quando o pacote não está instalado ou falha na compatibilidade. Teste visual dos novos modelos pendente.
+
+[Instalação e notas da versão 0.89](docs/CHANGELOG_0.89.md)
+
 # Dead Harvest 0.88.4 — Receitas por componentes
 
-**0.88.4:** receitas de itens com disposições distintas de materiais, arrastar e soltar na grade 2×2, indicação dos materiais faltantes e previsão de saída no chão. Bancada exibe componentes e custos de lote. Custos, itens e salvamentos preservados. Validação completa e avaliação gráfica pendentes.
+**0.88.4:** receitas de itens com disposições distintas de materiais, arrastar e soltar na grade 2×2, indicação dos materiais faltantes e previsão de saída no chão. Bancada exibe componentes e custos de lote. Custos, itens e salvamentos preservados. [Validação da correção 0.88.4 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49193925942).
 
 [Notas da versão 0.88.4](docs/CHANGELOG_0.88.4.md)
 

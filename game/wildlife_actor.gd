@@ -1,0 +1,131 @@
+extends CharacterBody3D
+## Reusable wildlife actor. Model scenes are injected by the spawner.
+signal attack_requested(target: Node3D, damage: int)
+signal died(animal: Node3D)
+const POLICY = preload("res://game/wildlife_policy.gd")
+var species: String = "deer"
+var infected: bool = false
+var juvenile: bool = false
+var mother: Node3D
+var calf: Node3D
+var target: Node3D
+var hp: int = 60
+var dead: bool = false
+var walk_speed: float = 1.4
+var run_speed: float = 4.0
+var detection_radius: float = 12.0
+var attack_range: float = 1.8
+var attack_damage: int = 10
+var attack_clock: float = 0.0
+var provoked: float = 0.0
+var wander_clock: float = 0.0
+var wander_direction: Vector3 = Vector3.ZERO
+var animation: AnimationPlayer
+var clips: Dictionary = {}
+var gravity: float = 9.8
+
+func _ready() -> void:
+	gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	add_to_group("wildlife")
+
+func flat_offset(point: Vector3) -> Vector3:
+	var offset: Vector3 = point - global_position
+	offset.y = 0.0
+	return offset
+
+func available(node: Node3D) -> bool:
+	return is_instance_valid(node) and not node.is_queued_for_deletion() and not bool(node.get_meta("wildlife_dead", false))
+
+func configure_visual(model: PackedScene, animation_map: Dictionary) -> void:
+	if model == null:
+		return
+	var visual: Node = model.instantiate()
+	add_child(visual)
+	animation = find_animation(visual)
+	clips = animation_map.duplicate()
+	play_clip("idle")
+
+func find_animation(root: Node) -> AnimationPlayer:
+	if root is AnimationPlayer:
+		return root as AnimationPlayer
+	for child in root.get_children():
+		var found: AnimationPlayer = find_animation(child)
+		if found != null:
+			return found
+	return null
+
+func play_clip(key: String) -> void:
+	if not is_instance_valid(animation):
+		return
+	var clip: StringName = StringName(str(clips.get(key, "")))
+	if animation.has_animation(clip) and (animation.current_animation != clip or not animation.is_playing()):
+		animation.play(clip)
+
+func receive_damage(amount: int, attacker: Node3D = null) -> void:
+	if dead or amount <= 0:
+		return
+	hp = maxi(0, hp - amount)
+	provoked = 8.0
+	if available(attacker):
+		target = attacker
+	if hp == 0:
+		dead = true
+		set_meta("wildlife_dead", true)
+		velocity = Vector3.ZERO
+		collision_layer = 0
+		collision_mask = 0
+		play_clip("death")
+		died.emit(self)
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	attack_clock = maxf(0.0, attack_clock - delta)
+	provoked = maxf(0.0, provoked - delta)
+	var target_valid: bool = available(target)
+	var distance: float = INF
+	var direction: Vector3 = Vector3.ZERO
+	if target_valid:
+		var offset: Vector3 = flat_offset(target.global_position)
+		distance = offset.length()
+		direction = offset.normalized()
+	var mother_valid: bool = available(mother)
+	var calf_threatened: bool = false
+	if available(calf) and target_valid:
+		calf_threatened = calf.global_position.distance_to(target.global_position) <= 4.0
+	var intent: int = POLICY.decide(species, infected, distance <= detection_radius, provoked > 0.0, calf_threatened, juvenile, mother_valid)
+	var motion: Vector3 = Vector3.ZERO
+	var moving_fast: bool = false
+	match intent:
+		POLICY.Intent.FLEE:
+			motion = -direction * run_speed
+			moving_fast = true
+		POLICY.Intent.ATTACK:
+			if target_valid:
+				if distance > attack_range:
+					motion = direction * run_speed
+					moving_fast = true
+				elif attack_clock <= 0.0 and absf(target.global_position.y - global_position.y) < 1.5:
+					attack_clock = 1.4
+					play_clip("attack")
+					attack_requested.emit(target, attack_damage)
+		POLICY.Intent.FOLLOW_MOTHER:
+			var offset: Vector3 = flat_offset(mother.global_position)
+			if offset.length() > 2.0:
+				motion = offset.normalized() * walk_speed
+		_:
+			wander_clock -= delta
+			if wander_clock <= 0.0:
+				wander_clock = randf_range(2.0, 5.0)
+				var angle: float = randf() * TAU
+				wander_direction = Vector3(sin(angle), 0.0, cos(angle)) if randf() > 0.4 else Vector3.ZERO
+			motion = wander_direction * walk_speed
+	velocity.x = motion.x
+	velocity.z = motion.z
+	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
+	if motion.length_squared() > 0.01:
+		rotation.y = atan2(-motion.x, -motion.z)
+		play_clip("run" if moving_fast else "walk")
+	elif attack_clock <= 0.9:
+		play_clip("idle")
+	move_and_slide()

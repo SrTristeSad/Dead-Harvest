@@ -50,6 +50,7 @@ var cover_exclusion_clock: float=0.0
 const TERRAIN = preload("res://game/terrain.gd")
 const WATER_APPEARANCE = preload("res://game/water_appearance.gd")
 const UNDERWATER_LIGHTING = preload("res://game/underwater_lighting.gd")
+const UNDERWATER_VISIBILITY = preload("res://game/underwater_visibility.gd")
 const UNDERWATER_PARTICLES = preload("res://game/underwater_particles.gd")
 var underwater_particles: Node3D
 const AQUATIC_COVER = preload("res://game/aquatic_cover.gd")
@@ -73,6 +74,7 @@ var health_bar: ProgressBar
 var damage_overlay: ColorRect
 var underwater_overlay: ColorRect
 var underwater_environment: Environment
+var surface_camera_environment: Environment
 var damage_flash := 0.0
 var xp_bar: ProgressBar
 var status_panel: PanelContainer
@@ -2367,19 +2369,21 @@ func update_underwater_view(submerged: bool) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(player.camera): return
 	if is_instance_valid(underwater_overlay): underwater_overlay.visible=submerged
 	if not submerged:
-		if player.camera.environment==underwater_environment: player.camera.environment=null
+		if is_instance_valid(underwater_environment) and player.camera.environment==underwater_environment:
+			player.camera.environment=surface_camera_environment
+		surface_camera_environment=null
 		return
 	if not is_instance_valid(daylight_environment): return
 	if not is_instance_valid(underwater_environment):
 		underwater_environment=daylight_environment.duplicate()
-		underwater_environment.background_mode=Environment.BG_COLOR
-		underwater_environment.background_color=Color("235957")
-		underwater_environment.fog_enabled=true
-		underwater_environment.fog_light_color=Color("285e5e")
-		underwater_environment.fog_sun_scatter=0.0
-		underwater_environment.fog_density=0.085
-		underwater_environment.ambient_light_color=Color("76a99f")
-	underwater_environment.ambient_light_energy=daylight_environment.ambient_light_energy*0.55
+	if player.camera.environment!=underwater_environment:
+		surface_camera_environment=player.camera.environment
+	var eye: Vector3=player.camera.global_position
+	var depth: float=maxf(0.0,TERRAIN.WATER_Y-eye.y)
+	var river: float=terrain.river_influence(Vector2(eye.x,eye.z))
+	var atmosphere: Dictionary=UNDERWATER_VISIBILITY.sample(depth,river,ambient_sun_energy,weather_state,daylight_environment)
+	UNDERWATER_VISIBILITY.apply(underwater_environment,atmosphere)
+	if is_instance_valid(underwater_overlay): underwater_overlay.color=atmosphere.overlay
 	player.camera.environment=underwater_environment
 
 func update_feedback(dt: float) -> void:

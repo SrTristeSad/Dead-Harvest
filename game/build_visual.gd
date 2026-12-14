@@ -38,8 +38,9 @@ static func boards(kind: int, center: Vector3, size: Vector3) -> Array:
 	for y in rail_levels:
 		for side in [-1.0,1.0]:
 			result.append([Vector3(0,y*size.y,side*(depth*0.5+rail_depth*0.5)),Vector3(size.x,rail_height,rail_depth),TRIM])
-	# Reinforced fences have full-height edge channels; wall jambs stay clear.
-	if kind in [5,6,7,8]:
+	# Full-height framing gives walls and entrances visible structural posts.
+	# Every post stays inside the existing physical envelope, including jambs.
+	if kind in [0,1,5,6,7,8,9,10] and size.y>0.65:
 		for side in [-1.0,1.0]:
 			result.append([Vector3(side*(size.x*0.5-0.07),0,0),Vector3(0.14,size.y,size.z),TRIM])
 	return result

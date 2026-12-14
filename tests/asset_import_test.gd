@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run after Godot imports the project: checks mesh nodes and imported weapon props.
 var failures := 0
+const WEAPON_VISUAL = preload("res://game/weapon_visual.gd")
 func check(ok: bool, detail: String) -> void:
 	if not ok:
 		failures += 1
@@ -56,5 +57,19 @@ func _initialize() -> void:
 		for prop in ["Pistol","Rifle","SMG","Shotgun"]:
 			check(node.find_child(prop,true,false) is Node3D,"original rig prop: "+prop)
 		node.free()
+	var visuals=WEAPON_VISUAL.new()
+	var host:=Node3D.new()
+	for key in WEAPON_VISUAL.PROPS:
+		var art: Node3D=visuals.attach(host,str(key),Vector3.ZERO)
+		check(is_instance_valid(art),"original weapon art: "+str(key))
+		if not is_instance_valid(art): continue
+		var dimensions: Vector3=art.get_meta("model_size")
+		var anchor: Vector3=art.get_meta("grip_anchor")
+		check(dimensions.is_finite() and dimensions.z>dimensions.y and dimensions.y>dimensions.x,"aligned weapon proportions: "+str(key))
+		check(is_equal_approx(dimensions.z,float(WEAPON_VISUAL.LENGTHS[key])),"normalized display length: "+str(key))
+		check(anchor.is_finite() and anchor.y>=0.0 and anchor.y<=dimensions.y and absf(anchor.z)<=dimensions.z*0.5,"original grip remains inside art bounds: "+str(key))
+		check_colormap(art,"shared original "+str(key))
+		check(art.find_children("*","Skeleton3D",true,false).is_empty(),"only static prop instantiated")
+	host.free()
 	print("Asset import failures: ",failures)
 	quit(1 if failures else 0)

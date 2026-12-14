@@ -8,6 +8,8 @@ const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
 const ZOMBIE_ART = preload("res://game/zombie_appearance.gd")
 const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
+const WEAPON_VISUAL = preload("res://game/weapon_visual.gd")
+var weapon_art_cache := WEAPON_VISUAL.new()
 var upgraded_art_finish := VISUAL_UPGRADE.new()
 var zombie_art := ZOMBIE_ART.new()
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
@@ -704,6 +706,12 @@ func model(parent: Node3D, path: String, pos: Vector3, height: float, width: flo
 		pivot.set_meta("model_scale",factor)
 	pivot.position=pos
 	return pivot
+func make_weapon_art(parent: Node3D,key: String,at: Vector3,length: float=0.0) -> Node3D:
+	var art: Node3D=weapon_art_cache.attach(parent,key,at,length)
+	if is_instance_valid(art): return art
+	var paths: Dictionary={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
+	return model(parent,"res://assets/blaster/"+str(paths.get(key,"blaster-a"))+".glb",at,0.25,length if length>0.0 else float(WEAPON_VISUAL.LENGTHS.get(key,0.42)))
+
 func make_world() -> void:
 	if not network.dedicated: make_daylight()
 	terrain.generate(map_seed,false)
@@ -2609,14 +2617,13 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	elif key.begins_with("pick_") or key.begins_with("axe_"):
 		tool_grip=make_held_tool(player.viewmodel,key,rules.effective_tool_tier("local"))
 	else:
-		var paths={"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k","legendary":"blaster-r"}
-		# All four original meshes have the muzzle toward -Z (camera forward).
-		# Independent length and grip offsets keep the trigger near the same point.
-		var lengths := {"pistol":0.42,"rifle":0.87,"heavy":0.58,"legendary":0.78}
 		var grips := {"pistol":Vector2(0.075,0.10),"rifle":Vector2(0.09,0.18),"heavy":Vector2(0.10,0.13),"legendary":Vector2(0.10,0.23)}
 		var grip: Vector2=grips.get(key,Vector2(0.075,0.10))
-		var weapon_model: Node3D = model(player.viewmodel,"res://assets/blaster/"+paths.get(key,"blaster-a")+".glb",Vector3(0,-grip.x,-grip.y),0.25,float(lengths.get(key,0.42)))
+		var weapon_model: Node3D=make_weapon_art(player.viewmodel,key,Vector3(0,-grip.x,-grip.y))
 		if is_instance_valid(weapon_model):
+			if weapon_model.has_meta("grip_anchor"):
+				var anchor: Vector3=weapon_model.get_meta("grip_anchor")
+				weapon_model.position=Vector3(0.015,-0.065,0.035)-anchor
 			var dimensions: Vector3 = weapon_model.get_meta("model_size",Vector3(0,0.25,0))
 			player.aim_offset=AIM_MOTION.aligned_offset(PLAYER.VIEWMODEL_REST,weapon_model.position.y+dimensions.y)
 	var hands := FIRST_PERSON_HANDS.new()
@@ -3739,8 +3746,7 @@ func refresh_loose_drop(crate: Node3D) -> void:
 				vest.rotation.x=-PI/2.0
 				vest.position=Vector3(0,0.15,0.22)
 			"gun":
-				var paths := {"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k"}
-				var gun: Node3D=model(art,"res://assets/blaster/"+str(paths.get(item.model,"blaster-a"))+".glb",Vector3(0,0.04,0),0.18,0.48)
+				var gun: Node3D=make_weapon_art(art,str(item.model),Vector3(0,0.04,0))
 				if not is_instance_valid(gun):
 					box(art,Vector3(0,0.09,0),Vector3(0.35,0.12,0.11),Color("41494a"))
 			"rod":

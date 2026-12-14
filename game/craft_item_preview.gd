@@ -72,12 +72,12 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 			center.y=0.15
 			extent=0.66
 		else:
-			var file: String=str({"pistol":"blaster-a","rifle":"blaster-e","heavy":"blaster-k"}.get(gear,""))
-			if not file.is_empty():
-				var model: Node3D=world.model(art,"res://assets/blaster/"+file+".glb",Vector3.ZERO,0.2,0.75)
+			if gear in ["pistol","rifle","heavy"]:
+				var model: Node3D=world.make_weapon_art(art,gear,Vector3.ZERO)
 				if is_instance_valid(model):
-					center.y=float(model.get_meta("model_size",Vector3(0.5,0.2,0.5)).y)*0.5
-					extent=0.8
+					var size: Vector3=model.get_meta("model_size",Vector3(0.5,0.2,0.5))
+					center.y=size.y*0.5
+					extent=maxf(size.x,maxf(size.y,size.z))
 	visible=not art.get_children().is_empty()
 	if not visible:
 		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED

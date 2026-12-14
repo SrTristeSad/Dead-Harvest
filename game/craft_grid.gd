@@ -3,6 +3,7 @@ extends VBoxContainer
 const RULES = preload("res://game/rules.gd")
 const FURNITURE = preload("res://game/furniture.gd")
 const CARRY = preload("res://game/carry_slots.gd")
+const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
 const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"]]
 var survival
@@ -15,6 +16,10 @@ var cards: Dictionary={}
 var title_label: Label
 var detail: Label
 var status: Label
+var component_grid: GridContainer
+var component_labels: Array[Label]=[]
+var component_icons: Array[TextureRect]=[]
+var component_tiles: Array[PanelContainer]=[]
 var picture: TextureRect
 var quantity: SpinBox
 var quantity_row: HBoxContainer
@@ -112,7 +117,27 @@ func setup(controller) -> void:
 	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	panel.add_child(picture)
 	title_label=label_for(panel,"",21)
-	detail=label_for(panel,"",16)
+	component_grid=GridContainer.new()
+	component_grid.columns=2
+	component_grid.add_theme_constant_override("h_separation",4)
+	component_grid.add_theme_constant_override("v_separation",4)
+	panel.add_child(component_grid)
+	for i in range(4):
+		var tile := PanelContainer.new()
+		tile.custom_minimum_size=Vector2(140,51)
+		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		component_grid.add_child(tile)
+		component_tiles.append(tile)
+		var row_box := HBoxContainer.new()
+		tile.add_child(row_box)
+		var icon := TextureRect.new()
+		icon.custom_minimum_size=Vector2(25,25)
+		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row_box.add_child(icon)
+		component_icons.append(icon)
+		component_labels.append(label_for(row_box,"",12))
+	detail=label_for(panel,"",14)
 	status=label_for(panel,"",16)
 	status.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	quantity_row=HBoxContainer.new()
@@ -232,22 +257,52 @@ func refresh() -> void:
 	picture.texture=texture_for(str(item.icon))
 	var lines := PackedStringArray()
 	var cost: Dictionary=costs_for(item,p)
+	var gear_key: String=selected.trim_prefix("gear_")
+	var is_tool: bool=selected.begins_with("gear_") and RULES.GEAR.has(gear_key) and RULES.GEAR[gear_key].has("kind")
+	var units: int=int(quantity.value) if is_tool else 1
+	var total: Dictionary={}
 	for key in cost:
-		lines.append("%s: %d / %d" % [LABELS.get(key,key),int(p.get(key,0)),int(cost[key])])
+		total[key]=int(cost[key])*units
+		lines.append("%s: %d / %d" % [LABELS.get(key,key),int(p.get(key,0)),int(total[key])])
+	refresh_components(item,cost,p,units)
 	if cost.is_empty(): lines.append("Sem materiais adicionais.")
 	if item.bench: lines.append("Estação: bancada")
 	if selected.begins_with("place_"): lines.append("Consome materiais somente ao posicionar no mundo.")
 	if selected=="backpack": lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
-	var gear_key: String=selected.trim_prefix("gear_")
-	quantity_row.visible=selected.begins_with("gear_") and RULES.GEAR.has(gear_key) and RULES.GEAR[gear_key].has("kind")
-	if quantity_row.visible: lines.append("Valores por unidade. O excedente cai no chão.")
+	quantity_row.visible=is_tool
+	if quantity_row.visible: lines.append("Total de %d unidade(s). Excedente no chão." % units)
 	detail.text="MATERIAIS (possui / precisa)\n"+"\n".join(lines)
 	var error: String=recipe_error(item,p)
+	var shortfall: Dictionary=RECIPE_PARTS.missing(total,p)
 	status.text="Disponível" if error.is_empty() else error
+	if not shortfall.is_empty():
+		var missing_lines := PackedStringArray()
+		for key in shortfall: missing_lines.append("%d %s" % [shortfall[key],LABELS.get(key,key)])
+		status.text+="\nFalta para o total: "+" + ".join(missing_lines)
+		if error.is_empty() and units>1: status.text+="\nSerá fabricado apenas o que os materiais permitirem."
 	status.modulate=Color("9fd6a6") if error.is_empty() else Color("e4a18c")
 	action.disabled=not error.is_empty()
 	action.text="Posicionar" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected=="backpack" else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
+
+func refresh_components(item: Dictionary,cost: Dictionary,p: Dictionary,units: int) -> void:
+	var cells: Array[Dictionary]=RECIPE_PARTS.layout(str(item.id),cost)
+	var available: Dictionary=p.duplicate()
+	for i in range(cells.size()):
+		var cell: Dictionary=cells[i]
+		component_tiles[i].modulate=Color(0.55,0.59,0.56) if cell.is_empty() else Color.WHITE
+		if cell.is_empty():
+			component_icons[i].texture=null
+			component_labels[i].text="—"
+			continue
+		var kind: String=cell.kind
+		var need: int=int(cell.amount)*units
+		var have: int=mini(need,maxi(0,int(available.get(kind,0))))
+		available[kind]=int(available.get(kind,0))-have
+		var icon_key: String=kind if ResourceLoader.exists("res://assets/ui/%s.svg" % kind) else "tool"
+		component_icons[i].texture=texture_for(icon_key)
+		component_labels[i].text="%s\n%s %d/%d" % [cell.purpose,LABELS.get(kind,kind),have,need]
+		component_labels[i].modulate=Color("b9dfa9") if have>=need else Color("e5a592")
 
 func execute_selected() -> void:
 	if selected.is_empty(): return

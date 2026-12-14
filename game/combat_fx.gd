@@ -4,6 +4,13 @@ var remaining := 0.0
 var chips: Array[MeshInstance3D] = []
 var chip_velocities: Array[Vector3] = []
 var chip_lifetime := 0.0
+var chip_scales: Array[float]=[]
+var dust_parts: Array[MeshInstance3D]=[]
+var dust_velocities: Array[Vector3]=[]
+var dust_sizes: Array[float]=[]
+var dust_material: StandardMaterial3D
+var dust_age: float=0.0
+const DUST_LIFE: float=0.42
 var visual_parts: Array[MeshInstance3D] = []
 var visual_lifetimes: Array[float] = []
 var sounds: Array[AudioStreamPlayer3D] = []
@@ -28,12 +35,14 @@ func play_sound(kind: String, at: Vector3, volume: float) -> void:
 	sounds.append(audio)
 	audio.play()
 
-func add_mesh(mesh: Mesh, tint: Color, at: Vector3, lifetime: float = 0.12) -> MeshInstance3D:
+func add_mesh(mesh: Mesh, tint: Color, at: Vector3, lifetime: float = 0.12, shared: StandardMaterial3D=null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh=mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color=tint
+	var mat: StandardMaterial3D=shared
+	if mat==null:
+		mat=StandardMaterial3D.new()
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color=tint
 	part.material_override=mat
 	part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
@@ -43,7 +52,7 @@ func add_mesh(mesh: Mesh, tint: Color, at: Vector3, lifetime: float = 0.12) -> M
 	remaining=maxf(remaining,lifetime)
 	return part
 
-func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, contact: bool, confirmed: bool, critical: bool, mined: bool = false, wood: bool = false, material: String = "") -> void:
+func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, contact: bool, confirmed: bool, critical: bool, mined: bool = false, wood: bool = false, material: String = "", quality: int=1) -> void:
 	var surface := MATERIALS.resolve(material,mined,wood)
 	var stone_contact := contact and surface in ["stone","ore","coal","copper"]
 	if pick and stone_contact:
@@ -77,16 +86,58 @@ func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, 
 		elif confirmed: tint=tint.lightened(0.08)
 		add_mesh(spark,tint,endpoint+outward*0.035)
 		chip_lifetime=float(profile.life)
-		for i in range(int(profile.count)):
-			var mesh := BoxMesh.new()
-			mesh.size=profile.size
-			var chip := add_mesh(mesh,profile.tint,endpoint+outward*0.07,chip_lifetime)
+		var mesh := BoxMesh.new()
+		mesh.size=profile.size
+		var chip_material := StandardMaterial3D.new()
+		chip_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		chip_material.albedo_color=profile.tint
+		for i in range(chip_budget(int(profile.count),quality)):
+			var chip := add_mesh(mesh,profile.tint,endpoint+outward*0.07,chip_lifetime,chip_material)
+			var chip_size: float=cosmetic_rng.randf_range(0.65,1.25)
+			chip_scales.append(chip_size)
+			chip.scale=Vector3.ONE*chip_size
 			chip.rotation=Vector3(cosmetic_rng.randf()*TAU,cosmetic_rng.randf()*TAU,cosmetic_rng.randf()*TAU)
 			chips.append(chip)
 			var scatter := Vector3(cosmetic_rng.randf_range(-0.9,0.9),cosmetic_rng.randf_range(0.8,1.9),cosmetic_rng.randf_range(-0.9,0.9))
 			# Keep the initial burst on the exposed side of the surface.
 			scatter-=outward*minf(0.0,scatter.dot(outward))
 			chip_velocities.append((outward*cosmetic_rng.randf_range(0.7,1.7)+scatter)*float(profile.speed))
+		spawn_dust(surface,endpoint,outward,profile.tint,quality)
+
+static func chip_budget(count: int, quality: int) -> int:
+	if quality<=0: return mini(count,3)
+	if quality>=2: return mini(count+2,9)
+	return count
+
+static func dust_budget(surface: String, quality: int) -> int:
+	if quality<=0 or surface not in ["wood","stone","ore","coal","copper"]: return 0
+	return 3 if quality>=2 else 2
+
+static func dust_alpha(age: float) -> float:
+	var t: float=clampf(age/DUST_LIFE,0.0,1.0)
+	return 0.24*(1.0-t)*(1.0-t)
+
+func spawn_dust(surface: String, endpoint: Vector3, outward: Vector3, tint: Color, quality: int) -> void:
+	var count: int=dust_budget(surface,quality)
+	if count==0: return
+	var mesh := SphereMesh.new()
+	mesh.radius=0.5
+	mesh.height=1.0
+	mesh.radial_segments=7
+	mesh.rings=3
+	dust_material=StandardMaterial3D.new()
+	dust_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	var color: Color=tint.lerp(Color("9b9280"),0.35)
+	color.a=dust_alpha(0.0)
+	dust_material.albedo_color=color
+	for i in range(count):
+		var part := add_mesh(mesh,color,endpoint+outward*0.09,DUST_LIFE,dust_material)
+		var size: float=cosmetic_rng.randf_range(0.10,0.17)
+		part.scale=Vector3.ONE*size
+		dust_parts.append(part)
+		dust_sizes.append(size)
+		dust_velocities.append(outward*cosmetic_rng.randf_range(0.16,0.35)+Vector3(cosmetic_rng.randf_range(-0.12,0.12),cosmetic_rng.randf_range(0.12,0.34),cosmetic_rng.randf_range(-0.12,0.12)))
 
 func has_playing_sound() -> bool:
 	for audio in sounds:
@@ -105,7 +156,16 @@ func _process(dt: float) -> void:
 		chip_velocities[i]=velocity
 		chips[i].position+=velocity*dt
 		chips[i].rotate_y(dt*8.0)
-		chips[i].scale=Vector3.ONE*clampf(chip_lifetime/0.10,0.0,1.0)
+		chips[i].scale=Vector3.ONE*chip_scales[i]*clampf(chip_lifetime/0.10,0.0,1.0)
+	if dust_material!=null:
+		dust_age+=dt
+		var color: Color=dust_material.albedo_color
+		color.a=dust_alpha(dust_age)
+		dust_material.albedo_color=color
+		for i in range(dust_parts.size()):
+			if not dust_parts[i].visible: continue
+			dust_parts[i].position+=dust_velocities[i]*dt
+			dust_parts[i].scale=Vector3.ONE*(dust_sizes[i]+dust_age*0.48)
 
 	remaining-=dt
 	# Short traces disappear immediately; the node stays until its sound ends.

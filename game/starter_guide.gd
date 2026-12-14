@@ -57,22 +57,22 @@ static func cost_for(id: String) -> Dictionary:
 
 static func action_for(id: String) -> String:
 	match id:
-		"pack": return "E > Base e mochila > Mochila > Melhorar mochila."
-		"pick": return "E > Ferramentas > Picareta de madeira > Fabricar."
-		"stone_pick": return "E > Ferramentas > Picareta de pedra > Fabricar."
+		"pack": return "E > Receitas > Base e mochila > Mochila > Melhorar mochila."
+		"pick": return "E > Receitas > Ferramentas > Picareta de madeira > Fabricar."
+		"stone_pick": return "E > Receitas > Ferramentas > Picareta de pedra > Fabricar."
 		"camp": return "Mire no chão plano e livre. K monta a fogueira."
-		"bench","chest","bed": return "E > Base e mochila > escolha o móvel > Posicionar. Mire no chão e clique."
+		"bench","chest","bed": return "E > Receitas > Base e mochila > escolha o móvel > Posicionar. Mire no chão e clique."
 	return ""
 
 static func material_hint(state: Dictionary,kind: String) -> String:
 	var tool: String="axe" if kind=="wood" else "pick"
 	var tool_label: String="machado" if kind=="wood" else "picareta"
 	if tool_grade(state,tool,true)<0:
-		return "Sem %s utilizável. Procure materiais em suprimentos (E) ou fabrique uma ferramenta (E)." % tool_label
+		return "Sem %s utilizável. Procure materiais em suprimentos (botão direito) ou fabrique uma ferramenta (E > Receitas)." % tool_label
 	# space_for normalizes its argument; never run it against live player state.
 	var trial: Dictionary=state.duplicate(true)
-	if CARRY.space_for(trial,kind)<=0: return "Sem espaço para %s. Abra Tab e libere um espaço ou use um baú." % NAMES[kind]
-	return "Equipe o %s (1–8 ou Tab) e clique em %s." % [tool_label,"uma árvore" if kind=="wood" else "uma pedra"]
+	if CARRY.space_for(trial,kind)<=0: return "Sem espaço para %s. Abra E e libere um espaço ou use um baú." % NAMES[kind]
+	return "Equipe o %s (1–8 ou E) e clique em %s." % [tool_label,"uma árvore" if kind=="wood" else "uma pedra"]
 
 # Read-only view of player-owned structural pieces. Shared edges count from either cell.
 # A basic rain shelter needs two wall supports and a slab above the same ground cell.
@@ -142,10 +142,10 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 	if id in ["pick","stone_pick"] and missing.is_empty() and state.has("carry_slots"):
 		var trial: Dictionary=state.duplicate(true)
 		for kind in costs: trial[kind]=int(trial.get(kind,0))-int(costs[kind])
-		if not CARRY.room(trial): hint="Receita pronta, mas falta espaço para a ferramenta. Abra Tab e libere um espaço."
+		if not CARRY.room(trial): hint="Receita pronta, mas falta espaço para a ferramenta. Abra E e libere um espaço."
 	if thirst<=20.0: hint="Prioridade: entre na margem do rio e pressione U para beber."
 	elif hunger<=20.0:
-		hint="Prioridade: F para comer. Se não tiver comida, procure suprimentos (E) e libere espaço."
+		hint="Prioridade: F para comer. Se não tiver comida, procure suprimentos (botão direito) e libere espaço."
 	current={"id":id,"title":str(next[1]),"progress":" | ".join(quantities),"hint":hint,"done":completed.size(),"total":STEPS.size()}
 
 func journal() -> String:

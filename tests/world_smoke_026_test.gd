@@ -165,6 +165,43 @@ func run() -> void:
 	# Use real station UI authorization and recipes, with fixture materials.
 	var player_state: Dictionary = world.rules.players["local"]
 	var original_player: Dictionary=player_state.duplicate(true)
+	# Right-click uses the selected meal, with one consumption per action.
+	var before_food_camera: Vector3=world.player.camera.rotation
+	var before_food_position: Vector3=world.player.global_position
+	var before_food_hunger: float=world.survival.hunger
+	var before_food_thirst: float=world.survival.thirst
+	player_state.food=2
+	world.RULES.CARRY.sync(player_state)
+	var food_slot: int=-1
+	for i in range(world.RULES.CARRY.quick_count(player_state)):
+		if world.RULES.CARRY.stack(player_state,str(player_state.carry_slots[i])).get("kind","")=="food": food_slot=i
+	check(food_slot>=0,"meal fits second hand without backpack")
+	if food_slot>=0:
+		world.inventory.activate_slot(food_slot)
+		world.survival.hunger=40.0
+		world.player.camera.look_at(world.player.camera.global_position+Vector3(0,1,-0.1))
+		check(world.execute_contextual_interaction(),"right mouse consumes selected food")
+		check(int(player_state.food)==1 and world.survival.hunger==70.0,"one meal restores satiety")
+		check(world.execute_contextual_interaction() and int(player_state.food)==1,"consumption animation prevents repeated meal")
+		world.player.cancel_consumption()
+	# Water surface plane must be within reach and not behind geometry.
+	var water_point: Vector2=world.terrain.lake_center
+	world.player.global_position=Vector3(water_point.x,world.TERRAIN.WATER_Y+1.0,water_point.y)
+	world.player.camera.look_at(Vector3(water_point.x+0.2,world.TERRAIN.WATER_Y,water_point.y),Vector3.UP)
+	world.player.swimming=false
+	world.player.aquatic.underwater=false
+	check(world.can_drink_at_aim({"distance":3.0}),"aim intersects actual water")
+	check(not world.can_drink_at_aim({"distance":0.2}),"solid object blocks drinking")
+	world.player.swimming=true
+	check(not world.can_drink_at_aim({"distance":3.0}),"cannot drink while swimming")
+	world.player.swimming=false
+	world.player.global_position=before_food_position
+	world.player.camera.rotation=before_food_camera
+	world.survival.hunger=before_food_hunger
+	world.survival.thirst=before_food_thirst
+	player_state.clear()
+	player_state.merge(original_player,true)
+	world.inventory.apply_selected()
 	player_state.wood=8
 	world.RULES.CARRY.sync(player_state)
 	world.refresh()
@@ -395,6 +432,9 @@ func run() -> void:
 		check(site_door.toggle()=="Porta fechada","free generated entry can close")
 		check(not site_door.open and site_door.leaves[0].global_position.distance_to(door_open_position)>0.3,"door collision moves with leaf")
 		check(site_door.nav_rects().size()==2,"entry contributes door navigation obstacles")
+	# Material appearance and durability survive the actual save/recovery path.
+	var saved_window=world.spawn_build_piece(Vector2i(5,5),world.BUILD.WINDOW,0,"local",0,1)
+	saved_window.set_health(111)
 	var saved_drop_payload: Dictionary={"equipment":{"kind":"axe","tier":1,"wear":17}}
 	var saved_drop_at := Vector3(0.2,0,0.4)
 	world.spawn_loot_crate(saved_drop_at,saved_drop_payload,0.0)
@@ -439,6 +479,8 @@ func run() -> void:
 	if site_door_id>=0:
 		check(not world.survival.settlement.doors[site_door_id].open,"closed abandoned entry restored")
 		check(world.survival.settlement.door_record()==saved.get("site_doors",{}),"site door states preserved")
+	var restored_window=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.WINDOW,0))
+	check(is_instance_valid(restored_window) and restored_window.material_kind==1 and restored_window.hp==111,"stone window retains material and condition after reload")
 	var loaded: Dictionary = world.rules.players["local"]
 	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)

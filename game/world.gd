@@ -50,6 +50,8 @@ var cover_exclusion_clock: float=0.0
 const TERRAIN = preload("res://game/terrain.gd")
 const WATER_APPEARANCE = preload("res://game/water_appearance.gd")
 const UNDERWATER_LIGHTING = preload("res://game/underwater_lighting.gd")
+const UNDERWATER_PARTICLES = preload("res://game/underwater_particles.gd")
+var underwater_particles: Node3D
 const AQUATIC_COVER = preload("res://game/aquatic_cover.gd")
 var aquatic_cover: Node3D
 var water_surface_material: ShaderMaterial
@@ -1022,6 +1024,7 @@ func apply_graphics() -> void:
 	GRAPHICS.apply_surface_detail(terrain_surface_material,daylight_sky,graphics_quality)
 	GRAPHICS.apply_cover(ground_cover,graphics_quality)
 	AQUATIC_COVER.apply_quality(aquatic_cover,graphics_quality)
+	if is_instance_valid(underwater_particles): underwater_particles.set_quality(graphics_quality)
 	update_vegetation_contact(0.0)
 	for shrub in cosmetic_shrubs:
 		GRAPHICS.apply_shrub(shrub,graphics_quality)
@@ -1058,6 +1061,7 @@ func _process(dt: float) -> void:
 		daylight_acc=fmod(daylight_acc,0.25)
 		apply_daylight()
 	update_vegetation_contact(dt)
+	update_underwater_particles(dt)
 	update_night_lights()
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
 		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
@@ -1165,6 +1169,11 @@ func make_water_surface() -> void:
 	add_child(aquatic_cover)
 	AQUATIC_COVER.populate(aquatic_cover,terrain,map_seed)
 	AQUATIC_COVER.apply_quality(aquatic_cover,graphics_quality)
+	underwater_particles=UNDERWATER_PARTICLES.new()
+	underwater_particles.name="UnderwaterParticles"
+	add_child(underwater_particles)
+	underwater_particles.configure(terrain,map_seed)
+	underwater_particles.set_quality(graphics_quality)
 	update_water_appearance()
 
 func update_water_appearance() -> void:
@@ -2343,7 +2352,18 @@ func refresh_interaction_hint() -> void:
 
 # Camera-local environment, so weather, sunlight and the surface world
 # are never overwritten by the underwater presentation.
+func update_underwater_particles(dt: float) -> void:
+	if not is_instance_valid(underwater_particles): return
+	if not is_instance_valid(player) or not is_instance_valid(player.camera) or rules.living("local").is_empty():
+		if underwater_particles.visible: underwater_particles.reset()
+		return
+	var eye: Vector3=player.camera.global_position
+	var forward: Vector3=-player.camera.global_transform.basis.z
+	var effort: float=clampf(player.velocity.length()/3.0,0.0,1.0)
+	underwater_particles.step(dt,eye,forward,player.aquatic.underwater and not is_instance_valid(player.car),int(player.pose_epoch),effort)
+
 func update_underwater_view(submerged: bool) -> void:
+	if not submerged and is_instance_valid(underwater_particles) and underwater_particles.visible: underwater_particles.reset()
 	if not is_instance_valid(player) or not is_instance_valid(player.camera): return
 	if is_instance_valid(underwater_overlay): underwater_overlay.visible=submerged
 	if not submerged:

@@ -14,6 +14,7 @@ const WILDLIFE_STATE = preload("res://game/wildlife_state.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const WOUNDS = preload("res://game/wounds.gd")
+const ILLNESS = preload("res://game/illness.gd")
 
 static func paths() -> Array[String]:
 	return [SAVE,TEMP,WRITING,BACKUP]
@@ -50,6 +51,7 @@ static func valid_record(record: Variant) -> bool:
 	if not record.get("player") is Dictionary: return false
 	var p: Dictionary=record.player
 	if p.has(WOUNDS.KEY) and not WOUNDS.valid(p[WOUNDS.KEY]): return false
+	if p.has(ILLNESS.KEY) and not ILLNESS.valid(p[ILLNESS.KEY]): return false
 	for key in ["hp","iron","wood","food","xp","score","level","ammo","clip","legend_clip","stone","last_shot","reload_at","reload_duration","evolution_stage"]:
 		if not number(p.get(key)): return false
 	if not p.get("alive") is bool or not p.get("weapon") is String: return false

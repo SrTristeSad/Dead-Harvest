@@ -9,6 +9,7 @@ const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const REST_RECOVERY = preload("res://game/rest_recovery.gd")
 const MEDICAL = preload("res://game/medical.gd")
 const WOUNDS = preload("res://game/wounds.gd")
+const ILLNESS = preload("res://game/illness.gd")
 var rest_session: Dictionary={}
 var medical_session: Dictionary={}
 const BLUEPRINTS = preload("res://game/blueprints.gd")
@@ -391,8 +392,33 @@ func drink(aimed: bool=false) -> void:
 		return
 	if aimed or world.terrain.water_depth(pos.x,pos.z)>0.01:
 		thirst=minf(100.0,thirst+35.0)
-		world.message("Água bebida")
+		var sick: bool=ILLNESS.expose(world.rules.living("local"),"water",randf())
+		world.message("Água imprópria | mal-estar" if sick else "Água não tratada bebida")
 	else: world.message("Mire na água perto da margem e use o botão direito")
+
+func drink_stored_water() -> void:
+	var p: Dictionary=world.rules.living("local")
+	if thirst>=100.0 or not RULES.CARRY.try_change(p,{"water":-1}):
+		world.message("Sede satisfeita ou sem água")
+		return
+	thirst=minf(100.0,thirst+35.0)
+	var boiled: bool=homestead.near_camp()
+	var sick: bool=false
+	if not boiled: sick=ILLNESS.expose(p,"water",randf())
+	world.message("Água fervida e bebida" if boiled else ("Água imprópria | mal-estar" if sick else "Água não tratada bebida"))
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+
+func eat_raw(kind: String) -> void:
+	var p: Dictionary=world.rules.living("local")
+	if not ILLNESS.RAW_FOOD.has(kind) or hunger>=100.0 or not RULES.CARRY.try_change(p,{kind:-1}):
+		world.message("Fome satisfeita ou alimento indisponível")
+		return
+	hunger=minf(100.0,hunger+12.0)
+	var sick: bool=ILLNESS.expose(p,"food",randf())
+	world.message("Intoxicação alimentar | cozinhe os alimentos" if sick else "Alimento cru consumido")
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+	if is_instance_valid(world.player) and not world.network.dedicated:
+		world.player.play_consumption(kind)
 
 func near_bench() -> bool:
 	for item in furniture.pieces:
@@ -612,6 +638,7 @@ func on_death() -> void:
 	if market_open: close_market()
 	hunger=80.0
 	thirst=80.0
+	world.rules.players.get("local",{}).erase(ILLNESS.KEY)
 
 func tick(dt: float) -> void:
 	if market_open and active_shop=="vehicle_storage" and not furniture.vehicle_access():
@@ -666,6 +693,9 @@ func tick(dt: float) -> void:
 	var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
 	hunger=maxf(0.0,hunger-dt*0.045*consumption)
 	thirst=maxf(0.0,thirst-dt*0.075*consumption)
+	var illness_drain: Vector2=ILLNESS.advance(world.rules.living("local"),dt)
+	hunger=maxf(0.0,hunger-illness_drain.x)
+	thirst=maxf(0.0,thirst-illness_drain.y)
 	tick_wounds(dt)
 	tick_medical(dt)
 	tick_rest(dt)

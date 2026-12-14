@@ -1,5 +1,6 @@
 extends SceneTree
 const MED=preload("res://game/medical.gd")
+const ILLNESS=preload("res://game/illness.gd")
 const CARRY=preload("res://game/carry_slots.gd")
 const PROP=preload("res://game/held_resource.gd")
 const LOOT=preload("res://game/loot.gd")
@@ -76,5 +77,15 @@ func _initialize() -> void:
 			var pose: Dictionary=MOTION.medical_sample(float(i)/100.0,kind)
 			assert(pose.position.is_finite() and pose.rotation.is_finite() and pose.left_offset.is_finite())
 	assert(MOTION.medical_sample(0.5,"bandage").rotation!=MOTION.medical_sample(0.5,"medkit").rotation)
+	var sick: Dictionary={"alive":true}
+	assert(not ILLNESS.expose(sick,"water",0.25))
+	assert(ILLNESS.expose(sick,"water",0.24))
+	assert(ILLNESS.expose(sick,"food",0.49))
+	assert(ILLNESS.valid(sick.illness))
+	assert(ILLNESS.advance(sick,10.0).is_equal_approx(Vector2(1.8,3.6)))
+	assert(sick.illness.water==50.0 and sick.illness.food==65.0)
+	assert(ILLNESS.advance(sick,100.0).is_equal_approx(Vector2(11.7,19.8)))
+	assert(not sick.has(ILLNESS.KEY))
+	assert(not ILLNESS.valid({"food":999.0}))
 	print("Medical supplies: physical stacks, exact healing, capacity, original assets, finite site rewards")
 	quit()

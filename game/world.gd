@@ -2202,17 +2202,17 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 			return true
 		if alternate and can_drink_at_aim(target):
 			if RULES.CARRY.try_change(rules.living("local"),{"water":1}):
-				message("+ 1 porção de água")
+				message("+ 1 porção de água não tratada")
 				if is_instance_valid(inventory): inventory.apply_selected()
 			else: message("Sem espaço para a água")
 			refresh()
 			return true
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
-			if survival.thirst<100.0 and RULES.CARRY.try_change(rules.living("local"),{"water":-1}):
-				survival.thirst=minf(100.0,survival.thirst+35.0)
-				message("Água bebida")
-				if is_instance_valid(inventory): inventory.apply_selected()
-			else: message("Sede já satisfeita")
+			survival.drink_stored_water()
+			refresh()
+			return true
+		if selected_item in survival.ILLNESS.RAW_FOOD:
+			if not alternate and not is_instance_valid(player.consumption_node): survival.eat_raw(selected_item)
 			refresh()
 			return true
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
@@ -2496,14 +2496,17 @@ func refresh_interaction_hint() -> void:
 			interaction_hint.text=str(MEDICAL.ITEMS[held_kind].name)+" • Botão direito: tratar ferimentos"
 			return
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
-			interaction_hint.text="Água equipada • Botão direito: beber"
+			interaction_hint.text="Água equipada • Botão direito: "+("ferver e beber" if survival.homestead.near_camp() else "beber sem tratar (risco de mal-estar)")
 			if can_drink_at_aim(target): interaction_hint.text+=" | Shift + botão direito: coletar"
 			return
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
 			interaction_hint.text="Comida equipada • Botão direito: comer"
 			return
+		if RULES.CARRY.selected_stack_kind(rules.living("local")) in survival.ILLNESS.RAW_FOOD:
+			interaction_hint.text="Alimento cru • Botão direito: comer (risco de intoxicação) | Cozinhe na fogueira"
+			return
 		if can_drink_at_aim(target):
-			interaction_hint.text="Água • Botão direito: beber | Shift + botão direito: coletar"
+			interaction_hint.text="Água não tratada • Botão direito: beber (risco) | Shift + botão direito: coletar"
 			return
 	if is_instance_valid(survival):
 		var tip: String=survival.hint()

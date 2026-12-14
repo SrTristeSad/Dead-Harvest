@@ -1,4 +1,5 @@
 extends SceneTree
+const APPEARANCE = preload("res://game/zombie_appearance.gd")
 const MOTION = preload("res://game/zombie_motion.gd")
 const WEAPON = preload("res://game/weapon_motion.gd")
 var checks: int=0
@@ -21,10 +22,25 @@ func run() -> void:
 	check(MOTION.playback_rate("walk",2.0,1.8)>MOTION.playback_rate("walk",1.0,1.8),"stride follows speed")
 	check(MOTION.playback_rate("walk",2.0,3.2)<MOTION.playback_rate("walk",2.0,1.8),"large stride")
 	check(is_equal_approx(MOTION.timed_rate(1.5,1.2),1.25),"attack interval")
+	var appearance := APPEARANCE.new()
+	check(APPEARANCE.variant_at("common",Vector3(1,0,2))==APPEARANCE.variant_at("common",Vector3(1,0,2)),"stable cosmetic variant")
 	for model_name in ["Zombie_Basic","Zombie_Chubby"]:
 		var scene: PackedScene=load("res://assets/characters/"+model_name+".gltf")
 		var model: Node3D=scene.instantiate()
 		root.add_child(model)
+		var meshes: Array=model.find_children("*","MeshInstance3D",true,false)
+		var originals: Array=[]
+		for node in meshes:
+			for surface in range(node.mesh.get_surface_count()):
+				var mat: Material=node.get_active_material(surface)
+				if mat is StandardMaterial3D:
+					originals.append([node,surface,mat,mat.albedo_color,mat.albedo_texture])
+		check(not originals.is_empty(),"imported atlas materials available")
+		check(appearance.apply(model,"hunter",1)==originals.size(),"all atlas surfaces tinted")
+		for entry in originals:
+			var finish: StandardMaterial3D=entry[0].get_active_material(entry[1])
+			check(finish!=entry[2] and finish.albedo_texture==entry[4],"private variant preserves atlas")
+			check(entry[2].albedo_color==entry[3],"source material unchanged")
 		var players: Array=model.find_children("*","AnimationPlayer",true,false)
 		check(not players.is_empty(),model_name+" has animator")
 		if players.is_empty():

@@ -8,7 +8,7 @@ const COLORS := {
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
-	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1")}
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f"),"milk":Color("e8e6d7"),"water":Color("77b8d1"),"furniture_bench":Color("89603b"),"furniture_chest":Color("89603b"),"furniture_bed":Color("89603b"),"furniture_furnace":Color("89603b"),"furniture_generator":Color("89603b"),"furniture_lamp":Color("89603b"),"furniture_sprinkler":Color("89603b"),"furniture_trough_feed":Color("89603b"),"furniture_trough_water":Color("89603b")}
 
 func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -47,6 +47,9 @@ func cylinder(at: Vector3, radius: float, length: float, tint: Color, top_ratio:
 func configure(kind: String) -> void:
 	if not COLORS.has(kind): return
 	var tint: Color=COLORS[kind]
+	if kind.begins_with("furniture_"):
+		block(Vector3(0,0.025,0),Vector3(0.24,0.15,0.20),tint)
+		return
 	match kind:
 		"wood":
 			var log:=cylinder(Vector3(0,0.025,-0.04),0.065,0.31,tint)

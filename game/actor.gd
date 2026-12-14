@@ -124,8 +124,8 @@ func flat_delta(p: Vector3) -> Vector3:
 	d.y = 0
 	return d
 
-func valid_prey(n: Node3D) -> bool:
-	if not is_instance_valid(n) or n.is_queued_for_deletion(): return false
+func valid_prey(n: Variant) -> bool:
+	if not is_instance_valid(n) or not n is Node3D or n.is_queued_for_deletion(): return false
 	if n.is_in_group("wildlife"):
 		# Ordinary zombies hunt healthy fauna, never their infected allies.
 		return not boss and world.rules.survival_mode and not bool(n.get("dead")) and not bool(n.get("infected"))
@@ -133,7 +133,7 @@ func valid_prey(n: Node3D) -> bool:
 	if world.rules.living(id).is_empty(): return false
 	return world.safe<=0 if n==world.player else float(n.get("invulnerable"))<=0
 
-func can_see_target(n: Node3D) -> bool:
+func can_see_target(n: Variant) -> bool:
 	return valid_prey(n) and world.clear_shot(self,n)
 
 func remember_position(point: Vector3) -> void:
@@ -153,14 +153,14 @@ func hear_noise(point: Vector3,radius: float) -> bool:
 	remember_position(point)
 	return true
 
-func attack_contact(n: Node3D,reach: float) -> bool:
+func attack_contact(n: Variant,reach: float) -> bool:
 	return valid_prey(n) and flat_delta(n.global_position).length()<=reach and absf(n.global_position.y-global_position.y)<2.0 and world.clear_shot(self,n)
 
 func wildlife_candidates() -> Array:
 	if boss or not world.rules.survival_mode or not is_instance_valid(world.wildlife): return []
 	return world.wildlife.get("animals")
 
-func strike_prey(n: Node3D,reach: float) -> bool:
+func strike_prey(n: Variant,reach: float) -> bool:
 	if not attack_contact(n,reach): return false
 	if n.is_in_group("wildlife"):
 		n.call("receive_damage",attack_damage,self,true)

@@ -85,8 +85,8 @@ func flat_offset(point: Vector3) -> Vector3:
 	offset.y = 0.0
 	return offset
 
-func available(node: Node3D) -> bool:
-	if not is_instance_valid(node) or node.is_queued_for_deletion() or bool(node.get_meta("wildlife_dead",false)): return false
+func available(node: Variant) -> bool:
+	if not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion() or bool(node.get_meta("wildlife_dead",false)): return false
 	if node.is_in_group("zombie_human") and bool(node.get("dead")): return false
 	return true
 

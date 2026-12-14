@@ -55,5 +55,20 @@ func _initialize() -> void:
 	assert(drops.size()==1 and drops[0].equipment=={"kind":"pick","tier":0,"wear":0})
 	var next: String=rules.craft_gear("local","wood_pick",false,func(_items: Dictionary): return false)
 	assert(next.ends_with("fabricada!") and state.wood==0 and state.tools.size()==2)
+	var pack: Dictionary={"alive":true,"wood":12,"carry_slots":[],"backpack":false}
+	assert(FURNITURE.craft_item(pack,"bench").contains("inventário"))
+	assert(int(pack.get("furniture_bench",0))==1 and pack.wood==0)
+	var full: Dictionary={"alive":true,"wood":32,"stone":32,"carry_slots":[],"backpack":false}
+	var furniture_drops: Array[Dictionary]=[]
+	assert(FURNITURE.craft_item(full,"bench",func(items: Dictionary):
+		furniture_drops.append(items)
+		return true).contains("chão"))
+	assert(full.wood==20 and furniture_drops[0]=={"furniture_bench":1})
+	var freed=Node3D.new()
+	freed.free()
+	var actor=preload("res://game/actor.gd").new()
+	assert(not actor.valid_prey(freed))
+	assert(not actor.strike_prey(freed,2.0))
+	actor.free()
 	print("Craft grid catalogue and overflow checks passed")
 	quit()

@@ -12,8 +12,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -40,6 +40,7 @@ var furnace_panel_status: Label
 var furnace_selected: int=-1
 var furnace_buttons: Array[Button]=[]
 var placement_kind: String=""
+var placement_precrafted: bool=false
 var placement_turn: int=0
 var placement_preview: MeshInstance3D
 var placement_commit: bool=false
@@ -441,9 +442,9 @@ func recipe_error(kind: String) -> String:
 	return ""
 
 # Direct shortcuts and visual catalogue share exactly the same validation/payment.
-func place_piece(kind: String,hit: Dictionary,turn: int=0) -> bool:
+func place_piece(kind: String,hit: Dictionary,turn: int=0,precrafted: bool=false) -> bool:
 	var w=survival.world
-	var error: String=recipe_error(kind)
+	var error: String=placement_error(kind,precrafted)
 	if not error.is_empty():
 		w.message(error)
 		return false
@@ -453,7 +454,9 @@ func place_piece(kind: String,hit: Dictionary,turn: int=0) -> bool:
 		return false
 	var pack: Dictionary=w.rules.living("local")
 	var changes: Dictionary={}
-	for key in recipe_cost(kind): changes[key]=-int(recipe_cost(kind)[key])
+	if precrafted: changes["furniture_"+kind]=-1
+	else:
+		for key in recipe_cost(kind): changes[key]=-int(recipe_cost(kind)[key])
 	if not CARRY.try_change(pack,changes): return false
 	add_piece(kind,at,{},turn)
 	w.structure_sound("place",at)
@@ -465,14 +468,15 @@ func place_piece(kind: String,hit: Dictionary,turn: int=0) -> bool:
 	w.message(hints.get(kind,"Construído"))
 	return true
 
-func begin_placement(kind: String) -> bool:
+func begin_placement(kind: String,precrafted: bool=false) -> bool:
 	var w=survival.world
-	var error: String=recipe_error(kind)
+	var error: String=placement_error(kind,precrafted)
 	if not error.is_empty():
 		w.message(error)
 		return false
 	cancel_placement()
 	placement_kind=kind
+	placement_precrafted=precrafted
 	placement_turn=0
 	w.player.build_mode=false
 	w.player.cancel_consumption()
@@ -496,6 +500,7 @@ func begin_placement(kind: String) -> bool:
 
 func cancel_placement() -> void:
 	placement_kind=""
+	placement_precrafted=false
 	placement_turn=0
 	placement_commit=false
 	if is_instance_valid(placement_preview):
@@ -512,7 +517,7 @@ func update_placement() -> void:
 	var hit: Dictionary=placement_hit()
 	var candidate: Vector3=placement_candidate(hit)
 	var at: Vector3=placement(hit,placement_kind,placement_turn)
-	var error: String=recipe_error(placement_kind)
+	var error: String=placement_error(placement_kind,placement_precrafted)
 	var valid: bool=at!=Vector3.INF and error.is_empty()
 	if is_instance_valid(placement_preview):
 		placement_preview.visible=candidate!=Vector3.INF
@@ -523,7 +528,7 @@ func update_placement() -> void:
 	w.interaction_hint.text="Posicionar móvel | Q gira • Clique confirma • botão direito cancela\n"+("Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre"))
 	if placement_commit:
 		placement_commit=false
-		if place_piece(placement_kind,hit,placement_turn):
+		if place_piece(placement_kind,hit,placement_turn,placement_precrafted):
 			cancel_placement()
 			w.player.suppress_attack_until_release=true
 			w.refresh()
@@ -1109,3 +1114,25 @@ func tick_troughs(dt: float) -> void:
 		var exposed: bool=w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 		item.rain_fill=NEEDS.rain_fill(item.stock,float(item.get("rain_fill",0.0)),rain,elapsed,exposed)
 		update_trough(item)
+
+func placement_error(kind: String,precrafted: bool) -> String:
+	if not precrafted: return recipe_error(kind)
+	if pieces.size()>=LIMIT: return "Limite de móveis instalados"
+	var pack: Dictionary=survival.world.rules.living("local")
+	return "" if not recipe_cost(kind).is_empty() and int(pack.get("furniture_"+kind,0))>0 else "Móvel indisponível"
+
+static func craft_item(pack: Dictionary,kind: String,drop: Callable=Callable()) -> String:
+	var cost: Dictionary=recipe_cost(kind)
+	if pack.is_empty() or cost.is_empty(): return "Receita indisponível"
+	var changes: Dictionary={}
+	for key in cost: changes[key]=-int(cost[key])
+	var trial: Dictionary=pack.duplicate(true)
+	if not CARRY.try_change(trial,changes): return "Materiais insuficientes"
+	var output: String="furniture_"+kind
+	if CARRY.space_for(trial,output)>0:
+		changes[output]=1
+		if not CARRY.try_change(pack,changes): return "Fabricação indisponível"
+		return "Fabricado: "+str(LABELS[output])+" | inventário"
+	if not drop.is_valid() or not bool(drop.call({output:1})): return "Sem espaço no inventário ou no chão"
+	CARRY.try_change(pack,changes)
+	return "Fabricado: "+str(LABELS[output])+" | no chão"

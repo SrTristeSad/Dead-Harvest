@@ -229,7 +229,9 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	if p.is_empty(): return "Jogador indisponível."
 	if id=="ammo": return rules.survival_ammo_error("local",survival.bench_access(),true)
 	if id.begins_with("place_"):
-		return survival.furniture.recipe_error(id.trim_prefix("place_"))
+		for key in item.cost:
+			if int(p.get(key,0))<int(item.cost[key]): return "Materiais insuficientes."
+		return ""
 	if id in ["backpack","backpack_hide"] and CARRY.next_pack_recipe(p,id=="backpack_hide").is_empty(): return "Mochila no nível máximo."
 	var owned: bool=id.begins_with("gear_") and id.trim_prefix("gear_") in p.get("owned_weapons",[])
 	if owned: return ""
@@ -281,7 +283,7 @@ func refresh() -> void:
 	refresh_components(item,cost,p,units)
 	if cost.is_empty(): lines.append("Sem materiais adicionais.")
 	if item.bench: lines.append("Estação: bancada")
-	if selected.begins_with("place_"): lines.append("Consome materiais somente ao posicionar no mundo.")
+	if selected.begins_with("place_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	quantity_row.visible=is_tool
@@ -297,7 +299,7 @@ func refresh() -> void:
 		if error.is_empty() and units>1: status.text+="\nSerá fabricado apenas o que os materiais permitirem."
 	status.modulate=Color("9fd6a6") if error.is_empty() else Color("e4a18c")
 	action.disabled=not error.is_empty()
-	action.text="Posicionar" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected in ["backpack","backpack_hide"] else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
+	action.text="Fabricar móvel" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected in ["backpack","backpack_hide"] else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
 
 func refresh_components(item: Dictionary,cost: Dictionary,p: Dictionary,units: int) -> void:
 	var cells: Array[Dictionary]=RECIPE_PARTS.layout(str(item.id),cost)

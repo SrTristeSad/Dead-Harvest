@@ -481,7 +481,9 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var drop := Callable(world,"drop_crafted_output")
 	var before_drops: int=world.loot_crates.size()
 	var result: String=""
-	if kind in ["backpack","backpack_hide"]:
+	if kind.begins_with("place_"):
+		result=furniture.craft_item(p,kind.trim_prefix("place_"),drop)
+	elif kind in ["backpack","backpack_hide"]:
 		result="Mochila equipada: %d espaços" % RULES.CARRY.pack_size(p) if RULES.CARRY.upgrade_pack(p,kind=="backpack_hide") else "Materiais insuficientes ou mochila no nível máximo"
 	elif kind.begins_with("gear_"):
 		var key: String=kind.trim_prefix("gear_")
@@ -523,27 +525,12 @@ func craft_from_inventory(kind: String) -> String:
 			allowed=true
 			break
 	if not allowed: return "Requer bancada de trabalho"
-	if kind.begins_with("place_"):
-		var furniture_kind: String=kind.trim_prefix("place_")
-		var error: String=furniture.recipe_error(furniture_kind)
-		if not error.is_empty(): return error
-		world.inventory.close()
-		return "Posicione o móvel" if furniture.begin_placement(furniture_kind) else "Não foi possível posicionar"
 	return fabricate(kind,false,1)
 
 func trade(kind: String) -> void:
 	if not market_open: return
 	if active_shop=="skills" and kind.begins_with("skill_"):
 		trade_feedback.text="Habilidade melhorada" if world.rules.spend_skill("local",kind.trim_prefix("skill_")) else "Sem ponto ou grau maximo"
-	elif active_shop in ["craft","bench"] and kind.begins_with("place_"):
-		var furniture_kind: String=kind.trim_prefix("place_")
-		var error: String=furniture.recipe_error(furniture_kind)
-		if not error.is_empty():
-			trade_feedback.text=error
-			return
-		close_market()
-		furniture.begin_placement(furniture_kind)
-		return
 	elif active_shop in ["craft","bench"]:
 		var quantity: int=int(tool_quantity.value) if is_instance_valid(tool_quantity) else 1
 		trade_feedback.text=fabricate(kind,bench_access(),quantity)

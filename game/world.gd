@@ -310,25 +310,31 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 	if not rules.tool_matches(id,kind): return {"wrong_tool":kind}
 	var material: String={"ore":"raw_iron","copper":"raw_copper"}.get(kind,kind)
 	var room: int=RULES.CARRY.space_for(rules.living(id),material)
-	if room<=0: return {"inventory_full":true}
 	var amount: int=0
 	var ok: bool=false
+	var expected: int=mini(left,rules.wood_amount(id) if kind=="wood" else (rules.stone_amount(id) if kind=="stone" else rules.mining_amount(id)))
+	if kind in ["ore","coal","copper"] and rules.effective_tool_tier(id)<1: return {"requires_stone":true}
+	var excess: int=maxi(0,expected-room)
+	if excess>0 and not drop_harvest_overflow(target.global_position,material,excess): return {"inventory_full":true}
 	match kind:
 		"wood":
-			amount=mini(room,mini(left,rules.wood_amount(id)))
+			amount=mini(left,rules.wood_amount(id))
 			ok=rules.gather_wood(id,amount)
 		"stone":
-			amount=mini(room,mini(left,rules.stone_amount(id)))
+			amount=mini(left,rules.stone_amount(id))
 			ok=rules.gather_stone(id,amount)
 		"ore","coal","copper":
 			if rules.effective_tool_tier(id)<1: return {"requires_stone":true}
-			amount=mini(room,mini(left,rules.mining_amount(id)))
+			amount=mini(left,rules.mining_amount(id))
 			ok=rules.mine_coal(id,amount) if kind=="coal" else (rules.mine_copper(id,amount) if kind=="copper" else rules.mine_raw(id,amount))
 	if not ok: return {}
+	var pack: Dictionary=rules.living(id)
+	if excess>0: pack[material]=int(pack.get(material,0))-excess
+	RULES.CARRY.sync(pack)
 	resource_remaining[key]=left-amount
 	if left==amount: exhaust_resource(key,true)
 	else: refresh_resource_visual(key)
-	return {"kind":kind,"amount":amount,"left":left-amount}
+	return {"kind":kind,"amount":amount,"left":left-amount,"dropped":excess}
 
 const LOOT = preload("res://game/loot.gd")
 const VEST_MODEL = preload("res://game/vest_model.gd")
@@ -1555,6 +1561,7 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 		elif not gathered.is_empty():
 			event.hit=true
 			event.resource_left=gathered.left
+			event.resource_dropped=int(gathered.get("dropped",0))
 			match str(gathered.kind):
 				"wood": event.wood_gain=gathered.amount
 				"stone": event.stone_gain=gathered.amount
@@ -1647,7 +1654,7 @@ func confirm_attack(event: Dictionary) -> void:
 	elif event.has("resource_left"):
 		var label: String = "madeira" if int(event.wood_gain)>0 else ("pedra" if int(event.stone_gain)>0 else ("carvao" if event.get("mineral_kind","")=="coal" else ("cobre bruto" if event.get("mineral_kind","")=="copper" else "minerio bruto")))
 		var amount := int(event.wood_gain)+int(event.stone_gain)+int(event.ore_gain)
-		message("+%d %s | %s" % [amount,label,"fonte esgotada" if int(event.resource_left)==0 else "%d restantes" % int(event.resource_left)])
+		message("+%d %s | %d no chão | %s" % [amount,label,int(event.get("resource_dropped",0)),"fonte esgotada" if int(event.resource_left)==0 else "%d restantes" % int(event.resource_left)])
 	elif int(event.get("stone_gain",0))>0: message("+%d pedra | N: fabricar" % int(event.stone_gain))
 	elif event.mined: message("+%d ferro | depósito permanente" % int(event.ore_gain))
 	elif int(event.get("wood_gain",0))>0: message("+%d madeira | árvore permanente" % int(event.wood_gain))
@@ -2004,6 +2011,10 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 	if not rules.survival_mode or not is_instance_valid(survival): return false
 	if survival.homestead.bite>0.0 or survival.homestead.fishing>0.0:
 		survival.homestead.start_fishing()
+		return true
+	var selected_item: String=RULES.CARRY.selected_stack_kind(rules.living("local"))
+	if selected_item.begins_with("furniture_") and not alternate and not player.swimming and not player.aquatic.underwater:
+		survival.furniture.begin_placement(selected_item.trim_prefix("furniture_"),true)
 		return true
 	var target := local_interaction_target()
 	var kind: String=str(target.get("kind","none"))
@@ -3903,3 +3914,18 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 		site_feedback=survival.on_site_recovered(int(crate.get_meta("site_id")))
 	discard_loot(crate)
 	return "+ " + LOOT.describe(taken)+site_feedback
+
+func drop_harvest_overflow(point: Vector3,kind: String,amount: int) -> bool:
+	if amount<=0: return true
+	var at: Vector3=point
+	at.y=terrain.surface_height_at(at.x,at.z)
+	for crate in loot_crates:
+		if not is_instance_valid(crate) or crate.is_queued_for_deletion() or not loose_drop(crate): continue
+		var payload: Dictionary=crate.get_meta("loot",{})
+		if crate.global_position.distance_to(at)<=3.0 and payload.has(kind) and not payload.has("equipment"):
+			payload[kind]=int(payload[kind])+amount
+			crate.set_meta("loot",payload)
+			if not network.dedicated: refresh_loose_drop(crate)
+			return true
+	if loot_crates.size()>=LOOT.MAX_CRATES: return false
+	return is_instance_valid(spawn_loot_crate(at,{kind:amount},0.0))

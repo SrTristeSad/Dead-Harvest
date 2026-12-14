@@ -1,3 +1,9 @@
+# Dead Harvest 0.89.3 — Correções do teste
+
+Interface de fabricação corrigida, colocação de móveis em interiores e rotação com Q, portas funcionais nos locais abandonados e desmontagem finita dos veículos com picareta de pedra. O pacote de modelos 0.89.2 permanece compatível. Os valores de salvamento adicionais preservam as partidas anteriores. Teste gráfico no Windows pendente.
+
+[Notas da versão 0.89.3](docs/CHANGELOG_0.89.3.md)
+
 # Dead Harvest 0.89.2 — Modelos compactados e acabamento dos carros
 
 **0.89.2:** pacote externo reduzido em 31,5%, pintura fosca em seis tonalidades nos carros novos e verificação de integridade dos modelos instalados. O ZIP 0.89 anterior permanece compatível. Código publicado; validação visual com os binários instalados pendente.

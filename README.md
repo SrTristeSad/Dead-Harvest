@@ -1,6 +1,12 @@
+# Dead Harvest 0.88.3 — Itens no chão
+
+**0.88.3:** itens fabricados e largados aparecem como ferramentas, equipamentos e recursos soltos; coleta contextual por botão direito, sem nomes flutuantes. Mantém dados e formato de salvamento. Validação automática e avaliação visual desta revisão pendentes.
+
+[Notas da versão 0.88.3](docs/CHANGELOG_0.88.3.md)
+
 # Dead Harvest 0.88.2 — Fabricação integrada
 
-**0.88.2:** grade 2×2 de fabricação no inventário, sem exigir mochila. Ingredientes são reservados visualmente; resultados que não cabem nos espaços disponíveis viram itens coletáveis no chão. Bancada mantém as receitas avançadas. Validação desta revisão pendente.
+**0.88.2:** grade 2×2 de fabricação no inventário, sem exigir mochila. Ingredientes são reservados visualmente; resultados que não cabem nos espaços disponíveis viram itens coletáveis no chão. Bancada mantém as receitas avançadas. [Validação automática 0.88.2 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49190703513).
 
 [Notas da versão 0.88.2](docs/CHANGELOG_0.88.2.md)
 

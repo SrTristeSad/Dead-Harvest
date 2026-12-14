@@ -1,6 +1,12 @@
+# Dead Harvest 0.83 — Personagens e equipamentos
+
+**0.83:** variações de cor por tipo de zumbi, luvas detalhadas, ferramentas com empunhaduras e coletes com costuras e fivelas. Texturas originais, animações, atributos e salvamentos preservados. Sem novos assets externos. Validação automática e avaliação gráfica no Windows pendentes.
+
+[Notas da versão 0.83](docs/CHANGELOG_0.83.md)
+
 # Dead Harvest 0.82 — Arquitetura e materiais
 
-**0.82:** reboco envelhecido, pisos de madeira, concreto, juntas de telhados, empenas triangulares e molduras nas casas; montantes de madeira nas paredes construídas pelo jogador. Sem novos assets externos ou mudanças de colisão e salvamento. Validação automática e avaliação gráfica no Windows pendentes.
+**0.82:** reboco envelhecido, pisos de madeira, concreto, juntas de telhados, empenas triangulares e molduras nas casas; montantes de madeira nas paredes construídas pelo jogador. Sem novos assets externos ou mudanças de colisão e salvamento. [Validação automática 0.82 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49183120702); avaliação gráfica no Windows pendente.
 
 [Notas da versão 0.82](docs/CHANGELOG_0.82.md)
 

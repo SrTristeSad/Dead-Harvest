@@ -88,6 +88,21 @@ func run() -> void:
 	check(world.minimap_cadence.updates>0 and world.minimap_cadence.updates<30,"minimap redraws are capped independently of physics")
 	check(world.inventory.sync_cache.runs>0,"inventory reconciliation cache used in world")
 	check(world.player.global_position.is_finite(), "player transform remains finite")
+	# Exercise the real local CharacterBody3D, including the submerged floor collision.
+	var before_swim: Vector3=world.player.global_position
+	var lake: Vector2=world.terrain.lake_center
+	world.player.global_position=Vector3(lake.x,world.terrain.height_at(lake.x,lake.y)+0.92,lake.y)
+	world.player.velocity=Vector3.ZERO
+	for frame in range(150):
+		await physics_frame
+	check(world.player.swimming,"player actually swims in the deep lake")
+	check(absf(world.player.global_position.y-world.TERRAIN.SWIM_CENTER)<0.15,"player rises to water surface with real collision")
+	check(world.player.camera.global_position.y>world.TERRAIN.WATER_Y,"surface swimming keeps camera above water")
+	world.player.global_position=before_swim
+	world.player.velocity=Vector3.ZERO
+	for frame in range(2):
+		await physics_frame
+	check(not world.player.swimming,"player resumes walking out of water")
 	check(world.survival.exploration_layout==world.survival.SETTLEMENT.COMMUNITY_LAYOUT,"new community layout enabled")
 	var grain: Texture2D=world.terrain_surface_material.get_shader_parameter("surface_grain")
 	check(is_instance_valid(grain) and grain.get_width()==256 and grain.get_height()==256,"terrain uses shared seamless grain")

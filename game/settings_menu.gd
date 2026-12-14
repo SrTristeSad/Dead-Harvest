@@ -1,4 +1,5 @@
 extends CanvasLayer
+const UI = preload("res://game/ui_identity.gd")
 const SETTINGS = preload("res://game/local_settings.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
 const RETICLE = preload("res://game/reticle.gd")
@@ -14,7 +15,8 @@ var resolution: OptionButton
 func _ready() -> void:
 	layer=100
 	panel=ColorRect.new()
-	panel.color=Color(0.045,0.075,0.105,0.96)
+	panel.color=UI.OVERLAY
+	UI.apply(panel)
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
@@ -32,6 +34,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text="CONFIGURAÇÕES"
 	title.add_theme_font_size_override("font_size",30)
+	title.add_theme_color_override("font_color",UI.ACCENT)
 	body.add_child(title)
 	match_note=Label.new()
 	match_note.text="Preferências locais."
@@ -90,7 +93,7 @@ func _ready() -> void:
 func section(parent: Control, text: String) -> void:
 	var label := Label.new()
 	label.text=text
-	label.modulate=Color("a8c5dc")
+	label.modulate=UI.ACCENT
 	parent.add_child(label)
 
 func row(parent: Control, title: String) -> HBoxContainer:

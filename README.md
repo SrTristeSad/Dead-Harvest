@@ -1,3 +1,9 @@
+# Dead Harvest 0.88.1 — Mochila e interação pelo mouse
+
+**0.88.1:** E abre a mochila com acesso às receitas; botão direito interage com objetos, e Shift+botão direito acessa o porta-malas. Mira e ferramenta de apoio continuam disponíveis sem objeto interativo. Corrige a função de receitas de móveis que causou falha de compilação na 0.88. Validação desta revisão pendente.
+
+[Notas da versão 0.88.1](docs/CHANGELOG_0.88.1.md)
+
 # Dead Harvest 0.88 — Controles e cenário
 
 **0.88:** E unifica fabricação e interações com objetos; Shift+E abre o porta-malas. Remoção dos nomes flutuantes das construções e suavização da textura do solo com filtragem e mipmaps. Atalhos antigos, regras e salvamentos preservados. Validação automática e avaliação visual no Windows pendentes.

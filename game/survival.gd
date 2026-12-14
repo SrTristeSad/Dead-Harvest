@@ -681,9 +681,10 @@ func tick(dt: float) -> void:
 	homestead.tick(dt)
 	furniture.tick_furnaces(dt)
 	furniture.tick_troughs(dt)
-	# Apply crop bonus before fuel is consumed, including partial final seconds.
+	# Charge water once per sprinkler, not once per nearby plant.
+	furniture.WATER_NETWORK.advance_sprinklers(furniture.pieces,dt)
 	for plot in plots:
-		var bonus: float=POWER.irrigation_bonus(plot.pos,furniture.pieces,dt)
+		var bonus: float=furniture.WATER_NETWORK.irrigation_bonus(plot.pos,furniture.pieces)
 		var remaining: float=maxf(0.0,float(CROPS[plot.kind].grow)-(world.rules.time-float(plot.planted)))
 		plot.planted=float(plot.planted)-minf(bonus,remaining)
 	furniture.tick_power(dt)

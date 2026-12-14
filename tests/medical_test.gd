@@ -111,5 +111,27 @@ func _initialize() -> void:
 	assert(station.start(supply,machine).contains("Retire") and supply.water==4)
 	assert(station.valid_saved(["water_station",Vector3.ZERO,{"clean_water":20},8.0,4,"iron",0.0,true,0]))
 	assert(not station.valid_saved(["water_station",Vector3.ZERO,{"clean_water":24},8.0,4,"iron",0.0,true,0]))
+	var network=preload("res://game/water_network.gd")
+	var collector: Dictionary={"kind":"rain_collector","at":Vector3.ZERO,"stock":{"water":8}}
+	var sprinkler: Dictionary={"kind":"sprinkler","at":Vector3(3,0,0),"stock":{},"smelt_left":0.0,"enabled":true}
+	var other: Dictionary={"kind":"rain_collector","at":Vector3(12,0,0),"stock":{"water":5}}
+	assert(network.nearest_source(sprinkler,[other,collector])==collector)
+	assert(network.nearest_source(sprinkler,[collector],func(_a,_b): return false).is_empty())
+	assert(network.transfer_one(collector,sprinkler) and collector.stock.water==7 and sprinkler.stock.water==1)
+	var generator: Dictionary={"kind":"generator","at":Vector3.ZERO,"fuel_left":100.0}
+	network.advance_sprinklers([sprinkler],10.0)
+	assert(sprinkler.stock.water==1 and network.irrigation_bonus(Vector3.ZERO,[sprinkler])==0.0)
+	network.advance_sprinklers([generator,sprinkler],10.0)
+	assert(sprinkler.stock.water==0 and sprinkler.smelt_left==10.0)
+	assert(network.irrigation_bonus(Vector3.ZERO,[sprinkler])==5.0)
+	network.advance_sprinklers([generator,sprinkler],30.0)
+	assert(sprinkler.smelt_left==0.0 and network.irrigation_bonus(Vector3.ZERO,[sprinkler])==5.0)
+	network.advance_sprinklers([generator,sprinkler],1.0)
+	assert(network.irrigation_bonus(Vector3.ZERO,[sprinkler])==0.0)
+	var linked_station: Dictionary={"kind":"water_station","at":Vector3(2,0,0),"stock":{"water":4},"smelt_left":0.0,"smelt_output":0}
+	var fuel_pack: Dictionary={"alive":true,"coal":1,"cloth":1,"wood":1,"backpack":true,"carry_slots":[]}
+	CARRY.sync(fuel_pack)
+	assert(station.start(fuel_pack,linked_station).contains("Filtrando") and linked_station.stock.water==0)
+	assert(station.advance(linked_station,16.0) and linked_station.stock.clean_water==4)
 	print("Medical supplies: physical stacks, exact healing, capacity, original assets, finite site rewards")
 	quit()

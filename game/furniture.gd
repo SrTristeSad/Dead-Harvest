@@ -7,6 +7,7 @@ const LIMIT := 24
 const RAIN_COLLECTOR_CAPACITY := 36
 const RAIN_COLLECTOR_RATE := 0.25
 const WATER_STATION = preload("res://game/water_station.gd")
+const WATER_NETWORK = preload("res://game/water_network.gd")
 const POWER = preload("res://game/power.gd")
 const TORCH = preload("res://game/torch_light.gd")
 var torch_phase: float=0.0
@@ -220,7 +221,10 @@ func interaction_hint(hit: Dictionary) -> String:
 	var distance: float=survival.world.player.global_position.distance_to(item.at)
 	if item.kind=="water_station":
 		if distance>3.5: return "Aproxime-se da estação"
-		return "Tratamento de água | %d/%d potável | %s\nBotão direito: iniciar lote • Shift + botão direito: retirar" % [int(item.stock.get("clean_water",0)),WATER_STATION.CAPACITY,("%ds restantes" % ceili(float(item.smelt_left))) if int(item.smelt_output)>0 else "Disponível"]
+		return "Tratamento | %d/%d bruta | %d/%d potável | %s\nBotão direito: iniciar lote • Shift + botão direito: retirar (potável primeiro)" % [int(item.stock.get("water",0)),WATER_STATION.RAW_CAPACITY,int(item.stock.get("clean_water",0)),WATER_STATION.CAPACITY,("%ds restantes" % ceili(float(item.smelt_left))) if int(item.smelt_output)>0 else "Disponível"]
+	if item.kind=="sprinkler":
+		if distance>3.5: return "Aproxime-se do irrigador"
+		return "Irrigador | %d/%d água | %s\nBotão direito: ligar/desligar • Shift + botão direito: depositar água equipada ou retirar" % [int(item.stock.get("water",0)),WATER_NETWORK.SPRINKLER_CAPACITY,"Ligado" if item.enabled else "Desligado"]
 	if item.kind=="rain_collector":
 		return "Coletor de chuva | %d/%d porções de água não tratada\nBotão direito: retirar • Shift + botão direito: depositar" % [int(item.stock.get("water",0)),RAIN_COLLECTOR_CAPACITY] if distance<=3.5 else "Aproxime-se do coletor"
 	if item.kind in ["trough_feed","trough_water"]:
@@ -419,7 +423,8 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	label.hide()
 	var clean := clean_stock(stock)
 	if kind=="rain_collector": clean={"water":clampi(int(clean.get("water",0)),0,RAIN_COLLECTOR_CAPACITY)}
-	if kind=="water_station": clean={"clean_water":clampi(int(clean.get("clean_water",0)),0,WATER_STATION.CAPACITY)}
+	if kind=="water_station": clean={"clean_water":clampi(int(clean.get("clean_water",0)),0,WATER_STATION.CAPACITY),"water":clampi(int(clean.get("water",0)),0,WATER_STATION.RAW_CAPACITY)}
+	if kind=="sprinkler": clean={"water":clampi(int(clean.get("water",0)),0,WATER_NETWORK.SPRINKLER_CAPACITY)}
 	if kind in ["trough_feed","trough_water"]:
 		for key in clean.keys():
 			if not NEEDS.accepts(kind,str(key)): clean.erase(key)
@@ -447,7 +452,16 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 		"trough_feed","trough_water": use_trough(item,alternate)
 		"rain_collector": use_rain_collector(item,alternate)
 		"water_station": use_water_station(item,alternate)
-		"generator","lamp","sprinkler": use_power(index)
+		"sprinkler":
+			if alternate:
+				var pack: Dictionary=w.rules.living("local")
+				var deposit: bool=CARRY.selected_stack_kind(pack)=="water"
+				var moved: int=transfer(pack,item.stock,"water",1,deposit,WATER_NETWORK.SPRINKLER_CAPACITY)
+				w.message(("Água depositada" if deposit else "Água retirada") if moved>0 else "Sem água ou espaço")
+				if is_instance_valid(w.inventory): w.inventory.apply_selected()
+				w.refresh()
+			else: use_power(index)
+		"generator","lamp": use_power(index)
 		"torch":
 			var was_lit: bool=TORCH.burning(item)
 			var fuel_before: float=float(item.fuel_left)
@@ -637,8 +651,9 @@ func tick_power(dt: float) -> void:
 		elif item.kind=="sprinkler":
 			var powered: bool=POWER.is_powered(item,pieces)
 			var head: Node3D=item.node.get_node_or_null("SprinklerHead")
-			if powered and is_instance_valid(head): head.rotate_y(dt*3.0)
-			item.label.text=("IRRIGANDO" if powered else ("SEM ENERGIA" if item.enabled else "DESLIGADO"))+" | SHIFT+F12"
+			var watered: bool=float(item.get("smelt_left",0.0))>0.0 or int(item.stock.get("water",0))>0
+			if is_instance_valid(head): head.rotate_y(float(item.get("irrigating_time",0.0))*3.0 if dt>0.0 else 0.0)
+			item.label.text=("DESLIGADO" if not item.enabled else ("SEM ENERGIA" if not powered else ("IRRIGANDO" if watered else "SEM ÁGUA")))+" | SHIFT+F12"
 
 func open_furnace(index: int) -> void:
 	var w=survival.world
@@ -1148,6 +1163,7 @@ func restore(data: Dictionary) -> void:
 		if item.size()>=3 and (item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water","rain_collector","water_station","torch"] or DECOR_COSTS.has(item[0])) and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2],posmod(int(item[8]),4) if item.size()>8 else 0)
 			if item[0] in ["trough_water","rain_collector"] and item.size()>9: pieces.back().rain_fill=clampf(float(item[9]),0.0,0.999999)
+			if item[0]=="sprinkler" and item.size()>=5: pieces.back().smelt_left=clampf(float(item[3]),0.0,WATER_NETWORK.WATER_SECONDS)
 			if item[0]=="water_station" and item.size()>=5:
 				pieces.back().smelt_left=clampf(float(item[3]),0.0,WATER_STATION.DURATION)
 				pieces.back().smelt_output=int(item[4])
@@ -1197,8 +1213,9 @@ func use_water_station(item: Dictionary,withdraw: bool=false) -> void:
 	var w=survival.world
 	var pack: Dictionary=w.rules.living("local")
 	if withdraw:
-		var amount: int=transfer(pack,item.stock,"clean_water",mini(WATER_STATION.BATCH,int(item.stock.get("clean_water",0))),false,WATER_STATION.CAPACITY)
-		w.message("+%d água potável" % amount if amount>0 else "Sem água potável ou espaço")
+		var key: String="clean_water" if int(item.stock.get("clean_water",0))>0 else "water"
+		var amount: int=transfer(pack,item.stock,key,WATER_STATION.BATCH,false,WATER_STATION.CAPACITY)
+		w.message("+%d %s" % [amount,LABELS[key]] if amount>0 else "Sem água ou espaço")
 	else:
 		w.message(WATER_STATION.start(pack,item))
 	update_water_station(item)
@@ -1225,6 +1242,56 @@ func use_rain_collector(item: Dictionary,deposit: bool=false) -> void:
 	w.message("Água depositada" if deposit else "Água não tratada retirada")
 	w.refresh()
 
+# Pipes are derived from the installed devices; no dangling saved references.
+func water_pipe_clear(source: Dictionary,target: Dictionary) -> bool:
+	var w=survival.world
+	if not is_instance_valid(source.get("body")) or not is_instance_valid(target.get("body")): return false
+	var a: Vector3=source.at+Vector3.UP*0.38
+	var z: Vector3=target.at+Vector3.UP*0.38
+	var ray:=PhysicsRayQueryParameters3D.create(a,z,1|4|8,[source.body.get_rid(),target.body.get_rid()])
+	return w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func update_water_pipe(target: Dictionary,source: Dictionary) -> void:
+	var existing: Node3D=target.node.get_node_or_null("WaterPipe")
+	if source.is_empty():
+		if is_instance_valid(existing):
+			target.node.remove_child(existing)
+			existing.queue_free()
+		return
+	var from: Vector3=source.at+Vector3.UP*0.38
+	var to: Vector3=target.at+Vector3.UP*0.38
+	if is_instance_valid(existing) and existing.get_meta("source_at",Vector3.INF)==from: return
+	if is_instance_valid(existing):
+		target.node.remove_child(existing)
+		existing.queue_free()
+	var pipe:=MeshInstance3D.new()
+	pipe.name="WaterPipe"
+	var mesh:=CylinderMesh.new()
+	mesh.top_radius=0.035
+	mesh.bottom_radius=0.035
+	mesh.height=from.distance_to(to)
+	pipe.mesh=mesh
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=Color("64858e")
+	pipe.material_override=material
+	target.node.add_child(pipe)
+	pipe.global_position=(from+to)*0.5
+	pipe.global_basis=Basis(Quaternion(Vector3.UP,(to-from).normalized()))
+	pipe.set_meta("source_at",from)
+
+func tick_water_network() -> void:
+	var live: Array=[]
+	for item in pieces:
+		if is_instance_valid(item.get("node")) and not item.node.is_queued_for_deletion(): live.append(item)
+	for target in live:
+		if WATER_NETWORK.capacity(str(target.kind))<=0: continue
+		var source: Dictionary=WATER_NETWORK.nearest_source(target,live,Callable(self,"water_pipe_clear"))
+		update_water_pipe(target,source)
+		if target.kind=="sprinkler" and not target.enabled: continue
+		if WATER_NETWORK.transfer_one(source,target):
+			update_rain_collector(source)
+			if target.kind=="trough_water": update_trough(target)
+
 func tick_troughs(dt: float) -> void:
 	trough_clock+=dt
 	if trough_clock<1.0: return
@@ -1232,6 +1299,7 @@ func tick_troughs(dt: float) -> void:
 	trough_clock=0.0
 	var w=survival.world
 	var rain: float=float(w.weather_state.get("rain",0.0))
+	tick_water_network()
 	if rain<=0.0: return
 	for item in pieces:
 		if item.kind not in ["trough_water","rain_collector"] or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue

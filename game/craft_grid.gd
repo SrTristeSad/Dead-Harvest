@@ -336,6 +336,7 @@ func refresh() -> void:
 	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected=="place_torch": lines.append("Luz sem gerador. Cada madeira abastece por 120 segundos de jogo.")
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
+	if selected=="place_sprinkler": lines.append("Exige energia e água. Uma porção irriga por 20 s. Conecta-se ao coletor próximo.")
 	if selected=="place_water_station": lines.append("Filtra e ferve 4 porções em 16 s. Usa 1 carvão, 1 tecido e 1 madeira por lote. Reserva: 24 porções.")
 	if selected=="place_rain_collector": lines.append("Armazena 36 porções de água não tratada. Instale ao ar livre para captar chuva.")
 	if selected=="cook_water": lines.append("Transforma 1 porção de água não tratada em água potável para transportar.")

@@ -33,16 +33,6 @@ static func xp_for(id: int) -> int:
 var sites: Array[Dictionary]=[]
 var world
 
-func label_at(parent: Node3D, at: Vector3, title: String, tint: Color) -> void:
-	var label := Label3D.new()
-	label.text=title
-	label.position=at
-	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size=36
-	label.pixel_size=0.008
-	label.modulate=tint
-	parent.add_child(label)
-
 func part(parent: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
 	FINISH.box(world,parent,at,size,tint,FINISH.PLASTER if size.y>1.5 else FINISH.CONCRETE,true)
 	world.mark_solid(parent.position+at,size)
@@ -84,11 +74,9 @@ static func choose_sites(terrain, seed_value: int, layout_version: int) -> Array
 func render_site(node: Node3D, index: int, layout_version: int=LEGACY_LAYOUT) -> void:
 	if layout_version>=COMMUNITY_LAYOUT and index in COMMUNITY.IDS:
 		COMMUNITY.render(world,node,index)
-		label_at(node,Vector3(0,3.68,4.42),SITE_NAMES[index],Color("e5b18a"))
 		return
 	if layout_version>=RESIDENTIAL_LAYOUT and index in HOUSES.IDS:
 		HOUSES.render(world,node,index)
-		label_at(node,Vector3(0,3.1,4.32),SITE_NAMES[index],Color("e5b18a"))
 		return
 	if layout_version>=INTERIOR_LAYOUT and index in INTERIORS.CABINS:
 		var tint := Color("6e6c61") if index<3 else (Color("a1a99f") if index==3 else Color("9a8875"))
@@ -151,7 +139,6 @@ func render_site(node: Node3D, index: int, layout_version: int=LEGACY_LAYOUT) ->
 		world.model(node,"res://assets/survival/Can_Closed.fbx",Vector3(-2.15,1.46,-1.5),0.22)
 		world.model(node,"res://assets/survival/WaterBottle_1.fbx",Vector3(2.15,1.46,-1.5),0.28)
 		world.box(node,Vector3(0,2.62,2.63),Vector3(1.6,0.26,0.08),Color("b6a36d"))
-	label_at(node,Vector3(0,3.25,2.5),SITE_NAMES[index],Color("e5b18a"))
 
 func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 	sites=choose_sites(world.terrain,seed_value,layout_version)

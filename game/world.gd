@@ -1689,6 +1689,10 @@ func submit_interaction(alternate: bool=false) -> void:
 func interact_local(alternate: bool=false) -> void:
 	if not is_instance_valid(player) or gameplay_ui_open() or player.build_mode or furniture_placement_active(): return
 	if rules.living("local").is_empty() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	execute_contextual_interaction(alternate)
+
+# Input validation stays in the caller. This dispatch is also exercised headlessly.
+func execute_contextual_interaction(alternate: bool=false) -> void:
 	if is_instance_valid(player.car) or not rules.survival_mode:
 		toggle_car()
 		return

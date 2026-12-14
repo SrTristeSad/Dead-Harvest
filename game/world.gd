@@ -49,6 +49,7 @@ var cover_exclusion := COVER_EXCLUSION.new()
 var cover_exclusion_clock: float=0.0
 const TERRAIN = preload("res://game/terrain.gd")
 const WATER_APPEARANCE = preload("res://game/water_appearance.gd")
+const UNDERWATER_LIGHTING = preload("res://game/underwater_lighting.gd")
 const AQUATIC_COVER = preload("res://game/aquatic_cover.gd")
 var aquatic_cover: Node3D
 var water_surface_material: ShaderMaterial
@@ -1175,6 +1176,18 @@ func update_water_appearance() -> void:
 	var state: Dictionary=WATER_APPEARANCE.sample(map_seed,daylight_elapsed,weather_state,ambient_sun_energy,sky,graphics_quality)
 	WATER_APPEARANCE.apply(water_surface_material,state)
 	AQUATIC_COVER.apply_weather(aquatic_cover,state)
+	update_underwater_lighting()
+
+func update_underwater_lighting() -> void:
+	var direction: Vector3=Vector3.UP
+	if is_instance_valid(daylight_sun): direction=daylight_sun.transform.basis.z.normalized()
+	var lighting: Dictionary=UNDERWATER_LIGHTING.sample(ambient_sun_energy,direction,weather_state,graphics_quality)
+	UNDERWATER_LIGHTING.apply(terrain_surface_material,lighting)
+	if is_instance_valid(aquatic_cover):
+		var plants: ShaderMaterial=aquatic_cover.get_meta("plant_material",null)
+		var stones: ShaderMaterial=aquatic_cover.get_meta("stone_material",null)
+		UNDERWATER_LIGHTING.apply(plants,lighting)
+		UNDERWATER_LIGHTING.apply(stones,lighting)
 
 func mark_solid(center: Vector3, size: Vector3) -> void:
 	building_bounds.append(Rect2(Vector2(center.x-size.x/2,center.z-size.z/2),Vector2(size.x,size.z)))

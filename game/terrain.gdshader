@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley;
+#include "res://game/underwater_lighting.gdshaderinc"
 varying vec2 ground_position;
 varying float altitude;
 varying float slope;
@@ -83,6 +84,6 @@ void fragment() {
 	// Modulate the soft canopy with existing ground variation, not a second shadow pass.
 	AO = 1.0 - canopy * canopy_strength * mix(0.76,1.0,small) * (1.0-bank);
 	AO_LIGHT_AFFECT = 0.0;
-	ALBEDO = surface * mix(1.0,mix(0.88,1.12,fine),near_detail);
+	ALBEDO = submerged_color(surface * mix(1.0,mix(0.88,1.12,fine),near_detail),vec3(ground_position.x,altitude,ground_position.y),length(VERTEX),TIME);
 	ROUGHNESS = mix(0.98,0.83,bank);
 }

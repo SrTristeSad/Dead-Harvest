@@ -1,5 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
+#include "res://game/underwater_lighting.gdshaderinc"
+varying vec3 bed_position;
+uniform float bed_roughness = 0.96;
 uniform bool motion_enabled = true;
 uniform float river_side = 1.0;
 uniform float river_phase = 0.0;
@@ -22,8 +25,9 @@ void vertex() {
 		vec2 push = vec2(dot(world_push,normalize(MODEL_MATRIX[0].xyz)),dot(world_push,normalize(MODEL_MATRIX[2].xyz)));
 		VERTEX.xz += push * bend * shift;
 	}
+	bed_position = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 }
 void fragment() {
-	ALBEDO=COLOR.rgb;
-	ROUGHNESS=0.96;
+	ALBEDO=submerged_color(COLOR.rgb,bed_position,length(VERTEX),TIME);
+	ROUGHNESS=bed_roughness;
 }

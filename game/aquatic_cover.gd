@@ -134,10 +134,11 @@ static func populate(parent: Node3D,terrain,seed_value: int) -> int:
 	plant.set_shader_parameter("river_side",float(terrain.river_side))
 	plant.set_shader_parameter("river_phase",float(terrain.river_phase))
 	parent.set_meta("plant_material",plant)
-	var stone:=StandardMaterial3D.new()
-	stone.vertex_color_use_as_albedo=true
-	stone.roughness=0.86
-	stone.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var stone:=ShaderMaterial.new()
+	stone.shader=SHADER
+	stone.set_shader_parameter("motion_enabled",false)
+	stone.set_shader_parameter("bed_roughness",0.86)
+	parent.set_meta("stone_material",stone)
 	var meshes: Dictionary={}
 	for kind in KINDS: meshes[kind]=make_mesh(kind)
 	var total: int=0

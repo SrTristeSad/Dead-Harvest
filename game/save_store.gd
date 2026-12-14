@@ -34,6 +34,7 @@ static func valid_record(record: Variant) -> bool:
 	if not record.get("seed") is int or not point(record.get("at")): return false
 	for key in ["time","yaw","seeds","crops","hunger","thirst","harvested"]:
 		if not number(record.get(key)): return false
+	if record.has("air") and (not number(record.air) or float(record.air)<0.0 or float(record.air)>30.0): return false
 	if not record.get("player") is Dictionary: return false
 	var p: Dictionary=record.player
 	for key in ["hp","iron","wood","food","xp","score","level","ammo","clip","legend_clip","stone","last_shot","reload_at","reload_duration","evolution_stage"]:

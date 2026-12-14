@@ -1523,7 +1523,19 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true) -> void
 		safe=3
 		message("Você morreu. Recursos deixados no local; construções preservadas. Progressão preservada." + (" Lendária: " + display_name(previous_holder) if previous_holder != "" else ""))
 	refresh()
-func action(kind: String) -> void:
+# The water surface has no collider. Intersect its plane and respect the
+# first physical/loot obstruction, the true water depth and interaction reach.
+func can_drink_at_aim(target: Dictionary) -> bool:
+	if not is_instance_valid(player) or player.swimming or player.aquatic.underwater or is_instance_valid(player.car): return false
+	var origin: Vector3=player.camera.global_position
+	var direction: Vector3=-player.camera.global_transform.basis.z
+	if direction.y>=-0.01 or origin.y<=TERRAIN.WATER_Y: return false
+	var distance: float=(TERRAIN.WATER_Y-origin.y)/direction.y
+	if distance<0.0 or distance>3.5 or distance>float(target.get("distance",6.0))+0.03: return false
+	var point: Vector3=origin+direction*distance
+	return terrain.water_depth(point.x,point.z)>0.02
+
+func action(kind: String,from_hand: bool=false) -> void:
 	if client_mode:
 		network.request_action.rpc_id(1,kind)
 		return
@@ -1531,6 +1543,11 @@ func action(kind: String) -> void:
 	if kind=="craft" and rules.survival_mode:
 		message("Use a bancada de trabalho (botão direito) para fabricar munição.")
 		return
+	var own: Dictionary=rules.living("local")
+	var selected_key: String=""
+	if kind=="eat" and from_hand:
+		if RULES.CARRY.selected_stack_kind(own)!="food": return
+		selected_key=str(own.carry_slots[int(own.carry_selected)])
 	var ok=rules.call(kind, "local")
 	if kind=="craft":
 		message("Munição criada" if ok else "Obtenha ferro")
@@ -1541,6 +1558,11 @@ func action(kind: String) -> void:
 				rules.players["local"].food-=1
 				survival.hunger=minf(100.0,survival.hunger+30.0)
 				ok=true
+		if ok and from_hand and not selected_key.is_empty():
+			var stack: Dictionary=RULES.CARRY.stack(own,selected_key)
+			if not stack.is_empty(): stack.count=maxi(0,int(stack.count)-1)
+			RULES.CARRY.sync(own)
+			if is_instance_valid(inventory): inventory.apply_selected()
 		if ok and is_instance_valid(player) and not network.dedicated:
 			player.play_consumption()
 		message("Alimentado" if ok else "Sem comida ou vida e fome cheias")
@@ -1834,6 +1856,17 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 			message(maintain_piece(player,"local",piece,"edit_piece"))
 			refresh()
 		return true
+	# Actual aimed doors, furniture and loot take precedence. Empty aim or
+	# ordinary terrain uses the item in the active hand, not an arbitrary stack.
+	if not player.swimming and not player.aquatic.underwater:
+		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
+			if not is_instance_valid(player.consumption_node): action("eat",true)
+			return true
+		if can_drink_at_aim(target):
+			if survival.thirst>=100.0: message("Sede já satisfeita")
+			else: survival.drink(true)
+			refresh()
+			return true
 	var plot: Dictionary=survival.nearest_plot()
 	if not plot.is_empty():
 		survival.farm()
@@ -2033,6 +2066,13 @@ func refresh_interaction_hint() -> void:
 			if piece.kind<=1: interaction_hint.text+="\nG %s (%d madeira)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
+	if rules.survival_mode and not player.swimming and not player.aquatic.underwater:
+		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
+			interaction_hint.text="Comida equipada • Botão direito: comer"
+			return
+		if can_drink_at_aim(target):
+			interaction_hint.text="Água • Botão direito: beber"
+			return
 	if is_instance_valid(survival):
 		var tip: String=survival.hint()
 		if not tip.is_empty():

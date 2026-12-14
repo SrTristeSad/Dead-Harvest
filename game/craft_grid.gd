@@ -188,13 +188,13 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	var id: String=item.id
 	var rules=survival.world.rules
 	if p.is_empty(): return "Jogador indisponível."
-	if id=="ammo": return rules.survival_ammo_error("local",survival.bench_access())
+	if id=="ammo": return rules.survival_ammo_error("local",survival.bench_access(),true)
 	if id.begins_with("place_"):
 		return survival.furniture.recipe_error(id.trim_prefix("place_"))
 	if id=="backpack" and CARRY.next_pack_recipe(p).is_empty(): return "Mochila no nível máximo."
 	var owned: bool=id.begins_with("gear_") and id.trim_prefix("gear_") in p.get("owned_weapons",[])
 	if owned: return ""
-	if bool(item.bench) and not survival.bench_access(): return "Requer bancada (F8)."
+	if bool(item.bench) and not survival.bench_access(): return "Requer bancada de trabalho."
 	if id.begins_with("gear_"):
 		var key: String=id.trim_prefix("gear_")
 		var r: Dictionary=RULES.GEAR[key]
@@ -215,10 +215,6 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	if id.begins_with("cook_") and not survival.homestead.near_camp(): return "Cozinhe perto de uma fogueira."
 	for key in cost:
 		if int(p.get(key,0))<int(cost[key]): return "Materiais insuficientes."
-	if p.has("carry_slots") and (id=="rod" or id.begins_with("gear_")):
-		var trial: Dictionary=p.duplicate(true)
-		for key in cost: trial[key]=int(trial.get(key,0))-int(cost[key])
-		if not CARRY.room(trial): return "Sem espaço no inventário."
 	return ""
 
 func refresh() -> void:
@@ -245,7 +241,7 @@ func refresh() -> void:
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	var gear_key: String=selected.trim_prefix("gear_")
 	quantity_row.visible=selected.begins_with("gear_") and RULES.GEAR.has(gear_key) and RULES.GEAR[gear_key].has("kind")
-	if quantity_row.visible: lines.append("Valores por unidade; quantidade limitada pelo inventário.")
+	if quantity_row.visible: lines.append("Valores por unidade. O excedente cai no chão.")
 	detail.text="MATERIAIS (possui / precisa)\n"+"\n".join(lines)
 	var error: String=recipe_error(item,p)
 	status.text="Disponível" if error.is_empty() else error

@@ -700,9 +700,21 @@ func leaderboard() -> Array:
 		return a.score > b.score)
 	return rows
 
-func craft_component(id: String,key: String,drop_output: Callable=Callable()) -> String:
+func component_error(id: String,key: String,at_bench: bool=false) -> String:
 	var p: Dictionary=living(id)
 	if not survival_mode or p.is_empty() or not TOOL_PARTS.PARTS.has(key): return "Componente indisponível"
+	var info: Dictionary=TOOL_PARTS.PARTS[key]
+	if bool(info.get("bench",false)) and not at_bench: return "Requer bancada de trabalho"
+	if int(p.level)<int(info.get("level",1)) or tool_tier(id)<int(info.get("required",0)):
+		return "Requer nível %d e ferramenta grau %d" % [int(info.get("level",1)),int(info.get("required",0))+1]
+	for raw in info.cost:
+		if int(p.get(raw,0))<int(info.cost[raw]): return "Materiais insuficientes"
+	return ""
+
+func craft_component(id: String,key: String,drop_output: Callable=Callable(),at_bench: bool=false) -> String:
+	var error: String=component_error(id,key,at_bench)
+	if not error.is_empty(): return error
+	var p: Dictionary=living(id)
 	var info: Dictionary=TOOL_PARTS.PARTS[key]
 	var changes: Dictionary={}
 	for raw in info.cost: changes[raw]=-int(info.cost[raw])

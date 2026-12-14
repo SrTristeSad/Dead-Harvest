@@ -473,6 +473,8 @@ func run() -> void:
 	var saved_furniture_payload: Dictionary={"furniture_bench":1}
 	world.spawn_loot_crate(Vector3(1.2,0,0.4),saved_furniture_payload,0.0)
 	player_state.furniture_bed=1
+	player_state.part_plank=3
+	player_state.part_axe_steel=1
 	world.RULES.CARRY.sync(player_state)
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
@@ -541,6 +543,7 @@ func run() -> void:
 		check(world.loose_drop(crate) and is_instance_valid(crate.get_node_or_null("LooseDropArt")),"loose appearance reconstructed after restore")
 	check(loaded_drops==1,"exactly one saved loose item restored")
 	check(int(loaded.get("furniture_bed",0))==1,"uninstalled furniture remains in saved inventory")
+	check(int(loaded.get("part_plank",0))==3 and int(loaded.get("part_axe_steel",0))==1,"wood and metal components survive save recovery")
 	var furniture_drops: int=0
 	for crate in world.loot_crates:
 		if crate.get_meta("loot",{})==saved_furniture_payload: furniture_drops+=1

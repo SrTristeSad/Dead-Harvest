@@ -104,5 +104,46 @@ func _initialize() -> void:
 		ground_parts.append(items)
 		return true).contains("chão"))
 	assert(blocked.wood==7 and ground_parts==[{"part_handle":1}])
-	print("Craft grid catalogue, physical assembly, material conservation and overflow checks passed")
+	# Metal components retain the station, level and progression gates.
+	var smith: Dictionary=rules.join("smith")
+	rules.ensure_tools("smith")
+	smith.backpack=true
+	smith.wood=12
+	smith.iron=24
+	smith.steel=18
+	RULES.CARRY.sync(smith)
+	assert(rules.craft_component("smith","part_axe_iron",Callable(),true).contains("Requer nível"))
+	assert(smith.iron==24)
+	rules.add_tool("smith","pick",1)
+	smith.xp=30
+	smith.level=2
+	assert(rules.craft_component("smith","part_axe_iron").contains("bancada"))
+	assert(rules.craft_component("smith","part_axe_iron",Callable(),true).contains("inventário"))
+	assert(rules.craft_component("smith","part_handle_heavy").contains("inventário"))
+	assert(rules.craft_gear("smith","iron_axe",false,Callable(),true).contains("bancada"))
+	assert(rules.craft_gear("smith","iron_axe",true,Callable(),true).contains("fabricado"))
+	assert(smith.iron==12 and smith.wood==6 and smith.part_axe_iron==0 and smith.part_handle_heavy==0)
+	assert(rules.active_tool("smith").tier==2)
+	assert(rules.craft_component("smith","part_pick_steel",Callable(),true).contains("Requer nível"))
+	smith.xp=300
+	smith.level=5
+	assert(rules.craft_component("smith","part_pick_steel",Callable(),true).contains("inventário"))
+	assert(rules.craft_component("smith","part_handle_heavy").contains("inventário"))
+	assert(rules.craft_gear("smith","steel_tool",true,Callable(),true).contains("fabricada"))
+	assert(smith.steel==9 and smith.wood==0 and rules.active_tool("smith").tier==3)
+	# All wooden furniture recipes can be assembled with exactly the old cost.
+	for kind in RULES.TOOL_PARTS.FURNITURE_ASSEMBLY:
+		assert(RULES.TOOL_PARTS.raw_materials(RULES.TOOL_PARTS.FURNITURE_ASSEMBLY[kind])==FURNITURE.recipe_cost(kind))
+		assert("assemble_furniture_"+str(kind) in ids)
+		var carpenter: Dictionary=rules.join("carpenter_"+str(kind))
+		carpenter.backpack=true
+		var materials: Dictionary=FURNITURE.recipe_cost(kind)
+		for raw in materials: carpenter[raw]=int(materials[raw])
+		RULES.CARRY.sync(carpenter)
+		for i in range(int(materials.wood)>>1):
+			assert(rules.craft_component("carpenter_"+str(kind),"part_plank").contains("inventário"))
+		assert(FURNITURE.craft_item(carpenter,str(kind),Callable(),true).contains("inventário"))
+		assert(int(carpenter.get("furniture_"+str(kind),0))==1 and carpenter.part_plank==0 and carpenter.wood==0 and int(carpenter.get("iron",0))==0)
+		assert(FURNITURE.craft_item(carpenter,str(kind),Callable(),true).contains("insuficientes"))
+	print("Craft grid catalogue, metal assembly, furniture components and material conservation passed")
 	quit()

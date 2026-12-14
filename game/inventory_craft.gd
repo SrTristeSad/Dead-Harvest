@@ -162,7 +162,7 @@ func prepared(cost: Dictionary,p: Dictionary) -> bool:
 	return PARTS.missing(cost,p).is_empty()
 
 func destination(item: Dictionary,p: Dictionary,cost: Dictionary) -> String:
-	if str(item.id).begins_with("place_"): return "Resultado no inventário ou no chão. Selecione o móvel e use botão direito para instalar."
+	if str(item.id).begins_with("place_") or str(item.id).begins_with("assemble_furniture_"): return "Resultado no inventário ou no chão. Selecione o móvel e use botão direito para instalar."
 	if item.id=="backpack": return "Resultado: mochila equipada."
 	if str(item.id).begins_with("gear_") or str(item.id).begins_with("assemble_") or item.id=="rod":
 		var trial: Dictionary=p.duplicate(true)

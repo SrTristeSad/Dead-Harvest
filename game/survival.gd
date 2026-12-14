@@ -482,7 +482,20 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	var before_drops: int=world.loot_crates.size()
 	var result: String=""
 	if RULES.TOOL_PARTS.PARTS.has(kind):
-		result=world.rules.craft_component("local",kind,drop)
+		var made: int=0
+		var grounded: int=0
+		quantity=clampi(quantity,1,100)
+		for i in range(quantity):
+			result=world.rules.craft_component("local",kind,drop,at_bench)
+			if not result.contains(" fabricado | "): break
+			made+=1
+			if result.contains("no chão"): grounded+=1
+		if quantity>1 and made>0:
+			var reason: String=result if made<quantity else ""
+			result="Componentes: %d/%d | %d no inventário | %d no chão" % [made,quantity,made-grounded,grounded]
+			if not reason.is_empty(): result+=" | "+reason
+	elif kind.begins_with("assemble_furniture_"):
+		result=furniture.craft_item(p,kind.trim_prefix("assemble_furniture_"),drop,true)
 	elif kind.begins_with("assemble_"):
 		result=world.rules.craft_gear("local",kind.trim_prefix("assemble_"),at_bench,drop,true)
 	elif kind.begins_with("place_"):

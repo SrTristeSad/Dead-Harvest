@@ -44,8 +44,8 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 	stage.add_child(art)
 	var center:=Vector3.ZERO
 	var extent: float=1.0
-	if id.begins_with("place_"):
-		var kind: String=id.trim_prefix("place_")
+	if id.begins_with("place_") or id.begins_with("assemble_furniture_"):
+		var kind: String=id.trim_prefix("place_").trim_prefix("assemble_furniture_")
 		if FURNITURE_ART.SIZES.has(kind):
 			var size: Vector3=FURNITURE_ART.SIZES[kind]
 			FURNITURE_ART.attach(art,kind)

@@ -5,7 +5,7 @@ const FURNITURE = preload("res://game/furniture.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
 const TOOL_PARTS = preload("res://game/tool_parts.gd")
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra"}
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"],["parts","Componentes"]]
 var survival
 var recipes: Array[Dictionary]=[]
@@ -54,10 +54,14 @@ static func catalogue() -> Array[Dictionary]:
 		result.append(row("gear_"+str(key),str(r.name),("axe" if r.get("kind","")=="axe" else "tool") if tool else "weapon","tools" if tool else "weapons",costs,bool(r.bench)))
 	for key in TOOL_PARTS.PARTS:
 		var info: Dictionary=TOOL_PARTS.PARTS[key]
-		result.append(row(str(key),str(info.name),str(info.icon),"parts",info.cost))
+		result.append(row(str(key),str(info.name),str(info.icon),"parts",info.cost,bool(info.get("bench",false))))
 	for key in TOOL_PARTS.ASSEMBLY:
 		var info: Dictionary=RULES.GEAR[key]
 		result.append(row("assemble_"+str(key),"Montar "+str(info.name).to_lower(),"axe" if info.kind=="axe" else "tool","parts",TOOL_PARTS.ASSEMBLY[key],bool(info.bench)))
+	for kind in TOOL_PARTS.FURNITURE_ASSEMBLY:
+		var title: String=str(FURNITURE.LABELS["furniture_"+kind]).to_lower()
+		var icon: String=str({"bench":"bench","chest":"chest","bed":"bed","trough_feed":"farm","trough_water":"water"}[kind])
+		result.append(row("assemble_furniture_"+str(kind),"Montar "+title,icon,"parts",TOOL_PARTS.FURNITURE_ASSEMBLY[kind]))
 	for tier in range(CARRY.RODS.PROFILES.size()):
 		var rod: Dictionary=CARRY.RODS.profile(tier)
 		result.append(row(str(rod.id),str(rod.name),"rod","tools",rod.cost,bool(rod.bench)))
@@ -240,6 +244,7 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	var rules=survival.world.rules
 	if p.is_empty(): return "Jogador indisponível."
 	if id=="ammo": return rules.survival_ammo_error("local",survival.bench_access(),true)
+	if TOOL_PARTS.PARTS.has(id): return rules.component_error("local",id,survival.bench_access())
 	if id.begins_with("place_"):
 		for key in item.cost:
 			if int(p.get(key,0))<int(item.cost[key]): return "Materiais insuficientes."
@@ -248,7 +253,7 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	var owned: bool=id.begins_with("gear_") and id.trim_prefix("gear_") in p.get("owned_weapons",[])
 	if owned: return ""
 	if bool(item.bench) and not survival.bench_access(): return "Requer bancada de trabalho."
-	if id.begins_with("gear_") or id.begins_with("assemble_"):
+	if id.begins_with("gear_") or (id.begins_with("assemble_") and not id.begins_with("assemble_furniture_")):
 		var key: String=id.trim_prefix("gear_").trim_prefix("assemble_")
 		var r: Dictionary=RULES.GEAR[key]
 		if not RULES.BLUEPRINTS.known(p,key): return "Projeto desconhecido: explore o mundo."
@@ -289,7 +294,8 @@ func refresh() -> void:
 	var cost: Dictionary=costs_for(item,p)
 	var gear_key: String=selected.trim_prefix("gear_")
 	var is_tool: bool=selected.begins_with("gear_") and RULES.GEAR.has(gear_key) and RULES.GEAR[gear_key].has("kind")
-	var units: int=int(quantity.value) if is_tool else 1
+	var batchable: bool=is_tool or TOOL_PARTS.PARTS.has(selected)
+	var units: int=int(quantity.value) if batchable else 1
 	var total: Dictionary={}
 	for key in cost:
 		total[key]=int(cost[key])*units
@@ -297,12 +303,12 @@ func refresh() -> void:
 	refresh_components(item,cost,p,units)
 	if cost.is_empty(): lines.append("Sem materiais adicionais.")
 	if item.bench: lines.append("Estação: bancada")
-	if selected.begins_with("place_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
+	if selected.begins_with("place_") or selected.begins_with("assemble_furniture_"): lines.append("Fabrica um móvel transportável. Selecione e use botão direito para instalar.")
 	if selected in ["backpack","backpack_hide"]: lines.append("Amplia o inventário físico.")
 	if selected.begins_with("cook_"): lines.append("Estação: fogueira")
 	if TOOL_PARTS.PARTS.has(selected): lines.append("Componente físico: pode ser guardado, largado e usado na montagem.")
 	if selected.begins_with("assemble_"): lines.append("Montagem por peças prontas; não consome matéria-prima novamente.")
-	quantity_row.visible=is_tool
+	quantity_row.visible=batchable
 	if quantity_row.visible: lines.append("Total de %d unidade(s). Excedente no chão." % units)
 	detail.text="MATERIAIS (possui / precisa)\n"+"\n".join(lines)
 	var error: String=recipe_error(item,p)
@@ -315,7 +321,7 @@ func refresh() -> void:
 		if error.is_empty() and units>1: status.text+="\nSerá fabricado apenas o que os materiais permitirem."
 	status.modulate=Color("9fd6a6") if error.is_empty() else Color("e4a18c")
 	action.disabled=not error.is_empty()
-	action.text="Fabricar móvel" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected in ["backpack","backpack_hide"] else ("Reparar" if selected.begins_with("repair_") else "Fabricar")))
+	action.text="Montar" if selected.begins_with("assemble_") else ("Fabricar móvel" if selected.begins_with("place_") else ("Equipar" if selected.begins_with("gear_") and gear_key in p.get("owned_weapons",[]) else ("Melhorar mochila" if selected in ["backpack","backpack_hide"] else ("Reparar" if selected.begins_with("repair_") else "Fabricar"))))
 
 func refresh_components(item: Dictionary,cost: Dictionary,p: Dictionary,units: int) -> void:
 	var cells: Array[Dictionary]=RECIPE_PARTS.layout(str(item.id),cost)

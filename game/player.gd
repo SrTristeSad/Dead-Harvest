@@ -29,6 +29,10 @@ var camera_kick_epoch: int = -1
 var locomotion := MOVEMENT.new()
 var sprinting: bool = false
 var swimming: bool = false
+const AQUATIC = preload("res://game/aquatic_movement.gd")
+var aquatic := AQUATIC.new()
+var swim_rig: Node3D
+var stroke_phase: float=0.0
 var locomotion_epoch: int = -1
 var recoil := 0.0
 var switch_left := 0.0
@@ -152,7 +156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
 			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:
-				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
+				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car) and not swimming:
 					build_mode=not build_mode
 					preview_tap=false
 					build_turn=posmod(roundi(rotation.y/(PI/2.0)),4)
@@ -338,7 +342,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -348,7 +352,7 @@ func update_aim(dt: float) -> void:
 		else:
 			set_camera_kick(AIM.recover(camera_kick,dt))
 		camera_kick_epoch=pose_epoch
-	aim_blend=0.0 if driving else AIM.blend(aim_blend,active,dt)
+	aim_blend=0.0 if driving or swimming else AIM.blend(aim_blend,active,dt)
 	camera.fov=lerpf(HIP_FOV,AIM_FOV,aim_blend)
 	# Separate pivot: recoil/swing tweens never override aim alignment.
 	aim_rig.position=Vector3.ZERO.lerp(aim_offset,aim_blend)
@@ -399,6 +403,7 @@ func _physics_process(dt: float) -> void:
 		locomotion_epoch = pose_epoch
 	if driving:
 		swimming=false
+		aquatic.diving=false
 		locomotion.reset(jump_down)
 		sprinting = false
 		world.drive_vehicle(self,x,z,dt,"local")
@@ -408,18 +413,27 @@ func _physics_process(dt: float) -> void:
 	else:
 		var d := transform.basis * Vector3(x,0,z).normalized()
 		var grounded: bool = is_on_floor()
+		var was_swimming: bool=swimming
 		swimming=bool(world.rules.survival_mode) and world.terrain.swimming(global_position)
+		if swimming and not was_swimming:
+			build_mode=false
+			cancel_consumption()
+			if world.furniture_placement_active(): world.survival.furniture.cancel_placement()
+			if is_instance_valid(world.survival):
+				world.survival.homestead.fishing=0.0
+				world.survival.homestead.bite=0.0
+		if not swimming: aquatic.diving=false
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
 		sprinting = captured and not swimming and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
 		if bool(world.rules.survival_mode):
 			speed = MOVEMENT.pace(speed, aim_blend, sprinting)
-		if swimming: speed=world.rules.walk_speed("local")*0.54
+		if swimming: speed=world.rules.walk_speed("local")*(0.46 if aquatic.diving else 0.54)
 		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded or swimming,dt,captured)
 		velocity.x = planar.x
 		velocity.z = planar.y
 		if swimming:
 			locomotion.reset(jump_down)
-			velocity.y=world.terrain.swim_vertical_speed(global_position,velocity.y,dt)
+			velocity.y=aquatic.vertical(world.terrain,global_position,velocity.y,captured and Input.is_physical_key_pressed(KEY_CTRL),not captured or jump_down,dt)
 		elif locomotion.jump_requested(jump_down, grounded, captured, dt):
 			velocity.y = MOVEMENT.JUMP_SPEED
 		elif not grounded:
@@ -430,14 +444,41 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
-		viewmodel.visible=not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
+		viewmodel.visible=not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
+	update_aquatic(dt,driving)
 	attack_timer=maxf(0,attack_timer-dt)
-	if not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
+	if not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06
 
 	# One shared cooldown: dual tools are convenient, not twice as fast.
-	elif not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
+	elif not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
 		if world.attack_support(): attack_timer=0.45
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not world.can_attack_support():
 		suppress_support_until_release=true
+
+# Breath is measured at the camera, not the feet. UI does not freeze the world.
+func update_aquatic(dt: float,driving: bool) -> void:
+	var submerged: bool=bool(world.rules.survival_mode) and not driving and AQUATIC.submerged(world.terrain,camera.global_position,aquatic.underwater)
+	var damage: int=aquatic.update_breath(submerged,dt)
+	if damage>0 and not world.rules.living("local").is_empty(): world.hurt_player(damage,"",false)
+	world.update_underwater_view(aquatic.underwater)
+	if not swimming or driving:
+		if is_instance_valid(swim_rig): swim_rig.hide()
+		return
+	if not is_instance_valid(swim_rig):
+		swim_rig=CONSUMPTION_HANDS.new()
+		camera.add_child(swim_rig)
+		swim_rig.configure("swim")
+	swim_rig.show()
+	var speed: float=Vector2(velocity.x,velocity.z).length()
+	var effort: float=clampf((speed+absf(velocity.y)*0.5)/2.7,0.0,1.0)
+	stroke_phase=fmod(stroke_phase+dt*lerpf(1.6,5.8,effort),TAU)
+	swim_rig.apply_swim(stroke_phase,effort)
+
+func reset_aquatic() -> void:
+	swimming=false
+	aquatic.reset()
+	stroke_phase=0.0
+	if is_instance_valid(swim_rig): swim_rig.hide()
+	world.update_underwater_view(false)

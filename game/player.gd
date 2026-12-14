@@ -241,9 +241,11 @@ func update_consumption(dt: float) -> void:
 			return
 		var info: Dictionary=world.survival.MEDICAL.ITEMS[consumption_kind]
 		var progress: float=float(world.survival.medical_session.elapsed)/float(info.duration)
-		var medical_pose: Dictionary=CONSUMPTION.medical_sample(progress)
+		var medical_pose: Dictionary=CONSUMPTION.medical_sample(progress,consumption_kind)
 		consumption_node.position=medical_pose.position
 		consumption_node.rotation=medical_pose.rotation
+		var hands=consumption_node.get_child(1)
+		hands.apply_medical_hand(medical_pose.left_offset,CONSUMPTION_PROP.GRIP)
 		consumption_node.show()
 		viewmodel.hide()
 		return

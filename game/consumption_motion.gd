@@ -16,8 +16,12 @@ static func sample(elapsed: float) -> Dictionary:
 	return {"position":REST.lerp(MOUTH,weight)+Vector3(0,nibble,0),"rotation":MOUTH_ROTATION*weight}
 
 # Medical props stay below eye level; do not use the eating pose.
-static func medical_sample(progress: float) -> Dictionary:
+static func medical_sample(progress: float,kind: String="bandage") -> Dictionary:
 	var p: float=clampf(progress,0.0,1.0)
 	var weight: float=smooth_weight(p/0.22)*smooth_weight((1.0-p)/0.22)
-	var handling: float=sin(p*TAU*2.0)*0.025*weight
-	return {"position":REST.lerp(Vector3(0.03,-0.30,-0.43),weight)+Vector3(handling,0,0),"rotation":Vector3(0.16,handling,-0.18)*weight}
+	var action: float=smooth_weight((p-0.22)/0.12)*smooth_weight((0.78-p)/0.12)
+	if kind=="medkit":
+		var reach: float=sin(p*TAU*2.0)*action
+		return {"position":REST.lerp(Vector3(0.02,-0.32,-0.48),weight),"rotation":Vector3(0.35,0.08,-0.10)*weight,"left_offset":Vector3(0.05*reach,0.07*absf(reach),-0.04*action)}
+	var wrap: float=(p-0.22)*TAU*4.0
+	return {"position":REST.lerp(Vector3(0.01,-0.29,-0.42),weight)+Vector3(0.035*sin(wrap)*action,0.012*cos(wrap)*action,0),"rotation":Vector3(0.12,0.22*sin(wrap)*action,-0.25)*weight,"left_offset":Vector3(0.035*cos(wrap),0.04*sin(wrap),-0.025)*action}

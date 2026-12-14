@@ -150,3 +150,9 @@ func apply_swim(phase: float,effort: float) -> void:
 		hand.show()
 		arm.show()
 		cuff.show()
+
+# Absolute camera-local offset: repeated updates never accumulate drift.
+func apply_medical_hand(offset: Vector3,grip: Vector3) -> void:
+	if equipment_key not in ["resource:bandage","resource:medkit"] or not is_instance_valid(left_hand): return
+	left_hand.position=grip+Vector3(-0.16,0.025,-0.04)+offset
+	link_arm(left_arm,left_cuff,left_hand.position+Vector3(-0.035,-0.025,0.025),Vector3(-0.35,-0.32,0.40))

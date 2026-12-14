@@ -53,5 +53,14 @@ func _initialize() -> void:
 	assert(clinic.size()==2 and clinic[1].kind=="medical" and clinic[1].loot.medkit==1 and clinic[1].loot.bandage==3)
 	assert(MOTION.medical_sample(0.0).position==MOTION.REST and MOTION.medical_sample(1.0).position==MOTION.REST)
 	assert(MOTION.medical_sample(0.5).position.y<MOTION.MOUTH.y)
+	for kind in ["bandage","medkit"]:
+		assert(MOTION.medical_sample(0.0,kind).position==MOTION.REST)
+		assert(MOTION.medical_sample(1.0,kind).position==MOTION.REST)
+		assert(MOTION.medical_sample(0.0,kind).left_offset==Vector3.ZERO)
+		assert(MOTION.medical_sample(1.0,kind).left_offset==Vector3.ZERO)
+		for i in range(101):
+			var pose: Dictionary=MOTION.medical_sample(float(i)/100.0,kind)
+			assert(pose.position.is_finite() and pose.rotation.is_finite() and pose.left_offset.is_finite())
+	assert(MOTION.medical_sample(0.5,"bandage").rotation!=MOTION.medical_sample(0.5,"medkit").rotation)
 	print("Medical supplies: physical stacks, exact healing, capacity, original assets, finite site rewards")
 	quit()

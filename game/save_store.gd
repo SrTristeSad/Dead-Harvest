@@ -88,6 +88,13 @@ static func valid_record(record: Variant) -> bool:
 		if item.size()>=5 and (not number(item[3]) or not number(item[4])): return false
 		if item.size()>=8 and not number(item[6]): return false
 		if item.size()>8 and (not item[8] is int or int(item[8])<0 or int(item[8])>3): return false
+		if item.size()>9 and (not number(item[9]) or float(item[9])<0.0 or float(item[9])>=1.0): return false
+		if item[0] in ["trough_feed","trough_water"]:
+			var total: int=0
+			for key in item[2]:
+				if (key not in ["greens","carrot","tomato"] if item[0]=="trough_feed" else key!="water") or not item[2][key] is int or int(item[2][key])<0: return false
+				total+=int(item[2][key])
+			if total>12: return false
 	var homestead: Dictionary=record.get("homestead",{})
 	if not homestead.get("pens",[]) is Array: return false
 	for item in homestead.get("pens",[]):

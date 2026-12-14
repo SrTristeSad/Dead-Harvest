@@ -613,6 +613,7 @@ func tick(dt: float) -> void:
 			"save": save_world()
 	homestead.tick(dt)
 	furniture.tick_furnaces(dt)
+	furniture.tick_troughs(dt)
 	# Apply crop bonus before fuel is consumed, including partial final seconds.
 	for plot in plots:
 		var bonus: float=POWER.irrigation_bonus(plot.pos,furniture.pieces,dt)

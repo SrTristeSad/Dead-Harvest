@@ -38,7 +38,9 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_furnace","Fornalha","furnace","base",FURNITURE.recipe_cost("furnace")),
 		row("place_generator","Gerador","fuel","base",FURNITURE.recipe_cost("generator")),
 		row("place_lamp","Luminária","light","base",FURNITURE.recipe_cost("lamp")),
-		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler"))
+		row("place_sprinkler","Irrigador","water","base",FURNITURE.recipe_cost("sprinkler")),
+		row("place_trough_feed","Cocho","farm","base",FURNITURE.recipe_cost("trough_feed")),
+		row("place_trough_water","Bebedouro","water","base",FURNITURE.recipe_cost("trough_water"))
 	]
 	for key in RULES.GEAR:
 		var r: Dictionary=RULES.GEAR[key]

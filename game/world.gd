@@ -1907,7 +1907,7 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		if float(target.distance)>5.0:
 			message("Aproxime-se do móvel")
 		else:
-			survival.furniture.interact_existing(survival.furniture.aimed_index(target.hit))
+			survival.furniture.interact_existing(survival.furniture.aimed_index(target.hit),alternate)
 		return true
 	var piece: Node3D
 	if kind=="piece":
@@ -1932,6 +1932,21 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 	# Actual aimed doors, furniture and loot take precedence. Empty aim or
 	# ordinary terrain uses the item in the active hand, not an arbitrary stack.
 	if not player.swimming and not player.aquatic.underwater:
+		if alternate and can_drink_at_aim(target):
+			if RULES.CARRY.try_change(rules.living("local"),{"water":1}):
+				message("+ 1 porção de água")
+				if is_instance_valid(inventory): inventory.apply_selected()
+			else: message("Sem espaço para a água")
+			refresh()
+			return true
+		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
+			if survival.thirst<100.0 and RULES.CARRY.try_change(rules.living("local"),{"water":-1}):
+				survival.thirst=minf(100.0,survival.thirst+35.0)
+				message("Água bebida")
+				if is_instance_valid(inventory): inventory.apply_selected()
+			else: message("Sede já satisfeita")
+			refresh()
+			return true
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
 			if not is_instance_valid(player.consumption_node): action("eat",true)
 			return true
@@ -2160,11 +2175,15 @@ func refresh_interaction_hint() -> void:
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
 	if rules.survival_mode and not player.swimming and not player.aquatic.underwater:
+		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="water":
+			interaction_hint.text="Água equipada • Botão direito: beber"
+			if can_drink_at_aim(target): interaction_hint.text+=" | Shift + botão direito: coletar"
+			return
 		if RULES.CARRY.selected_stack_kind(rules.living("local"))=="food":
 			interaction_hint.text="Comida equipada • Botão direito: comer"
 			return
 		if can_drink_at_aim(target):
-			interaction_hint.text="Água • Botão direito: beber"
+			interaction_hint.text="Água • Botão direito: beber | Shift + botão direito: coletar"
 			return
 	if is_instance_valid(survival):
 		var tip: String=survival.hint()

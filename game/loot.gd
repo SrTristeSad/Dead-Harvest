@@ -1,7 +1,7 @@
 extends RefCounted
 ## Death/supply loot remains resource-only. Manual drops have a separate payload.
 const PROTECTION = preload("res://game/protection.gd")
-const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings", "raw_meat", "hide", "milk"]
+const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings", "raw_meat", "hide", "milk", "water"]
 const REACH := 2.8
 const LIFETIME := 180.0
 const MAX_CRATES := 48
@@ -50,7 +50,7 @@ static func describe(crate: Dictionary) -> String:
 	var parts := PackedStringArray()
 	for key in KEYS:
 		var n := int(crate.get(key,0))
-		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto","coal":"carvao","steel":"aco","raw_copper":"cobre bruto","copper":"cobre","fuel":"combustivel","seed_greens":"sementes de hortalicas","seed_carrot":"sementes de cenoura","seed_tomato":"sementes de tomate","greens":"hortalicas","carrot":"cenouras","tomato":"tomates","fish":"peixes","eggs":"ovos","saplings":"mudas","raw_meat":"carne crua","hide":"couro cru","milk":"leite cru"}[key]])
+		if n>0: parts.append("%d %s" % [n,{"iron":"ferro","wood":"madeira","food":"comida","stone":"pedra","raw_iron":"minerio bruto","coal":"carvao","steel":"aco","raw_copper":"cobre bruto","copper":"cobre","fuel":"combustivel","seed_greens":"sementes de hortalicas","seed_carrot":"sementes de cenoura","seed_tomato":"sementes de tomate","greens":"hortalicas","carrot":"cenouras","tomato":"tomates","fish":"peixes","eggs":"ovos","saplings":"mudas","raw_meat":"carne crua","hide":"couro cru","milk":"leite cru","water":"água"}[key]])
 	var ammo: int=int(crate.get("ammo",0))
 	if ammo>0: parts.append("%d munição" % ammo)
 	var item: Dictionary=crate.get("equipment",{})

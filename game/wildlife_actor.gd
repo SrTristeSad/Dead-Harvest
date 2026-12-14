@@ -245,6 +245,8 @@ func _physics_process(delta: float) -> void:
 		if corpse_time <= 0.0: queue_free()
 		return
 	tick_ecology(delta)
+	tick_needs(delta)
+	if dead: return
 	tick_breeding(delta)
 	attack_clock = maxf(0.0, attack_clock - delta)
 	provoked = maxf(0.0, provoked - delta)

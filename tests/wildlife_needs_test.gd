@@ -4,6 +4,7 @@ const STATE = preload("res://game/wildlife_state.gd")
 const ACTOR = preload("res://game/wildlife_actor.gd")
 const BREEDING = preload("res://game/wildlife_breeding.gd")
 const DAIRY = preload("res://game/wildlife_dairy.gd")
+const FURNITURE = preload("res://game/furniture.gd")
 var failures: int=0
 
 func check(ok: bool,label: String) -> void:
@@ -50,5 +51,10 @@ func run() -> void:
 	animal.tick_needs(25.0)
 	check(animal.hp==hp_before-2,"prolonged deprivation damages animal")
 	animal.free()
+	var pack: Dictionary={"alive":true,"water":2}
+	var water: Dictionary={}
+	check(FURNITURE.transfer(pack,water,"water",1,true,NEEDS.CAPACITY)==1 and pack.water==1 and water.water==1,"water deposit conserves resource")
+	check(FURNITURE.recipe_cost("trough_feed")=={"wood":8},"feeder recipe")
+	check(FURNITURE.recipe_cost("trough_water")=={"wood":6,"iron":2},"water trough recipe")
 	print("Wildlife nutrition failures: ",failures)
 	quit(1 if failures else 0)

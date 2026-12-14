@@ -3,6 +3,8 @@ extends RefCounted
 const CAPACITY := 240
 const LIMIT := 24
 const POWER = preload("res://game/power.gd")
+const NEEDS = preload("res://game/wildlife_needs.gd")
+var trough_clock: float = 0.0
 const VEHICLES = preload("res://game/vehicle_survival.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const LOOT = preload("res://game/loot.gd")
@@ -10,8 +12,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -206,6 +208,9 @@ func interaction_hint(hit: Dictionary) -> String:
 	if index<0 or index>=pieces.size(): return ""
 	var item: Dictionary=pieces[index]
 	var distance: float=survival.world.player.global_position.distance_to(item.at)
+	if item.kind in ["trough_feed","trough_water"]:
+		var title: String="Cocho" if item.kind=="trough_feed" else "Bebedouro"
+		return "%s | %d/%d porções\nBotão direito: abastecer • Shift + botão direito: retirar" % [title,total(item.stock),NEEDS.CAPACITY] if distance<=3.5 else "Aproxime-se: "+title
 	var names := {"chest":"Baú","bed":"Cama","bench":"Bancada de trabalho","furnace":"Fornalha","generator":"Gerador","lamp":"Luminária","sprinkler":"Irrigador"}
 	var name: String=str(names.get(item.kind,"Móvel"))
 	if (item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5) or (item.kind=="chest" and distance>5.5):
@@ -290,6 +295,7 @@ func piece_size(kind: String) -> Vector3:
 		"generator": return Vector3(1.2,0.9,0.85)
 		"lamp": return Vector3(0.38,2.2,0.38)
 		"sprinkler": return Vector3(0.48,0.85,0.48)
+		"trough_feed","trough_water": return Vector3(1.65,0.65,0.85)
 	return Vector3(0.95,0.48,1.8)
 
 func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> void:
@@ -342,6 +348,17 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 		node.add_child(head)
 		head.position.y=0.76
 		w.box(head,Vector3.ZERO,Vector3(0.48,0.12,0.12),Color("4b99a8"))
+	elif kind in ["trough_feed","trough_water"]:
+		var color: Color=Color("987044") if kind=="trough_feed" else Color("697f85")
+		w.box(node,Vector3(0,0.19,0),Vector3(1.6,0.18,0.8),color.darkened(0.2))
+		for x in [-0.77,0.77]:
+			w.box(node,Vector3(x,0.44,0),Vector3(0.10,0.42,0.85),color)
+		for z in [-0.38,0.38]:
+			w.box(node,Vector3(0,0.44,z),Vector3(1.45,0.42,0.09),color)
+		for x in [-0.55,0.55]:
+			w.box(node,Vector3(x,0.08,0),Vector3(0.15,0.16,0.7),color.darkened(0.25))
+		var fill: Node3D=w.box(node,Vector3(0,0.36,0),Vector3(1.43,0.05,0.65),Color("9cab54") if kind=="trough_feed" else Color("5babc9"))
+		fill.name="TroughFill"
 	else:
 		w.box(node,Vector3(0,0.14,0),Vector3(0.95,0.28,1.8),Color("795332"))
 		w.box(node,Vector3(0,0.33,0),Vector3(0.91,0.18,1.72),Color("c8bfaa"))
@@ -359,11 +376,15 @@ func add_piece(kind: String, at: Vector3, stock: Dictionary={},turn: int=0) -> v
 	node.add_child(label)
 	label.hide()
 	var clean := clean_stock(stock)
-	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":true,"label":label,"body":body,"turn":posmod(turn,4),"bounds":footprint(at,size,turn)})
+	if kind in ["trough_feed","trough_water"]:
+		for key in clean.keys():
+			if not NEEDS.accepts(kind,str(key)): clean.erase(key)
+	pieces.append({"kind":kind,"at":at,"node":node,"stock":clean,"smelt_left":0.0,"smelt_output":0,"smelt_kind":"iron","fuel_left":0.0,"enabled":true,"label":label,"body":body,"turn":posmod(turn,4),"bounds":footprint(at,size,turn),"rain_fill":0.0})
+	if kind in ["trough_feed","trough_water"]: update_trough(pieces.back())
 	w.navigation_dirty=true
 
 # Contextual E only interacts with an existing piece; it never places furniture.
-func interact_existing(index: int) -> void:
+func interact_existing(index: int,alternate: bool=false) -> void:
 	var w=survival.world
 	if survival.market_open or w.rules.living("local").is_empty(): return
 	if index<0 or index>=pieces.size(): return
@@ -376,6 +397,7 @@ func interact_existing(index: int) -> void:
 		return
 	match kind:
 		"chest": open(index)
+		"trough_feed","trough_water": use_trough(item,alternate)
 		"generator","lamp","sprinkler": use_power(index)
 		"bench":
 			if survival.near_bench(): survival.open_market(true,true)
@@ -405,6 +427,8 @@ static func recipe_cost(kind: String) -> Dictionary:
 		"chest","bench": return {"wood":12}
 		"bed": return {"wood":16}
 		"furnace": return {"stone":20}
+		"trough_feed": return {"wood":8}
+		"trough_water": return {"wood":6,"iron":2}
 	return {}
 
 func recipe_error(kind: String) -> String:
@@ -648,6 +672,8 @@ func dismantle() -> void:
 	if item.kind=="furnace": pack.stone=int(pack.get("stone",0))+10
 	elif item.kind in ["generator","lamp","sprinkler"]:
 		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
+	elif item.kind in ["trough_feed","trough_water"]:
+		for key in recipe_cost(item.kind): pack[key]=int(pack.get(key,0))+floori(float(recipe_cost(item.kind)[key])/2.0)
 	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
 	w.structure_sound("break",item.at)
 	if w.interaction_highlight.focused==item.node: w.interaction_highlight.clear()
@@ -864,7 +890,7 @@ func card_icon(card: Dictionary) -> String:
 	if card.kind=="equipment":
 		if card.item.kind=="armor": return CARRY.PROTECTION.icon(int(card.item.tier))
 		return {"axe":"axe","pick":"tool","rod":"rod","gun":"weapon","armor":"armor"}.get(card.item.kind,"tool")
-	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","raw_meat":"eat","hide":"chest","milk":"eat","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
+	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","raw_meat":"eat","hide":"chest","milk":"eat","water":"water","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
 
 func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: bool) -> void:
 	for child in grid.get_children():
@@ -1021,13 +1047,17 @@ func refuel_vehicle() -> void:
 
 func record() -> Dictionary:
 	var saved: Array=[]
-	for item in pieces: saved.append([item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output,item.get("smelt_kind","iron"),item.get("fuel_left",0.0),item.get("enabled",true),int(item.get("turn",0))])
+	for item in pieces:
+		var row: Array=[item.kind,item.at,item.stock.duplicate(true),item.smelt_left,item.smelt_output,item.get("smelt_kind","iron"),item.get("fuel_left",0.0),item.get("enabled",true),int(item.get("turn",0))]
+		if item.kind=="trough_water": row.append(float(item.get("rain_fill",0.0)))
+		saved.append(row)
 	return {"pieces":saved,"bed":active_bed}
 
 func restore(data: Dictionary) -> void:
 	for item in data.get("pieces",[]):
-		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler"] and pieces.size()<LIMIT:
+		if item.size()>=3 and item[0] in ["chest","bed","bench","furnace","generator","lamp","sprinkler","trough_feed","trough_water"] and pieces.size()<LIMIT:
 			add_piece(item[0],item[1],item[2],posmod(int(item[8]),4) if item.size()>8 else 0)
+			if item[0]=="trough_water" and item.size()>9: pieces.back().rain_fill=clampf(float(item[9]),0.0,0.999999)
 			if item[0]=="furnace" and item.size()>=5:
 				pieces.back().smelt_left=clampf(float(item[3]),0.0,18.0)
 				pieces.back().smelt_output=clampi(int(item[4]),0,5)
@@ -1040,3 +1070,42 @@ func restore(data: Dictionary) -> void:
 	active_bed=int(data.get("bed",-1))
 	if active_bed<0 or active_bed>=pieces.size() or pieces[active_bed].kind!="bed": active_bed=-1
 	update_beds()
+
+func update_trough(item: Dictionary) -> void:
+	var fill: Node3D=item.node.get_node_or_null("TroughFill")
+	if is_instance_valid(fill):
+		var count: int=total(item.stock)
+		fill.visible=count>0
+		fill.position.y=0.30+0.25*clampf(float(count)/NEEDS.CAPACITY,0.0,1.0)
+
+func use_trough(item: Dictionary,alternate: bool=false) -> void:
+	var w=survival.world
+	var pack: Dictionary=w.rules.living("local")
+	var key: String=NEEDS.supply_key(item.kind,item.stock) if alternate else CARRY.selected_stack_kind(pack)
+	if not NEEDS.accepts(item.kind,key):
+		w.message("Cocho vazio ou equipe vegetais" if item.kind=="trough_feed" else "Bebedouro vazio ou equipe água")
+		return
+	var count: int=transfer(pack,item.stock,key,1,not alternate,NEEDS.CAPACITY)
+	if count<=0:
+		w.message("Sem espaço ou recurso disponível")
+		return
+	update_trough(item)
+	if is_instance_valid(w.inventory): w.inventory.apply_selected()
+	w.message("Porção retirada" if alternate else "Porção depositada")
+	w.refresh()
+
+func tick_troughs(dt: float) -> void:
+	trough_clock+=dt
+	if trough_clock<1.0: return
+	var elapsed: float=trough_clock
+	trough_clock=0.0
+	var w=survival.world
+	var rain: float=float(w.weather_state.get("rain",0.0))
+	if rain<=0.0: return
+	for item in pieces:
+		if item.kind!="trough_water" or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
+		var origin: Vector3=item.at+Vector3.UP*0.75
+		var ray:=PhysicsRayQueryParameters3D.create(origin,origin+Vector3.UP*30.0,1|4|8,[item.body.get_rid()])
+		var exposed: bool=w.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+		item.rain_fill=NEEDS.rain_fill(item.stock,float(item.get("rain_fill",0.0)),rain,elapsed,exposed)
+		update_trough(item)

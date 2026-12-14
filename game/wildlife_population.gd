@@ -218,6 +218,7 @@ func _physics_process(delta: float) -> void:
 			animal.set("pen_cells",pen.region(PEN.cell_at(animal.global_position)))
 			choose_target(animal,player_target)
 			update_guide(animal,player_target)
+			update_supply(animal)
 
 # Count deferred living records too; missing assets cannot bypass the caps.
 func population_counts() -> Vector2i:
@@ -521,3 +522,47 @@ func care_hint(animal: Node3D) -> String:
 	if str(animal.get("model_id"))=="Cow":
 		text+="\n"+milk_hint(animal)
 	return text
+
+func update_supply(animal: Node3D) -> void:
+	animal.set("seeking_supply",false)
+	animal.set("supply_direction",Vector3.ZERO)
+	if not healthy_for_breeding(animal) or not NEEDS.cattle(str(animal.get("model_id"))) or bool(animal.get("following")) or is_instance_valid(animal.get("target")): return
+	var enclosure: Dictionary=animal.get("pen_cells")
+	if enclosure.is_empty() or not is_instance_valid(world.survival): return
+	var food: float=float(animal.get("satiety"))
+	var water: float=float(animal.get("hydration"))
+	if food>=NEEDS.SEEK_AT and water>=NEEDS.SEEK_AT: return
+	var best: float=INF
+	var selected: Dictionary={}
+	for item in world.survival.furniture.pieces:
+		if item.kind not in ["trough_feed","trough_water"] or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
+		var point: Vector3=item.at
+		if not enclosure.has(PEN.cell_at(point)) or absf(point.y-(animal.global_position.y-float(animal.get("body_height"))*0.5))>1.0: continue
+		if NEEDS.supply_key(item.kind,item.stock).is_empty(): continue
+		var need: float=water if item.kind=="trough_water" else food
+		if need>=NEEDS.SEEK_AT: continue
+		var score: float=animal.global_position.distance_to(point)+need*0.3
+		if score<best:
+			best=score
+			selected=item
+	if selected.is_empty(): return
+	var at: Vector3=selected.at
+	var offset: Vector3=at-animal.global_position
+	offset.y=0.0
+	if offset.length()<=2.2 and world.clear_shot(animal,selected.body):
+		if NEEDS.consume(selected.kind,selected.stock):
+			if selected.kind=="trough_water": animal.set("hydration",minf(100.0,water+NEEDS.WATER_GAIN))
+			else: animal.set("satiety",minf(100.0,food+NEEDS.FEED_GAIN))
+			world.survival.furniture.update_trough(selected)
+			animal.set("seeking_supply",true)
+		return
+	var route: PackedVector3Array=world.navigation.route(animal.global_position,at)
+	for point in route:
+		if not enclosure.has(PEN.cell_at(point)): return
+	for point in route:
+		var step: Vector3=point-animal.global_position
+		step.y=0.0
+		if step.length()>0.65:
+			animal.set("seeking_supply",true)
+			animal.set("supply_direction",step.normalized())
+			return

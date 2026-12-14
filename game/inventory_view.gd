@@ -12,6 +12,10 @@ var normal_style: StyleBoxFlat
 var selected_style: StyleBoxFlat
 const LOOT = preload("res://game/loot.gd")
 const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
+const INVENTORY_CRAFT = preload("res://game/inventory_craft.gd")
+var craft_host: VBoxContainer
+var inventory_craft: INVENTORY_CRAFT
+var inventory_scroll: ScrollContainer
 const PROTECTION_TEXTURES = [preload("res://assets/ui/armor.svg"),preload("res://assets/ui/vest_improvised.svg"),preload("res://assets/ui/vest_ballistic.svg")]
 const VEST_MODEL = preload("res://game/vest_model.gd")
 var vest_view: SubViewport
@@ -200,7 +204,7 @@ func _ready() -> void:
 	frame.add_child(outer)
 	var header := HBoxContainer.new()
 	outer.add_child(header)
-	var title := label(header,"MOCHILA  /  EQUIPAMENTOS",24)
+	var title := label(header,"INVENTÁRIO  /  FABRICAÇÃO",24)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	add_button(header,"basic_craft","Receitas",open_basic_craft)
@@ -209,6 +213,7 @@ func _ready() -> void:
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
 	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=UI.MUTED
 	var scroll := ScrollContainer.new()
+	inventory_scroll=scroll
 	scroll.custom_minimum_size=Vector2(875,500)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(scroll)
@@ -216,6 +221,8 @@ func _ready() -> void:
 	body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
+	craft_host=VBoxContainer.new()
+	body.add_child(craft_host)
 	carry_title=label(body,"BARRA RÁPIDA",18)
 	var hands := HBoxContainer.new()
 	hands.add_theme_constant_override("separation",4)
@@ -669,6 +676,7 @@ func update_view() -> void:
 	v.backpack=bool(own.backpack)
 	v.backpack_tier=CARRY.pack_tier(own)
 	if opened:
+		if is_instance_valid(inventory_craft): inventory_craft.refresh()
 		buttons.backpack.disabled=not v.can_equip or not CARRY.can_upgrade_pack(own)
 		refresh_armor_slot(bool(v.can_equip))
 	if v==last_view: return
@@ -721,6 +729,7 @@ func update_view() -> void:
 func open() -> void:
 	if opened: return
 	opened=true
+	ensure_inventory_craft()
 	world.player.preview_tap=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	panel.show()
@@ -737,17 +746,25 @@ func open() -> void:
 func close() -> void:
 	if not opened: return
 	opened=false
+	if is_instance_valid(inventory_craft): inventory_craft.clear_ingredients()
 	refresh_vest_preview(0,0)
 	move_from=-1
 	panel.hide()
 	quick.show()
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
+func ensure_inventory_craft() -> void:
+	if is_instance_valid(inventory_craft) or not is_instance_valid(world.survival): return
+	inventory_craft=INVENTORY_CRAFT.new()
+	craft_host.add_child(inventory_craft)
+	inventory_craft.setup(world.survival)
+
 func open_basic_craft() -> void:
 	if not opened or not last_view.get("can_equip",false) or not is_instance_valid(world.survival): return
-	world.player.build_mode=false
-	close()
-	world.survival.open_market(true,false)
+	ensure_inventory_craft()
+	if is_instance_valid(inventory_craft):
+		inventory_scroll.ensure_control_visible(inventory_craft)
+		inventory_craft.picker.grab_focus()
 
 func request(kind: String) -> void:
 	if not opened or kind not in ["craft","reload","eat"]: return

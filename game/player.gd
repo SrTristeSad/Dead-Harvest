@@ -94,7 +94,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2:
 				build_mode=false
 				if world.rules.gun_owned("local"): tool_mode=false
-				else: world.message("Fabrique uma arma na bancada (F8)")
+				else: world.message("Fabrique uma arma na bancada (E)")
 			KEY_L:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car):
 					flashlight_enabled=not flashlight_enabled
@@ -140,7 +140,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T: world.submit_loot()
 			KEY_C:
 				if not world.rules.survival_mode: world.action("craft")
-				else: world.message("Munição: use a bancada de trabalho (F8)")
+				else: world.message("Munição: use a bancada de trabalho (E)")
 			KEY_R: world.action("reload")
 			KEY_F: world.action("eat")
 			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
@@ -163,11 +163,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: world.choose_evolution(0)
 			KEY_4: world.choose_evolution(1)
 			KEY_E:
-				if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
-				build_mode=false
-				if world.client_mode:
-					if world.network.client_ready: world.network.request_action.rpc_id(1,"vehicle")
-				else: world.car_requested = true
+				world.submit_interaction(event.shift_pressed)
+				get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		suppress_attack_until_release=true

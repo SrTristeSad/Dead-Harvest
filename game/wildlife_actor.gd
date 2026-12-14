@@ -13,6 +13,8 @@ const BREEDING = preload("res://game/wildlife_breeding.gd")
 const HUSBANDRY = preload("res://game/wildlife_husbandry.gd")
 const NEEDS = preload("res://game/wildlife_needs.gd")
 const GROUND = preload("res://game/wildlife_ground.gd")
+const INFECTED_GAIT = preload("res://game/wildlife_infected.gd")
+var gait_phase: float = 0.0
 var terrain
 var escape_heading: Vector3 = Vector3.ZERO
 var escape_clock: float = 0.0
@@ -250,6 +252,7 @@ func receive_damage(amount: int, attacker: Node3D = null, infectious: bool=false
 func set_corpse(remaining: Dictionary, seconds: float, restored: bool=false) -> void:
 	hp=0
 	dead=true
+	reset_infected_pose()
 	trace_left=0.0
 	incubation_left=0.0
 	hunt_rest=0.0
@@ -367,6 +370,9 @@ func _physics_process(delta: float) -> void:
 		detour_left=0.0
 	elif detour_left>0.0:
 		motion=detour_heading*motion.length()
+	if infected:
+		gait_phase=fmod(gait_phase+delta,TAU*10.0)
+		motion*=INFECTED_GAIT.gait_factor(gait_phase,moving_fast)
 	motion=terrain_motion(motion,delta)
 	if escape_heading!=Vector3.ZERO: moving_fast=false
 	velocity.x = motion.x
@@ -380,6 +386,7 @@ func _physics_process(delta: float) -> void:
 		play_clip("run" if moving_fast else "walk")
 	elif attack_pose_left<=0.0:
 		play_clip("idle")
+	update_infected_pose(delta,motion.length_squared()>0.01,moving_fast)
 	var before: Vector3=global_position
 	move_and_slide()
 	tick_blood_trace(delta)
@@ -411,3 +418,19 @@ func tick_blood_trace(delta: float) -> void:
 	if distance.length()<2.5: return
 	trace_last=global_position
 	blood_trace.emit(global_position-Vector3.UP*body_height*0.5,infected or incubation_left>0.0)
+
+func reset_infected_pose() -> void:
+	if infected and is_instance_valid(visual_root):
+		visual_root.rotation.x=0.0
+		visual_root.rotation.z=0.0
+
+func update_infected_pose(delta: float, moving: bool, chasing: bool) -> void:
+	if not infected or dead or not is_instance_valid(visual_root): return
+	var lean: Vector2=Vector2.ZERO if attack_pose_left>0.0 else INFECTED_GAIT.gait_lean(gait_phase,moving)
+	var blend: float=1.0-exp(-delta*9.0)
+	visual_root.rotation.x=lerpf(visual_root.rotation.x,lean.x,blend)
+	visual_root.rotation.z=lerpf(visual_root.rotation.z,lean.y,blend)
+	if moving and attack_pose_left<=0.0 and is_instance_valid(animation):
+		animation.speed_scale=INFECTED_GAIT.gait_factor(gait_phase,chasing)
+	elif attack_pose_left<=0.0 and is_instance_valid(animation):
+		animation.speed_scale=1.0

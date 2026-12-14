@@ -2,6 +2,7 @@ extends SceneTree
 const POPULATION = preload("res://game/wildlife_population.gd")
 const STATE = preload("res://game/wildlife_state.gd")
 const ACTOR = preload("res://game/wildlife_actor.gd")
+const GAIT = preload("res://game/wildlife_infected.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -88,12 +89,26 @@ func run() -> void:
 	var calf_mesh: MeshInstance3D=calf.visual_root.find_children("*","MeshInstance3D",true,false)[0]
 	var calf_material: BaseMaterial3D=calf_mesh.get_active_material(0)
 	assert(calf_material.detail_albedo==population.infection_mottling)
+	for i in range(100):
+		var phase: float=float(i)*0.1
+		assert(GAIT.gait_factor(phase,true)>=0.85 and GAIT.gait_factor(phase,true)<=1.25)
+		assert(GAIT.gait_factor(phase,false)>=0.55 and GAIT.gait_factor(phase,false)<=0.89)
+	infected.gait_phase=0.4
+	infected.play_clip("walk")
+	infected.update_infected_pose(0.2,true,false)
+	assert(absf(infected.visual_root.rotation.z)>0.01)
+	assert(is_equal_approx(absf(infected.visual_root.rotation.y),PI))
+	assert(infected.animation.speed_scale<1.0)
+	cow.update_infected_pose(0.2,true,false)
+	assert(is_zero_approx(cow.visual_root.rotation.z))
+	infected.set_corpse({},120.0,true)
+	assert(is_zero_approx(infected.visual_root.rotation.x) and is_zero_approx(infected.visual_root.rotation.z))
 	var trace_point: Vector3=Vector3(0,world.terrain.surface_height_at(0,0),0)
 	population.add_blood_mark(trace_point,false)
 	assert(population.blood_marks.size()==1)
 	population.tick_blood_marks(91.0)
 	assert(population.blood_marks.is_empty())
-	cow.receive_damage(1,infected)
+	cow.receive_damage(1,calf)
 	assert(cow.trace_left==ACTOR.TRACE_SECONDS)
 	cow.tick_blood_trace(ACTOR.TRACE_SECONDS)
 	assert(cow.trace_left==0.0)

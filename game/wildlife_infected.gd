@@ -27,3 +27,11 @@ static func material_for(original: BaseMaterial3D, mottling: Texture2D) -> BaseM
 	material.detail_uv_layer=BaseMaterial3D.DETAIL_UV_1
 	material.detail_blend_mode=BaseMaterial3D.BLEND_MODE_MUL
 	return material
+
+## Bounded locomotion variation; never changes the original skeleton or hitbox.
+static func gait_factor(phase: float, chasing: bool) -> float:
+	return (1.05+sin(phase*5.0)*0.19) if chasing else (0.72+sin(phase*3.0)*0.16)
+
+static func gait_lean(phase: float, moving: bool) -> Vector2:
+	if not moving: return Vector2(0.025*sin(phase*2.0),0.035*sin(phase*1.7))
+	return Vector2(0.045*sin(phase*7.0),0.085*sin(phase*4.0))

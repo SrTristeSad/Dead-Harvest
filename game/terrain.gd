@@ -110,6 +110,10 @@ func swim_vertical_speed(position: Vector3,previous: float,dt: float) -> float:
 	return move_toward(previous,target,dt*18.0)
 
 # Match the natural terrain triangles and carry signed depth in UV.x.
+# UV.y distinguishes the river from the lake; it is cosmetic only.
+func river_influence(point: Vector2) -> float:
+	return 1.0-smoothstep(7.0,10.0,absf(point.x-river_x(point.y)))
+
 # Dry terrain still occludes the water, and the shore keeps its original shape.
 func make_water_mesh() -> ArrayMesh:
 	var vertices := PackedVector3Array()
@@ -121,7 +125,7 @@ func make_water_mesh() -> ArrayMesh:
 			var i: int=z*SIDE+x
 			vertices.append(Vector3(x*STEP-EDGE,0,z*STEP-EDGE))
 			normals.append(Vector3.UP)
-			uv.append(Vector2(WATER_Y-heights[i],0.0))
+			uv.append(Vector2(WATER_Y-heights[i],river_influence(Vector2(x*STEP-EDGE,z*STEP-EDGE))))
 	for z in range(SIDE-1):
 		for x in range(SIDE-1):
 			var i: int=z*SIDE+x

@@ -48,6 +48,8 @@ const COVER_EXCLUSION = preload("res://game/cover_exclusion.gd")
 var cover_exclusion := COVER_EXCLUSION.new()
 var cover_exclusion_clock: float=0.0
 const TERRAIN = preload("res://game/terrain.gd")
+const WATER_APPEARANCE = preload("res://game/water_appearance.gd")
+var water_surface_material: ShaderMaterial
 var terrain := TERRAIN.new()
 var map_texture: ImageTexture
 var map_seed: int = 0
@@ -863,6 +865,7 @@ func apply_daylight() -> void:
 	daylight_sky.set_shader_parameter("sunlight",clampf(float(state.sun_energy),0.0,1.0))
 	daylight_sky.set_shader_parameter("cloud_cover",cloud)
 	daylight_sky.set_shader_parameter("drift",daylight_elapsed*0.002)
+	update_water_appearance()
 	var ambient_tint: Color=state.ambient_color
 	daylight_environment.ambient_light_color=ambient_tint.lerp(neutral,cloud*0.14)
 	daylight_environment.ambient_light_energy=float(state.ambient_energy)*(1.0-cloud*0.15)
@@ -1147,10 +1150,22 @@ func make_water_surface() -> void:
 	water.mesh=terrain.make_water_mesh()
 	var material := ShaderMaterial.new()
 	material.shader=preload("res://game/water.gdshader")
+	water_surface_material=material
+	WATER_APPEARANCE.bind_terrain(material,terrain)
 	water.material_override=material
 	water.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 	water.position.y=TERRAIN.WATER_Y
+	update_water_appearance()
+
+func update_water_appearance() -> void:
+	if not is_instance_valid(water_surface_material): return
+	var sky: Color=Color("b4c9d5")
+	if is_instance_valid(daylight_sky):
+		var value=daylight_sky.get_shader_parameter("horizon_color")
+		if value is Color: sky=value
+	var state: Dictionary=WATER_APPEARANCE.sample(map_seed,daylight_elapsed,weather_state,ambient_sun_energy,sky,graphics_quality)
+	WATER_APPEARANCE.apply(water_surface_material,state)
 
 func mark_solid(center: Vector3, size: Vector3) -> void:
 	building_bounds.append(Rect2(Vector2(center.x-size.x/2,center.z-size.z/2),Vector2(size.x,size.z)))

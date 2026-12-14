@@ -102,6 +102,10 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			pivot.add_child(mesh)
 			if ghost: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+	if kind==LAYOUT.PITCHED_ROOF:
+		make_gables()
+	if kind==LAYOUT.WINDOW:
+		make_window_trim()
 	if LAYOUT.is_door(kind):
 		make_door()
 
@@ -113,6 +117,37 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		for y in [0.42,0.92,1.42,1.92]:
 			for z in [-0.20,0.20]:
 				board(self,Vector3(0,y,z),Vector3(3.75,0.055,0.055),wire_material)
+
+# Gables close both ends of the roof module using the same convex shape
+# as the visible triangular prism. The roof never acts as a flat floor.
+func make_gables() -> void:
+	for side in [-1.0,1.0]:
+		var points: PackedVector3Array=LAYOUT.gable_points(side)
+		var art := MeshInstance3D.new()
+		art.mesh=VISUAL.gable_mesh(points)
+		art.material_override=ghost_material if preview else wood_variants[1]
+		add_child(art)
+		if preview:
+			art.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			var col := CollisionShape3D.new()
+			var hull := ConvexPolygonShape3D.new()
+			hull.points=points
+			col.shape=hull
+			add_child(col)
+
+# Framed opening, with a projecting sill. The existing window opening
+# remains physically open; this is not an invented supply of glass.
+func make_window_trim() -> void:
+	var frame := StandardMaterial3D.new()
+	frame.albedo_color=Color("d3bd97") if material_kind==0 else (Color("d7d0bd") if material_kind==1 else Color("a8b3b6"))
+	frame.roughness=0.87
+	if material_kind!=2: frame.albedo_texture=WOOD_TEXTURE
+	else: frame.metallic=0.35
+	for x in [-0.855,0.855]:
+		board(self,Vector3(x,1.61,0),Vector3(0.07,1.30,0.28),frame)
+	board(self,Vector3(0,2.295,0),Vector3(1.78,0.07,0.28),frame)
+	board(self,Vector3(0,0.95,0),Vector3(1.88,0.08,0.36),frame)
 
 func make_door() -> void:
 	door_panel=Node3D.new()
@@ -261,7 +296,7 @@ func hit(amount: int, _attacker: String="") -> void:
 func nav_rects() -> Array:
 	if level>0: return [] # Ground navigation does not project upper floors onto terrain.
 	if kind==4: return [LAYOUT.footprint(cell,kind,turn)]
-	if kind>1 and kind<5: return []
+	if (kind>1 and kind<5) or LAYOUT.is_roof(kind): return []
 	var result: Array=[]
 	for p in LAYOUT.parts(kind):
 		if kind==6 and gate_open and is_zero_approx(p[0].x): continue

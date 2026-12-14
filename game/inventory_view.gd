@@ -45,7 +45,7 @@ const RESOURCE_CARDS := [
 	["eggs","Ovos","eat"],["greens","Hortaliças","farm"],["carrot","Cenouras","farm"],
 	["tomato","Tomates","farm"],["seed_greens","Sementes: hortaliças","forage"],
 	["seed_carrot","Sementes: cenouras","forage"],["seed_tomato","Sementes: tomates","forage"],
-	["saplings","Mudas de árvores","farm"],["chickens","Galinhas por instalar","eat"]]
+	["saplings","Mudas de árvores","farm"],["chickens","Galinhas por instalar","eat"],["raw_meat","Carne crua","eat"],["hide","Couro cru","chest"]]
 const ACTION_ICONS := {"empty":"chest","axe":"axe","tool":"tool","weapon":"weapon","build":"build","eat":"eat","farm":"farm","fish":"fish","forage":"forage","light":"light","craft_menu":"tool","bench":"tool","drink":"water","trap":"build","camp":"camp","replant":"farm","reload":"ammo","chicken":"eat","chest":"chest","furnace":"camp"}
 var layout: Array[String]=[]
 var quick_titles: Array[Label]=[]
@@ -287,7 +287,7 @@ func _ready() -> void:
 	journal_label=label(body,"",15)
 	journal_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	journal_label.hide()
-	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21]]:
+	for category in [["MATERIAIS E COMBUSTÍVEL",0,9],["ALIMENTOS E MUNIÇÃO",9,16],["SEMENTES E CRIAÇÃO",16,21],["CAÇA",21,23]]:
 		label(totals_panel,str(category[0]),16).modulate=UI.MUTED
 		var grid := GridContainer.new()
 		grid.columns=5
@@ -716,6 +716,8 @@ func update_view() -> void:
 		last_view={}
 	var v := view(world.data,own.get("perks",[]),str(own.get("weapon","pistol")),p.tool_mode,p.build_mode,p.build_kind,is_instance_valid(p.car))
 	v.fuel=int(own.get("fuel",0))
+	v.raw_meat=int(own.get("raw_meat",0))
+	v.hide=int(own.get("hide",0))
 	v.light=bool(p.flashlight_enabled)
 	if is_instance_valid(world.survival):
 		var survival=world.survival

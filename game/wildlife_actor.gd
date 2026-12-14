@@ -3,6 +3,11 @@ extends CharacterBody3D
 signal attack_requested(target: Node3D, damage: int)
 signal died(animal: Node3D)
 const POLICY = preload("res://game/wildlife_policy.gd")
+const HARVEST = preload("res://game/wildlife_harvest.gd")
+var harvest_remaining: Dictionary = {}
+var corpse_ground: Vector3 = Vector3.ZERO
+var corpse_size: Vector3 = Vector3.ONE
+var corpse_time: float = 0.0
 var species: String = "deer"
 var infected: bool = false
 var juvenile: bool = false
@@ -70,6 +75,9 @@ func receive_damage(amount: int, attacker: Node3D = null) -> void:
 		target = attacker
 	if hp == 0:
 		dead = true
+		harvest_remaining = HARVEST.resources(species,infected,juvenile)
+		corpse_ground = global_position - Vector3.UP * corpse_size.y * 0.5
+		corpse_time = HARVEST.CORPSE_SECONDS
 		set_meta("wildlife_dead", true)
 		velocity = Vector3.ZERO
 		collision_layer = 0
@@ -79,6 +87,8 @@ func receive_damage(amount: int, attacker: Node3D = null) -> void:
 
 func _physics_process(delta: float) -> void:
 	if dead:
+		corpse_time -= delta
+		if corpse_time <= 0.0: queue_free()
 		return
 	attack_clock = maxf(0.0, attack_clock - delta)
 	provoked = maxf(0.0, provoked - delta)

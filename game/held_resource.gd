@@ -8,7 +8,7 @@ const COLORS := {
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
-	"eggs":Color("e8ddbc"),"saplings":Color("5c8643")}
+	"eggs":Color("e8ddbc"),"saplings":Color("5c8643"),"raw_meat":Color("9e4946"),"hide":Color("90613f")}
 
 func part(shape: Mesh, at: Vector3, tint: Color, stretch: Vector3=Vector3.ONE) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -99,3 +99,9 @@ func configure(kind: String) -> void:
 		"eggs":
 			ball(Vector3(-0.035,0.025,-0.04),Vector3(0.085,0.12,0.085),tint)
 			ball(Vector3(0.045,0.015,-0.03),Vector3(0.085,0.12,0.085),tint.darkened(0.06))
+		"raw_meat":
+			ball(Vector3(0,0.025,-0.04),Vector3(0.21,0.09,0.17),tint)
+			ball(Vector3(0.01,0.065,-0.04),Vector3(0.12,0.018,0.09),tint.lightened(0.25))
+		"hide":
+			block(Vector3(0,0.02,-0.04),Vector3(0.22,0.035,0.18),tint)
+			block(Vector3(0,0.055,-0.04),Vector3(0.16,0.035,0.12),tint.darkened(0.12))

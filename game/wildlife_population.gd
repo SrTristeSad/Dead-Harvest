@@ -2,6 +2,10 @@ extends Node3D
 ## Offline wildlife population. No placeholder meshes when original assets are missing.
 const ACTOR = preload("res://game/wildlife_actor.gd")
 const ROOT := "res://assets/wildlife/"
+const HARVEST = preload("res://game/wildlife_harvest.gd")
+const INTERACTION = preload("res://game/interaction_target.gd")
+const LOOT = preload("res://game/loot.gd")
+const CORPSE_REACH := 3.0
 const HERD := [
 	["deer","Deer",1.25,false], ["deer","Stag",1.55,false],
 	["wolf","Wolf",0.85,false], ["fox","Fox",0.55,false],
@@ -73,6 +77,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	shape.size = Vector3(maxf(0.25,dimensions.x*0.8),height,maxf(0.4,dimensions.z*0.8))
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
+	animal.corpse_size = shape.size
 	animal.add_child(collider)
 	animal.attack_range = maxf(1.7,shape.size.z*0.55+0.85)
 	animal.animation = animal.find_animation(art)
@@ -104,6 +109,8 @@ func tint_infected(art: Node3D) -> void:
 				mesh.set_surface_override_material(i,material)
 
 func _physics_process(_delta: float) -> void:
+	for i in range(animals.size()-1,-1,-1):
+		if not is_instance_valid(animals[i]) or animals[i].is_queued_for_deletion(): animals.remove_at(i)
 	if not is_instance_valid(world) or not is_instance_valid(world.player):
 		return
 	var target: Node3D = world.player if not world.rules.living("local").is_empty() else null
@@ -116,3 +123,41 @@ func _on_attack(target: Node3D, damage: int, source: Node3D) -> void:
 		return
 	if is_instance_valid(target) and target == world.player and world.clear_shot(source,target):
 		world.hurt_player(damage,"")
+
+# Virtual body bounds stay non-solid after death and obey the world ray's first hit.
+func aimed_corpse(origin: Vector3, direction: Vector3, reach: float, best: float) -> Dictionary:
+	var selected: Dictionary = {}
+	for animal in animals:
+		if not is_instance_valid(animal) or animal.is_queued_for_deletion() or not bool(animal.get("dead")): continue
+		var ground: Vector3 = animal.get("corpse_ground")
+		if world.player.global_position.distance_to(ground) > CORPSE_REACH: continue
+		var size: Vector3 = animal.get("corpse_size")
+		var radius: float = maxf(size.x,size.z)*0.5
+		var height: float = maxf(0.45,size.y*0.5)
+		var bounds := AABB(ground-Vector3(radius,0.05,radius),Vector3(radius*2.0,height,radius*2.0))
+		var distance: float = INTERACTION.segment_distance(bounds,origin,direction,reach)
+		if distance < best:
+			best = distance
+			selected = {"kind":"animal_corpse","node":animal,"distance":distance,"hit":{}}
+	return selected
+
+func corpse_hint(animal: Node3D) -> String:
+	var name: String = str(HARVEST.LABELS.get(animal.get("species"),"Animal"))
+	if bool(animal.get("juvenile")): name = "Filhote de " + name.to_lower()
+	if bool(animal.get("infected")): return name + " infectado | Carne contaminada"
+	var remaining: Dictionary = animal.get("harvest_remaining")
+	if remaining.is_empty(): return name + " morto | Sem recursos"
+	return name + " morto\nBotão direito: coletar | " + LOOT.describe(remaining)
+
+func harvest_corpse(animal: Node3D) -> String:
+	if not is_instance_valid(animal) or animal.is_queued_for_deletion() or not bool(animal.get("dead")) or animal not in animals: return "Cadáver indisponível"
+	if world.player.global_position.distance_to(animal.get("corpse_ground")) > CORPSE_REACH: return "Aproxime-se do animal"
+	if bool(animal.get("infected")): return "Carne contaminada. Não pode ser aproveitada."
+	var remaining: Dictionary = animal.get("harvest_remaining")
+	if remaining.is_empty(): return "Animal já aproveitado"
+	var state: Dictionary = world.rules.living("local")
+	var taken: Dictionary = HARVEST.take(state,remaining)
+	if taken.is_empty(): return "Sem espaço para recolher"
+	animal.set("harvest_remaining",remaining)
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+	return "+ " + LOOT.describe(taken) + (" | Restante no cadáver" if not remaining.is_empty() else "")

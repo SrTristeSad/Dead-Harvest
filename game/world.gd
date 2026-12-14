@@ -1873,6 +1873,10 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		return true
 	var target := local_interaction_target()
 	var kind: String=str(target.get("kind","none"))
+	if kind=="animal_corpse" and is_instance_valid(wildlife):
+		message(str(wildlife.call("harvest_corpse",target.node)))
+		refresh()
+		return true
 	if kind=="loot":
 		message(collect_loot(player,"local"))
 		refresh()
@@ -2030,6 +2034,9 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 		if distance<best:
 			best=distance
 			loot=crate
+	if is_instance_valid(wildlife):
+		var corpse: Dictionary=wildlife.call("aimed_corpse",origin,direction,reach,best)
+		if not corpse.is_empty(): return corpse
 	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
 	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
 	var body: Node3D=hit.collider
@@ -2072,6 +2079,9 @@ func refresh_interaction_hint() -> void:
 	var nearby: Node3D=target.get("node") if target.get("kind")=="loot" else (nearest_loot(player) if not rules.survival_mode else null)
 	if is_instance_valid(survival) and (survival.homestead.bite>0.0 or survival.homestead.fishing>0.0):
 		interaction_hint.text=survival.hint()
+		return
+	if target.get("kind")=="animal_corpse" and is_instance_valid(wildlife):
+		interaction_hint.text=str(wildlife.call("corpse_hint",target.node))
 		return
 	if is_instance_valid(nearby):
 		highlight_candidate=nearby

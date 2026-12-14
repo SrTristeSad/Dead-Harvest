@@ -10,8 +10,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -864,7 +864,7 @@ func card_icon(card: Dictionary) -> String:
 	if card.kind=="equipment":
 		if card.item.kind=="armor": return CARRY.PROTECTION.icon(int(card.item.tier))
 		return {"axe":"axe","pick":"tool","rod":"rod","gun":"weapon","armor":"armor"}.get(card.item.kind,"tool")
-	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
+	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","raw_meat":"eat","hide":"chest","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
 
 func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: bool) -> void:
 	for child in grid.get_children():

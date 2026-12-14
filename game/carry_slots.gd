@@ -12,7 +12,7 @@ const PACK_WOOD := 12
 const PACK_STONE := 0
 const PROTECTION = preload("res://game/protection.gd")
 const ARMOR_LIFE = PROTECTION.LIFE
-const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32}
+const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32,"raw_meat":16,"hide":16}
 
 static func catalog(p: Dictionary) -> Array[String]:
 	var result: Array[String]=[]

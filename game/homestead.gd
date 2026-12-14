@@ -162,6 +162,12 @@ func craft(kind: String, drop_output: Callable=Callable()) -> String:
 			if not cook_output(p,changes,drop_output): return "Sem espaço para a refeição ou materiais insuficientes"
 			survival.world.rules.gain(p,2,0)
 			return "Refeicao preparada. F para comer."
+		"cook_raw_meat":
+			if not near_camp(): return "Cozinhe perto de uma fogueira"
+			if int(p.get("raw_meat",0))<=0: return "Sem carne crua"
+			if not cook_output(p,{"raw_meat":-1},drop_output): return "Sem espaço para a refeição"
+			survival.world.rules.gain(p,2,0)
+			return "Carne cozida. Equipe a refeição e use o botão direito."
 		"cook_fish", "cook_egg":
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
 			var product: String="fish" if kind=="cook_fish" else "eggs"

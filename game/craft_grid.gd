@@ -4,7 +4,7 @@ const RULES = preload("res://game/rules.gd")
 const FURNITURE = preload("res://game/furniture.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const RECIPE_PARTS = preload("res://game/recipe_parts.gd")
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos"}
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação"]]
 var survival
 var recipes: Array[Dictionary]=[]
@@ -58,7 +58,7 @@ static func catalogue() -> Array[Dictionary]:
 		result.append(row(str(key),"Colete improvisado" if key=="iron_armor" else "Colete balístico","vest_improvised" if key=="iron_armor" else "vest_ballistic","armor",cost,true))
 	result.append(row("repair_tool","Reparar ferramenta","tool","tools",{},true))
 	result.append(row("repair_armor","Reparar colete","armor","armor",{},true))
-	for item in [["greens","Hortaliças",2],["carrot","Cenoura",2],["tomato","Tomate",2],["fish","Peixe",1],["eggs","Ovo",1]]:
+	for item in [["greens","Hortaliças",2],["carrot","Cenoura",2],["tomato","Tomate",2],["fish","Peixe",1],["eggs","Ovo",1],["raw_meat","carne",1]]:
 		var id: String="cook_egg" if item[0]=="eggs" else "cook_"+str(item[0])
 		var cost: Dictionary={}
 		cost[item[0]]=item[2]

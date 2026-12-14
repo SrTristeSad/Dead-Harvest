@@ -130,8 +130,20 @@ func run() -> void:
 	var craft_panel=world.inventory.inventory_craft
 	check(is_instance_valid(craft_panel) and craft_panel.ingredients.size()==4,"actual 2x2 fabrication area")
 	check(world.RULES.CARRY.capacity(player_state)==2 and world.RULES.CARRY.pack_tier(player_state)==0,"fabrication does not require backpack")
+	var material_slot: int=-1
+	for i in range(player_state.carry_slots.size()):
+		if world.RULES.CARRY.stack(player_state,str(player_state.carry_slots[i])).get("kind","")=="wood": material_slot=i
+	check(material_slot>=0,"wood stack available for drag")
+	if material_slot>=0:
+		check(craft_panel.ingredients[0]._can_drop_data(Vector2.ZERO,{"carry_slot":material_slot}),"ingredient accepts correct inventory stack")
+		check(not craft_panel.ingredients[2]._can_drop_data(Vector2.ZERO,{"carry_slot":material_slot}),"empty component rejects stack")
+		craft_panel.ingredients[0]._drop_data(Vector2.ZERO,{"carry_slot":material_slot})
+		check(int(craft_panel.reserved.get(0,0))==2 and craft_panel.action.disabled,"partial material reservation not enough")
+		craft_panel.clear_cell(0)
+		check(craft_panel.reserved.is_empty() and player_state.wood==8,"clear cell returns reservation without consumption")
 	craft_panel.fill_ingredients()
 	check(not craft_panel.action.disabled,"wooden pick recipe ready despite full hands")
+	check(craft_panel.status.text.contains("no chão"),"full inventory previews ground result")
 	var before_wood: int=int(player_state.wood)
 	world.inventory.close()
 	check(player_state.wood==before_wood and craft_panel.reserved.is_empty(),"closing fabrication releases virtual ingredients without loss")
@@ -236,6 +248,11 @@ func run() -> void:
 	world.survival.close_market()
 	world.survival.open_market(true, true)
 	check(world.survival.bench_access(), "physical nearby bench grants access")
+	world.survival.craft_panel.select_category("tools")
+	world.survival.craft_panel.select_recipe("gear_wood_pick")
+	world.survival.craft_panel.quantity.value=2
+	check(world.survival.craft_panel.detail.text.contains("Madeira: 24 / 8"),"bench quantity displays full material cost")
+	world.survival.craft_panel.select_category("weapons")
 	world.survival.trade("ammo")
 	check(player_state.ammo == 24 and player_state.iron == 25, "bench recipe produces ammunition and charges materials")
 	world.player.position = Vector3(12, 0.95, 0)

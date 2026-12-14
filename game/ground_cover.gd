@@ -190,5 +190,9 @@ static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clea
 			batch.visibility_range_end_margin=8.0
 			parent.add_child(batch)
 			batch.position=origin
+			# Retain immutable source samples for local construction clearing.
+			batch.set_meta("cover_source",items)
+			batch.set_meta("cover_available",items.size())
+			batch.set_meta("cover_area",rect.grow(3.0))
 			total+=items.size()
 	return total

@@ -43,7 +43,8 @@ static func apply_cover(cover: Node3D, quality: int) -> void:
 	for child in cover.get_children():
 		if child is MultiMeshInstance3D and child.multimesh != null:
 			child.visibility_range_end=COVER_RANGE[q]
-			child.multimesh.visible_instance_count=ceili(child.multimesh.instance_count*float(COVER_RATIO[q]))
+			var available: int=int(child.get_meta("cover_available",child.multimesh.instance_count))
+			child.multimesh.visible_instance_count=ceili(available*float(COVER_RATIO[q]))
 			var mat: Material=child.material_override
 			if mat is ShaderMaterial and not updated.has(mat):
 				mat.set_shader_parameter("wind_enabled",q>0)

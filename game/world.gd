@@ -40,6 +40,9 @@ const RURAL_BRIDGE = preload("res://game/rural_bridge.gd")
 var road_mask: Image
 const GROUND_COVER = preload("res://game/ground_cover.gd")
 const LANDSCAPE_HABITAT = preload("res://game/landscape_habitat.gd")
+const COVER_EXCLUSION = preload("res://game/cover_exclusion.gd")
+var cover_exclusion := COVER_EXCLUSION.new()
+var cover_exclusion_clock: float=0.0
 const TERRAIN = preload("res://game/terrain.gd")
 var terrain := TERRAIN.new()
 var map_texture: ImageTexture
@@ -1984,6 +1987,10 @@ func _physics_process(dt: float) -> void:
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if navigation_dirty: rebuild_navigation()
+	cover_exclusion_clock+=dt
+	if cover_exclusion_clock>=0.5:
+		cover_exclusion_clock=0.0
+		refresh_cover_exclusion()
 	if interaction_requested!=0:
 		var alternate: bool=interaction_requested==2
 		interaction_requested=0
@@ -2944,6 +2951,32 @@ func rebuild_navigation() -> void:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion(): obstacles.append_array(piece.nav_rects())
 	navigation.configure(obstacles)
 	boss_navigation.configure(obstacles+spawn_exclusions,0.9)
+	refresh_cover_exclusion()
+
+func refresh_cover_exclusion() -> void:
+	if not is_instance_valid(ground_cover): return
+	var rectangles: Array=[]
+	# Base obstacles and minerals also cover shrubs / grass added earlier.
+	rectangles.append_array(building_bounds)
+	for deposit in deposits:
+		if is_instance_valid(deposit) and not deposit.is_queued_for_deletion():
+			rectangles.append(COVER_EXCLUSION.centered(deposit.position,Vector2.ONE*1.3))
+	for piece in build_pieces:
+		var footprint: Rect2=COVER_EXCLUSION.structure_rect(piece)
+		if footprint.has_area(): rectangles.append(footprint)
+	if is_instance_valid(survival):
+		for item in survival.furniture.pieces:
+			if not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
+			var at: Vector3=item.at
+			if absf(at.y-terrain.height_at(at.x,at.z))<=0.65: rectangles.append(item.bounds)
+		for plot in survival.plots:
+			if is_instance_valid(plot.node) and not plot.node.is_queued_for_deletion(): rectangles.append(COVER_EXCLUSION.centered(plot.pos,Vector2.ONE*1.35))
+		for camp in survival.camps:
+			if is_instance_valid(camp) and not camp.is_queued_for_deletion(): rectangles.append(COVER_EXCLUSION.centered(camp.position,Vector2.ONE*1.15))
+		for pen in survival.homestead.pens:
+			if is_instance_valid(pen.node) and not pen.node.is_queued_for_deletion(): rectangles.append(COVER_EXCLUSION.centered(pen.pos,Vector2.ONE*1.4))
+	if cover_exclusion.refresh(ground_cover,cosmetic_shrubs,rectangles):
+		GRAPHICS.apply_cover(ground_cover,graphics_quality)
 
 func combat_aim(target: Node3D) -> Vector3:
 	if target in build_pieces: return target.global_position+Vector3(0,1.35,0)

@@ -130,7 +130,7 @@ static func show_survivor_pack(art: Node3D,pack_tier: int) -> int:
 # Stable list order is recorded in the existing car save array. Color does
 # not change when a car is moved, saved or restored; no RNG or schema change.
 static func paint_index(ordinal: int,car_index: int) -> int:
-	return posmod(ordinal+car_index*2,PAINTS.size())
+	return posmod(ordinal+car_index*3,PAINTS.size())
 
 func finish_car(art: Node3D,variant: int) -> int:
 	if not is_instance_valid(art): return 0

@@ -120,6 +120,8 @@ const NATURE_MESHES = preload("res://game/nature_mesh_cache.gd")
 var nature_meshes := NATURE_MESHES.new()
 const VEGETATION = preload("res://game/vegetation_visuals.gd")
 const VEGETATION_WIND = preload("res://game/vegetation_wind.gd")
+const VEGETATION_CONTACT = preload("res://game/vegetation_contact.gd")
+var vegetation_contact := VEGETATION_CONTACT.new()
 var vegetation := VEGETATION.new()
 var dormant_resources: Dictionary = {}
 var planted_trees: Dictionary = {}
@@ -834,6 +836,21 @@ func update_vegetation_wind() -> void:
 		var material: ShaderMaterial=ground_cover.get_meta("wind_material",null)
 		VEGETATION_WIND.apply(material,wind,graphics_quality)
 
+func update_vegetation_contact(dt: float) -> void:
+	if not is_instance_valid(ground_cover): return
+	var material: ShaderMaterial=ground_cover.get_meta("wind_material",null)
+	if not is_instance_valid(material): return
+	if not is_instance_valid(player) or graphics_quality<=0:
+		vegetation_contact.reset()
+		vegetation_contact.apply(material,0)
+		return
+	var active: bool=player.is_on_floor() and not player.swimming and not player.aquatic.underwater and not is_instance_valid(player.car) and not rules.living("local").is_empty()
+	var feet: Vector3=player.global_position-Vector3.UP*0.9
+	# Only contact with the natural ground, never an elevated floor or deck.
+	active=active and absf(feet.y-terrain.height_at(feet.x,feet.z))<0.4
+	vegetation_contact.step(dt,feet,active,int(player.pose_epoch))
+	vegetation_contact.apply(material,graphics_quality)
+
 func settings_open() -> bool:
 	return is_instance_valid(settings_menu) and settings_menu.opened
 
@@ -947,6 +964,7 @@ func set_graphics_quality(value: int) -> void:
 func apply_graphics() -> void:
 	GRAPHICS.apply_surface_detail(terrain_surface_material,daylight_sky,graphics_quality)
 	GRAPHICS.apply_cover(ground_cover,graphics_quality)
+	update_vegetation_contact(0.0)
 	for shrub in cosmetic_shrubs:
 		GRAPHICS.apply_shrub(shrub,graphics_quality)
 	if is_instance_valid(rain_particles):
@@ -981,6 +999,7 @@ func _process(dt: float) -> void:
 	if daylight_acc>=0.25:
 		daylight_acc=fmod(daylight_acc,0.25)
 		apply_daylight()
+	update_vegetation_contact(dt)
 	update_night_lights()
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
 		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))

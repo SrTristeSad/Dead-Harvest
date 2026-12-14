@@ -189,7 +189,7 @@ static func populate(parent: Node3D, lots: Array, seed_value: int, terrain, clea
 			batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			batch.visibility_range_end=RANGE
 			batch.visibility_range_end_margin=8.0
-			batch.extra_cull_margin=0.3
+			batch.extra_cull_margin=1.0
 			parent.add_child(batch)
 			batch.position=origin
 			# Retain immutable source samples for local construction clearing.

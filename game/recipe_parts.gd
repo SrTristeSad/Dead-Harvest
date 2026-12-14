@@ -37,9 +37,12 @@ static func layout(id: String, cost: Dictionary) -> Array[Dictionary]:
 		var names: Dictionary={"place_bench":["Tampo","Pés"],"place_chest":["Caixa","Tampa"],"place_bed":["Estrutura","Suporte"]}
 		cells[0]=part("wood",first,names[id][0])
 		cells[2]=part("wood",wood-first,names[id][1])
-	elif id=="rod" and cost.has("wood") and cost.has("iron"):
+	elif id in ["rod","rod_reinforced","rod_precision"] and cost.has("wood"):
 		cells[0]=part("wood",wood,"Haste")
-		cells[3]=part("iron",int(cost.iron),"Carretel")
+		var metal: String="steel" if cost.has("steel") else "iron"
+		cells[3]=part(metal,int(cost.get(metal,0)),"Carretel")
+		if cost.has("hide"): cells[2]=part("hide",int(cost.hide),"Empunhadura")
+		if cost.has("copper"): cells[1]=part("copper",int(cost.copper),"Guias")
 	elif id=="place_furnace" and int(cost.get("stone",0))>=2:
 		var first: int=ceili(float(cost.stone)/2.0)
 		cells[0]=part("stone",first,"Câmara")

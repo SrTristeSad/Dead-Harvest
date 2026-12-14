@@ -475,7 +475,7 @@ func refresh_carry(own: Dictionary) -> void:
 		var condition: String=""
 		var stack: Dictionary=CARRY.stack(own,key)
 		if not stack.is_empty(): condition=" ×%d" % int(stack.count)
-		if not item.is_empty() and int(item.tier)>0: condition=" %d/%d" % [maxi(0,int(RULES.TOOL_LIFE[int(item.tier)])-int(item.wear)),RULES.TOOL_LIFE[int(item.tier)]]
+		if not item.is_empty() and item.get("kind","")!="rod" and int(item.tier)>0: condition=" %d/%d" % [maxi(0,int(RULES.TOOL_LIFE[int(item.tier)])-int(item.wear)),RULES.TOOL_LIFE[int(item.tier)]]
 		var prefix: String="Mão %d" % (i+1) if i<2 else (str(i+1) if i<count else "")
 		var item_label: String=action_name(key)
 		button.text=prefix+("\n" if not prefix.is_empty() else "")+(item_label if not key.is_empty() else "—")+condition
@@ -756,7 +756,7 @@ func update_view() -> void:
 		if slots[i].get_theme_stylebox("panel")!=slot_style: slots[i].add_theme_stylebox_override("panel",slot_style)
 		if not item.is_empty():
 			var tier: int=int(item.tier)
-			quick_values[i].text="P: pescar" if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]])
+			quick_values[i].text=RULES.CARRY.RODS.condition(tier) if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]])
 		elif not CARRY.stack(own,action).is_empty():
 			quick_values[i].text=str(CARRY.stack(own,action).count)
 		elif action.begins_with("armor:"):

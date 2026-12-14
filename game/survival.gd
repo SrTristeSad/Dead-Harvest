@@ -506,7 +506,7 @@ func fabricate(kind: String, at_bench: bool=false, quantity: int=1) -> String:
 	elif kind=="repair_armor" and at_bench:
 		result=world.rules.repair_armor("local",true)
 	else:
-		result=homestead.craft(kind,drop)
+		result=homestead.craft(kind,drop,at_bench)
 	if world.loot_crates.size()>before_drops and not result.contains("chão"):
 		result+=" | Excedente no chão."
 	if is_instance_valid(world.inventory): world.inventory.apply_selected()

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Death/supply loot remains resource-only. Manual drops have a separate payload.
 const PROTECTION = preload("res://game/protection.gd")
+const RODS = preload("res://game/fishing_rods.gd")
 const KEYS = ["iron", "wood", "food", "stone", "raw_iron", "coal", "steel", "raw_copper", "copper", "fuel", "seed_greens", "seed_carrot", "seed_tomato", "greens", "carrot", "tomato", "fish", "eggs", "saplings", "raw_meat", "hide", "milk", "water"]
 const REACH := 2.8
 const LIFETIME := 180.0
@@ -27,8 +28,8 @@ static func ground_contents(raw: Dictionary) -> Dictionary:
 		elif kind=="armor" and int(item.get("tier",0)) in [1,2]:
 			var tier: int=int(item.tier)
 			result.equipment={"kind":"armor","tier":tier,"wear":clampi(int(item.get("wear",0)),0,PROTECTION.LIFE[tier])}
-		elif kind=="rod":
-			result.equipment={"kind":"rod","tier":0,"wear":0}
+		elif kind=="rod" and RODS.valid_tier(int(item.get("tier",0))):
+			result.equipment={"kind":"rod","tier":int(item.get("tier",0)),"wear":0}
 		elif kind=="gun" and str(item.get("model","")) in ["pistol","rifle","heavy"]:
 			result.equipment={"kind":"gun","model":str(item.model)}
 	return result
@@ -56,7 +57,7 @@ static func describe(crate: Dictionary) -> String:
 	var item: Dictionary=crate.get("equipment",{})
 	if not item.is_empty():
 		if item.kind=="gun": parts.append(str({"pistol":"Pistola","rifle":"Rifle","heavy":"Arma pesada"}.get(item.model,"Arma")))
-		elif item.kind=="rod": parts.append("Vara de pesca")
+		elif item.kind=="rod": parts.append(RODS.name_for(int(item.get("tier",0))))
 		elif item.kind=="armor":
 			var tier: int=clampi(int(item.tier),1,2)
 			parts.append("%s (%s)" % [PROTECTION.NAMES[tier],PROTECTION.condition(tier,int(item.wear))])

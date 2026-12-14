@@ -12,6 +12,7 @@ const QUICK := 8
 const PACK_WOOD := 12
 const PACK_STONE := 0
 const PROTECTION = preload("res://game/protection.gd")
+const RODS = preload("res://game/fishing_rods.gd")
 const ARMOR_LIFE = PROTECTION.LIFE
 const LIMITS := {"wood":32,"stone":32,"raw_iron":32,"iron":32,"coal":32,"steel":32,"raw_copper":32,"copper":32,"fuel":10,"food":16,"ammo":64,"seed_greens":32,"seed_carrot":32,"seed_tomato":32,"greens":16,"carrot":16,"tomato":16,"fish":16,"eggs":16,"saplings":32,"raw_meat":16,"hide":16,"milk":8,"water":12}
 
@@ -319,12 +320,12 @@ static func receive_equipment(p: Dictionary, item: Dictionary) -> bool:
 		p.owned_weapons.append(gun)
 	else:
 		var tier: int=int(item.get("tier",-1))
-		if tier<0 or tier>3 or (kind=="rod" and tier!=0): return false
+		if tier<0 or tier>3 or (kind=="rod" and not RODS.valid_tier(tier)): return false
 		var uid: int=maxi(1,int(p.get("next_tool_id",1)))
 		while ("item:%d" % uid) in catalog(p): uid+=1
 		p.next_tool_id=uid+1
-		p.tools.append({"id":uid,"kind":kind,"tier":tier,"wear":clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])})
-		p.tool_tier=maxi(int(p.get("tool_tier",0)),tier)
+		p.tools.append({"id":uid,"kind":kind,"tier":tier,"wear":0 if kind=="rod" else clampi(int(item.get("wear",0)),0,[0,90,180,300][tier])})
+		if kind!="rod": p.tool_tier=maxi(int(p.get("tool_tier",0)),tier)
 	sync(p)
 	return true
 
@@ -353,10 +354,10 @@ static func selected_rod(p: Dictionary) -> int:
 		if int(item.id)==uid and item.get("kind","")=="rod": return uid
 	return -1
 
-static func craft_rod(p: Dictionary) -> bool:
-	if not p.get("alive",false) or int(p.get("wood",0))<6 or int(p.get("iron",0))<2: return false
+static func craft_rod(p: Dictionary,tier: int=0) -> bool:
+	if not p.get("alive",false) or not RODS.valid_tier(tier): return false
 	var trial: Dictionary=p.duplicate(true)
-	if not try_change(trial,{"wood":-6,"iron":-2}): return false
-	if not receive_equipment(trial,{"kind":"rod","tier":0,"wear":0}): return false
+	if not try_change(trial,RODS.debit(tier)): return false
+	if not receive_equipment(trial,{"kind":"rod","tier":tier,"wear":0}): return false
 	p.merge(trial,true)
 	return true

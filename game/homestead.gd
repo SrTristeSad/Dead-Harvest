@@ -7,6 +7,7 @@ const BITE_TIME := 3.0
 const FISH_MOTION = preload("res://game/fishing_motion.gd")
 const FISH_SPECIES = preload("res://game/fishing_species.gd")
 const FISH_BAIT = preload("res://game/fishing_bait.gd")
+const RODS = preload("res://game/fishing_rods.gd")
 var cast_left: float = 0.0
 var reel_left: float = 0.0
 var survival
@@ -19,6 +20,7 @@ var fishing := 0.0
 var bite := 0.0
 var fishing_at := Vector3.ZERO
 var fishing_rod := -1
+var fishing_rod_tier: int=0
 var hook_fish: int = -1
 var bite_species: String=""
 var selected_bait: String=""
@@ -85,6 +87,7 @@ func cancel_fishing() -> void:
 	cast_left=0.0
 	reel_left=0.0
 	fishing_rod=-1
+	fishing_rod_tier=0
 	hook_fish=-1
 	bite_species=""
 	active_bait=""
@@ -136,11 +139,12 @@ func begin_cast(uid: int,point: Vector3,base_wait: float) -> bool:
 	hook_fish=-1
 	bite_species=""
 	fishing_rod=uid
+	fishing_rod_tier=RODS.equipment_tier(state(),uid)
 	cast_at=point
 	cast_left=FISH_MOTION.CAST_TIME
 	reel_left=0.0
 	fishing_at=w.player.global_position
-	fishing=FISH_BAIT.wait_seconds(active_bait,base_wait)
+	fishing=RODS.wait_seconds(fishing_rod_tier,FISH_BAIT.wait_seconds(active_bait,base_wait))
 	w.message(waiting_hint())
 	return true
 
@@ -167,7 +171,7 @@ func begin_bite() -> bool:
 			w.message("Nenhum peixe mordeu a isca. Tente outro trecho.")
 			return false
 		bite_species=str(w.fish_population.call("species_at",hook_fish))
-	bite=float(fishing_profile().window)
+	bite=RODS.reaction_seconds(fishing_rod_tier,float(fishing_profile().window))
 	w.message(bite_hint())
 	return true
 
@@ -243,29 +247,29 @@ func cook_output(p: Dictionary, inputs: Dictionary, drop_output: Callable) -> bo
 	p.merge(trial,true)
 	return true
 
-func craft(kind: String, drop_output: Callable=Callable()) -> String:
+func craft(kind: String, drop_output: Callable=Callable(),at_bench: bool=false) -> String:
 	var p := state()
 	if p.is_empty(): return "Jogador indisponivel"
-	match kind:
-		"rod":
-			if p.get("rod_slots",false):
-				if int(p.wood)<6 or int(p.iron)<2: return "Vara: 6 madeira e 2 ferro"
-				if not RULES.CARRY.craft_rod(p):
-					var trial: Dictionary=p.duplicate(true)
-					if not RULES.CARRY.try_change(trial,{"wood":-6,"iron":-2}): return "Materiais insuficientes"
-					if not drop_output.is_valid() or not bool(drop_output.call({"equipment":{"kind":"rod","tier":0,"wear":0}})): return "Sem espaço para a vara de pesca"
-					p.merge(trial,true)
-					survival.world.rules.gain(p,8,0)
-					return "Vara fabricada! Resultado no chão."
+	var tier: int=RODS.tier_for(kind)
+	if tier>=0:
+		var profile: Dictionary=RODS.profile(tier)
+		if bool(profile.bench) and (not at_bench or not survival.bench_access()): return "Requer bancada de trabalho"
+		if tier>0 and not p.get("rod_slots",false): return "Atualize o inventário antes de fabricar"
+		var trial: Dictionary=p.duplicate(true)
+		if not RULES.CARRY.try_change(trial,RODS.debit(tier)): return "Materiais insuficientes para "+str(profile.name)
+		if p.get("rod_slots",false):
+			if not RULES.CARRY.craft_rod(p,tier):
+				if not drop_output.is_valid() or not bool(drop_output.call({"equipment":{"kind":"rod","tier":tier,"wear":0}})): return "Sem espaço para a vara de pesca"
+				p.merge(trial,true)
 				survival.world.rules.gain(p,8,0)
-				return "Vara fabricada. Equipe na barra rápida e use P na margem."
+				return str(profile.name)+" fabricada! Resultado no chão."
+		else:
 			if rod: return "Voce ja possui uma vara"
-			if int(p.wood)<6 or int(p.iron)<2: return "Vara: 6 madeira e 2 ferro"
-			p.wood-=6
-			p.iron-=2
+			p.merge(trial,true)
 			rod=true
-			survival.world.rules.gain(p,8,0)
-			return "Vara fabricada. P na margem para pescar."
+		survival.world.rules.gain(p,8,0)
+		return str(profile.name)+" fabricada. Equipe na barra rápida e use P na margem."
+	match kind:
 		"cook_greens", "cook_tomato", "cook_carrot":
 			if not near_camp(): return "Cozinhe perto de uma fogueira"
 			var crop := kind.trim_prefix("cook_")

@@ -49,7 +49,9 @@ static func catalogue() -> Array[Dictionary]:
 			if int(r.get(material,0))>0: costs[material]=int(r[material])
 		var tool: bool=r.has("kind")
 		result.append(row("gear_"+str(key),str(r.name),("axe" if r.get("kind","")=="axe" else "tool") if tool else "weapon","tools" if tool else "weapons",costs,bool(r.bench)))
-	result.append(row("rod","Vara de pesca","rod","tools",{"wood":6,"iron":2}))
+	for tier in range(CARRY.RODS.PROFILES.size()):
+		var rod: Dictionary=CARRY.RODS.profile(tier)
+		result.append(row(str(rod.id),str(rod.name),"rod","tools",rod.cost,bool(rod.bench)))
 	result.append(row("ammo","Munição +%d" % RULES.SURVIVAL_AMMO_BATCH,"ammo","weapons",{"iron":RULES.SURVIVAL_AMMO_COST},true))
 	for key in RULES.MAG_UPGRADES:
 		result.append(row("mag_"+str(key),"Carregador: "+str(RULES.GEAR[key].name),"ammo","weapons",{"iron":RULES.MAG_UPGRADES[key].iron},true))

@@ -2495,15 +2495,18 @@ func update_support_hand(dt: float) -> void:
 	player.support_rig.position=player.support_rig.position.lerp(target,1.0-exp(-dt*15.0))
 	player.support_rig.show()
 
-func make_fishing_rod(parent: Node3D) -> Node3D:
+func make_fishing_rod(parent: Node3D,tier: int=0) -> Node3D:
+	var profile: Dictionary=RULES.CARRY.RODS.profile(tier)
 	var rod:=Node3D.new()
 	rod.name="FishingRod"
 	parent.add_child(rod)
 	rod.rotation_degrees=Vector3(-35,0,-12)
 	box(rod,Vector3(0,-0.08,0),Vector3(0.065,0.28,0.065),Color("51483b"))
-	box(rod,Vector3(0,0.42,0),Vector3(0.033,0.80,0.033),Color("96744c"))
-	box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),Color("bca479"))
-	box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),Color("505b62"))
+	box(rod,Vector3(0,0.42,0),Vector3(0.033,0.80,0.033),profile.shaft)
+	box(rod,Vector3(0,1.00,0),Vector3(0.018,0.38,0.018),profile.tip)
+	box(rod,Vector3(0.075,0.05,0),Vector3(0.11,0.12,0.09),profile.reel)
+	if tier>0:
+		for height in [0.36,0.72,1.05]: box(rod,Vector3(0,float(height),0),Vector3(0.045,0.027,0.045),profile.reel)
 	var tip:=Marker3D.new()
 	tip.name="LineTip"
 	rod.add_child(tip)
@@ -2520,7 +2523,7 @@ func update_fishing_line() -> void:
 		clear_fishing_presentation()
 		return
 	var fishing=survival.homestead
-	if not is_instance_valid(player.viewmodel) or player.current_model!="rod_0" or not player.viewmodel.is_visible_in_tree() or player.swimming or player.aquatic.underwater or player.build_mode or is_instance_valid(player.car) or fishing.fishing_rod<0 or fishing.equipped_rod()!=fishing.fishing_rod or not fishing.cast_at.is_finite() or maxf(maxf(fishing.cast_left,fishing.fishing),maxf(fishing.bite,fishing.reel_left))<=0.0:
+	if not is_instance_valid(player.viewmodel) or not player.current_model.begins_with("rod_") or not player.viewmodel.is_visible_in_tree() or player.swimming or player.aquatic.underwater or player.build_mode or is_instance_valid(player.car) or fishing.fishing_rod<0 or fishing.equipped_rod()!=fishing.fishing_rod or not fishing.cast_at.is_finite() or maxf(maxf(fishing.cast_left,fishing.fishing),maxf(fishing.bite,fishing.reel_left))<=0.0:
 		clear_fishing_presentation()
 		return
 	var tip: Marker3D=player.viewmodel.get_node_or_null("FishingRod/LineTip")
@@ -2563,13 +2566,15 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	var resource: String=player.held_resource
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
 	reticle.update_state(player.aim_blend,player.tool_mode or player.empty_hand,is_instance_valid(player.car),player.movement_blend,player.recoil,reloading,float(data.get("reload_progress",0.0)))
-	var key: String="%s_%d" % [rules.tool_kind("local"),rules.effective_tool_tier("local")] if player.tool_mode else str(data.get("weapon","pistol"))
+	var equipped_kind: String=rules.tool_kind("local")
+	var visual_tier: int=int(rules.active_tool("local").get("tier",0)) if equipped_kind=="rod" else rules.effective_tool_tier("local")
+	var key: String="%s_%d" % [equipped_kind,visual_tier] if player.tool_mode else str(data.get("weapon","pistol"))
 	if not resource.is_empty(): key="resource:"+resource
 	elif player.empty_hand: key="empty"
 	if key==player.current_model:
 		if is_instance_valid(player.hand_rig):
 			player.hand_rig.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
-		if key=="rod_0": update_fishing_viewmodel()
+		if key.begins_with("rod_"): update_fishing_viewmodel()
 		return
 	player.current_model=key
 	player.hand_rig=null
@@ -2584,8 +2589,8 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 		player.viewmodel.add_child(prop)
 		prop.configure(resource)
 		tool_grip=HELD_RESOURCE.GRIP
-	elif key=="rod_0":
-		var rod: Node3D=make_fishing_rod(player.viewmodel)
+	elif key.begins_with("rod_"):
+		var rod: Node3D=make_fishing_rod(player.viewmodel,visual_tier)
 		tool_grip=rod.transform*Vector3(0,-0.08,0)
 	elif key.begins_with("pick_") or key.begins_with("axe_"):
 		tool_grip=make_held_tool(player.viewmodel,key,rules.effective_tool_tier("local"))
@@ -2605,7 +2610,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	hands.configure(key,tool_grip)
 	hands.apply_pose(float(data.get("reload_progress",0.0)),reloading,player.aim_blend)
 	player.hand_rig=hands
-	if key=="rod_0": update_fishing_viewmodel()
+	if key.begins_with("rod_"): update_fishing_viewmodel()
 
 func message(s: String) -> void:
 	notice.text=s
@@ -2934,7 +2939,7 @@ func refresh() -> void:
 			elif not player.empty_hand and player.tool_mode:
 				var item: Dictionary=rules.active_tool("local")
 				var tier: int=clampi(int(item.get("tier",0)),0,3)
-				equipment={"name":RULES.item_name(item),"detail":survival.homestead.rod_detail() if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
+				equipment={"name":RULES.item_name(item),"detail":survival.homestead.rod_detail() if item.get("kind","")=="rod" else ("Ferramenta básica" if tier==0 else ""),"tool_max":0 if item.get("kind","")=="rod" else RULES.TOOL_LIFE[tier],"tool_left":rules.tool_remaining("local")}
 			elif not player.empty_hand and bool(data.gun_owned):
 				equipment={"name":str(INVENTORY.WEAPON_NAMES.get(data.weapon,data.weapon)),"detail":ammo_text}
 			if player.swimming:
@@ -3725,10 +3730,11 @@ func refresh_loose_drop(crate: Node3D) -> void:
 				if not is_instance_valid(gun):
 					box(art,Vector3(0,0.09,0),Vector3(0.35,0.12,0.11),Color("41494a"))
 			"rod":
+				var profile: Dictionary=RULES.CARRY.RODS.profile(int(item.tier))
 				box(art,Vector3(-0.22,0.08,0),Vector3(0.26,0.055,0.055),Color("51483b"))
-				box(art,Vector3(0.04,0.08,0),Vector3(0.34,0.03,0.03),Color("96744c"))
-				box(art,Vector3(0.29,0.08,0),Vector3(0.18,0.018,0.018),Color("bca479"))
-				box(art,Vector3(-0.1,0.095,0.055),Vector3(0.09,0.09,0.075),Color("505b62"))
+				box(art,Vector3(0.04,0.08,0),Vector3(0.34,0.03,0.03),profile.shaft)
+				box(art,Vector3(0.29,0.08,0),Vector3(0.18,0.018,0.018),profile.tip)
+				box(art,Vector3(-0.1,0.095,0.055),Vector3(0.09,0.09,0.075),profile.reel)
 	# Reuse the small resource props rather than rendering a box per stack.
 	# Limit representation to two kinds; the prompt always describes all contents.
 	var displayed: int=0

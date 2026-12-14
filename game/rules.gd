@@ -129,7 +129,7 @@ func tool_tier(id: String) -> int:
 
 # Each tool is a separate instance. Legacy tier remains the highest unlocked grade.
 static func item_name(item: Dictionary) -> String:
-	if item.get("kind","")=="rod": return "Vara de pesca"
+	if item.get("kind","")=="rod": return CARRY.RODS.name_for(int(item.get("tier",0)))
 	return ("Machado" if item.get("kind", "pick")=="axe" else "Picareta")+" de "+["madeira","pedra","ferro","aço"][clampi(int(item.get("tier",0)),0,3)]
 
 func ensure_tools(id: String) -> void:
@@ -200,11 +200,14 @@ func tool_kind(id: String) -> String:
 
 func tool_remaining(id: String) -> int:
 	var item: Dictionary=active_tool(id)
+	if item.get("kind","")=="rod": return 0
 	var tier: int=int(item.get("tier",0))
 	return maxi(0,int(TOOL_LIFE[tier])-int(item.get("wear",0)))
 
 func effective_tool_tier(id: String) -> int:
-	return int(active_tool(id).get("tier",0)) if survival_mode else tool_tier(id)
+	if not survival_mode: return tool_tier(id)
+	var item: Dictionary=active_tool(id)
+	return 0 if item.get("kind","")=="rod" else int(item.get("tier",0))
 
 func usable_tool(id: String) -> bool:
 	if not survival_mode: return true
@@ -234,7 +237,7 @@ func repair_tool(id: String, bench: bool) -> String:
 	if not survival_mode or p.is_empty() or not bench: return "Use a bancada (F8)"
 	var item: Dictionary=active_tool(id)
 	var tier: int=int(item.get("tier",0))
-	if tier==0 or int(item.get("wear",0))<=0: return "Ferramenta nao precisa de reparo"
+	if item.get("kind","")=="rod" or tier==0 or int(item.get("wear",0))<=0: return "Ferramenta nao precisa de reparo"
 	var key: String=["wood","stone","iron","steel"][tier]
 	var cost: int=maxi(1,ceili(float(item.get("wear",0))*float([0,4,6,4][tier])/float(TOOL_LIFE[tier])))
 	cost=repair_discount(id,cost)

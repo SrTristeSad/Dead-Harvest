@@ -1,6 +1,12 @@
+# Dead Harvest 0.87 — Experiência inicial
+
+**0.87:** guia inicial inclui construção de um abrigo coberto, com progresso real das paredes e do teto, materiais restantes e orientação passo a passo. As sete etapas anteriores permanecem e os mundos salvos preservam o progresso. Validação automática e avaliação no Windows pendentes.
+
+[Notas da versão 0.87](docs/CHANGELOG_0.87.md)
+
 # Dead Harvest 0.86 — Otimização gráfica
 
-**0.86:** detalhe adaptativo nos shaders do terreno e céu, vento simplificado no baixo e materiais compartilhados/visibilidade por qualidade nos arbustos decorativos. Configurações reversíveis, sem alterar recursos coletáveis e salvamentos. Validação automática e desempenho real no Windows pendentes.
+**0.86:** detalhe adaptativo nos shaders do terreno e céu, vento simplificado no baixo e materiais compartilhados/visibilidade por qualidade nos arbustos decorativos. Configurações reversíveis, sem alterar recursos coletáveis e salvamentos. [Validação automática 0.86 aprovada](https://github.com/SrTristeSad/Dead-Harvest/actions/runs/49184073653); desempenho real no Windows pendente.
 
 [Notas da versão 0.86](docs/CHANGELOG_0.86.md)
 

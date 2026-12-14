@@ -6,6 +6,8 @@ const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
 const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
+const ZOMBIE_ART = preload("res://game/zombie_appearance.gd")
+var zombie_art := ZOMBIE_ART.new()
 const ZOMBIE_TYPES = preload("res://game/zombie_types.gd")
 const REMOTE = preload("res://game/network_avatar.gd")
 const NETWORK = preload("res://game/network.gd")
@@ -1097,6 +1099,7 @@ func spawn_mob(p: Vector3, is_boss: bool, kind: String = "common") -> void:
 	make_mob_health(a,sh.height/2+0.25)
 	var art = model(a,"res://assets/characters/"+("Zombie_Chubby" if is_boss or a.zombie_kind=="brute" else "Zombie_Basic")+".gltf",Vector3(0,-sh.height/2,0),sh.height)
 	if art!=null:
+		zombie_art.apply(art,a.zombie_kind,ZOMBIE_ART.variant_at(a.zombie_kind,p))
 		var anims=art.find_children("*","AnimationPlayer",true,false)
 		if not anims.is_empty():
 			a.bind_animation(anims[0])

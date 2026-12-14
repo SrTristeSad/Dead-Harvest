@@ -16,6 +16,10 @@ void fragment() {
 	vec3 base=mix(shallows,depths,deep);
 	float edge=(1.0-smoothstep(0.035,0.24,depth))*smoothstep(0.0,0.035,depth);
 	ALBEDO=base+0.025*ripple+vec3(0.09,0.11,0.08)*edge;
+	// From beneath, show the lighter moving underside instead of opaque dark ground.
+	if (!FRONT_FACING) {
+		ALBEDO=mix(vec3(0.14,0.36,0.38),vec3(0.39,0.57,0.52),0.5+0.5*ripple);
+	}
 	ROUGHNESS=0.30;
 	SPECULAR=0.48;
 	NORMAL=normalize(NORMAL+vec3(0.036*wave,0.0,0.045*cross_wave));

@@ -27,11 +27,16 @@ static func samples(seed_value: int, lot: Dictionary, terrain, clear: Callable) 
 			if not terrain.dry_area(point,0.35): continue
 			var p: Vector3=terrain.grounded(Vector3(point.x,0.0,point.y))
 			if not clear.call(p,0.45): continue
-			var size := rng.randf_range(0.65,1.25)
+			var size := rng.randf_range(0.55,1.45)
 			var angle := rng.randf_range(0.0,TAU)
 			var tint := Color.WHITE
 			if kind=="flower": tint=Color(1.0,rng.randf_range(0.78,1.0),rng.randf_range(0.78,1.0))
-			else: tint=Color(rng.randf_range(0.82,1.0),rng.randf_range(0.85,1.0),rng.randf_range(0.76,1.0))
+			else:
+				var dryness: float=rng.randf()
+				tint=Color(0.78,0.88,0.76).lerp(Color(1.0,0.77,0.50),smoothstep(0.55,1.0,dryness))
+				# Keep the cosmetic sampling stream aligned with earlier versions.
+				rng.randf()
+				rng.randf()
 			accepted.append({"position":p,"scale":size,"yaw":angle,"tint":tint})
 	return out
 
@@ -61,10 +66,10 @@ static func make_mesh(kind: String) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if kind=="grass":
 		for i in range(6):
-			leaf(st,TAU*i/6.0,0.27+0.06*(i%3),0.035,0.12+0.025*(i%2),Color("719447"))
+			leaf(st,TAU*i/6.0,0.20+0.09*(i%3),0.027+0.008*(i%2),0.12+0.035*(i%2),Color("718e45").lerp(Color("9a9b56"),float(i%3)/4.0))
 	elif kind=="fern":
 		for i in range(7):
-			leaf(st,TAU*i/7.0,0.27+0.035*(i%3),0.10,0.40,Color("4d894a"))
+			leaf(st,TAU*i/7.0,0.25+0.065*(i%3),0.075+0.015*(i%2),0.38+0.045*(i%3),Color("4d894a").lerp(Color("71934a"),float(i%3)/4.0))
 	else:
 		leaf(st,0.0,0.24,0.025,0.11,Color("659447"))
 		leaf(st,PI,0.23,0.025,0.12,Color("659447"))

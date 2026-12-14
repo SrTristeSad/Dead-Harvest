@@ -44,9 +44,19 @@ func configure(new_tier: int, new_wear: int=0) -> void:
 		block(Vector3(x*0.155,0.55,0),Vector3(0.105,0.06,0.23),strap)
 		block(Vector3(x*0.205,0.16,0),Vector3(0.05,0.13,0.24),trim)
 		block(Vector3(x*0.205,0.16,0.145),Vector3(0.055,0.055,0.026),strap)
+	for side in [-1.0,1.0]:
+		# Sewn panel borders and shoulder adjustment buckles.
+		for x in [-0.195,0.195]:
+			block(Vector3(x,0.235,side*0.146),Vector3(0.022,0.35,0.012),trim)
+		for x in [-0.155,0.155]:
+			block(Vector3(x,0.49,side*0.137),Vector3(0.085,0.045,0.027),trim)
+			block(Vector3(x,0.49,side*0.154),Vector3(0.045,0.018,0.009),strap)
 	if tactical:
 		block(Vector3(0,0.29,0.158),Vector3(0.32,0.25,0.035),plate)
 		block(Vector3(0,0.29,-0.158),Vector3(0.32,0.25,0.035),plate)
+		block(Vector3(0,0.39,0.181),Vector3(0.19,0.048,0.012),trim)
+		for row in range(2):
+			block(Vector3(0,0.24+row*0.085,-0.181),Vector3(0.29,0.016,0.012),trim)
 		for row in range(3):
 			block(Vector3(0,0.23+0.055*row,0.182),Vector3(0.31,0.017,0.018),trim)
 		for column in range(3):

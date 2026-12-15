@@ -6,6 +6,7 @@ const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
 const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
+const DISTRACTION = preload("res://game/distraction.gd")
 const ZOMBIE_ART = preload("res://game/zombie_appearance.gd")
 const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
 const WEAPON_VISUAL = preload("res://game/weapon_visual.gd")
@@ -121,6 +122,9 @@ var minimap_cadence := PRESENTATION_CADENCE.new()
 var boss_actor
 var mobs: Array = []
 var pending_environment_noise: Array[Dictionary]=[]
+var distraction_flights: Array[Dictionary]=[]
+var distraction_requested: String=""
+var distraction_cooldown: float=0.0
 const WILDLIFE = preload("res://game/wildlife_population.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const FISHING_LINE = preload("res://game/fishing_line.gd")
@@ -422,6 +426,8 @@ func start_match(replica: bool) -> bool:
 		recovered=best.path!=SURVIVAL.SAVE_STORE.SAVE
 	started=true
 	pending_environment_noise.clear()
+	distraction_requested=""
+	distraction_cooldown=0.0
 	rules.survival_mode=true
 	if settings_open(): settings_menu.close()
 	client_mode=replica
@@ -1656,6 +1662,52 @@ func impact_material_for(target: Node3D) -> String:
 		return "flesh"
 	return "generic"
 
+# F is contextual: use only a stone in the active physical quick slot.
+func submit_distraction() -> void:
+	if not started or client_mode or not rules.survival_mode or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
+	distraction_requested=DISTRACTION.selected_key(rules.living("local"))
+
+func try_throw_stone(key: String) -> bool:
+	if client_mode or network.dedicated or not rules.survival_mode or not is_instance_valid(player): return false
+	if not is_instance_valid(player.camera) or is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.build_mode or resting() or furniture_placement_active() or gameplay_ui_open(): return false
+	if is_instance_valid(player.consumption_node) or (is_instance_valid(survival) and survival.medical_active()): return false
+	if distraction_cooldown>0.0 or distraction_flights.size()>=DISTRACTION.MAX_ACTIVE: return false
+	var own: Dictionary=rules.living("local")
+	if own.is_empty() or key.is_empty() or DISTRACTION.selected_key(own)!=key: return false
+	var flight: Dictionary=DISTRACTION.launch(player.camera.global_position,-player.camera.global_transform.basis.z,player.get_rid())
+	if flight.is_empty() or not DISTRACTION.consume(own,key): return false
+	var art: Node3D
+	if DisplayServer.get_name()!="headless":
+		art=HELD_RESOURCE.new()
+		add_child(art)
+		art.configure("stone")
+		art.global_position=flight.at
+	flight["art"]=art
+	distraction_flights.append(flight)
+	distraction_cooldown=DISTRACTION.COOLDOWN
+	if is_instance_valid(inventory): inventory.apply_selected()
+	if is_instance_valid(survival_hud): refresh()
+	return true
+
+func tick_distractions(dt: float) -> void:
+	distraction_cooldown=maxf(0.0,distraction_cooldown-dt)
+	for i in range(distraction_flights.size()-1,-1,-1):
+		var flight: Dictionary=distraction_flights[i]
+		var result: Dictionary=DISTRACTION.step(flight,get_world_3d().direct_space_state,dt)
+		var art: Node3D=flight.get("art")
+		if is_instance_valid(art):
+			art.global_position=flight.at
+			art.rotate_x(dt*7.0)
+		if not result.done: continue
+		if result.hit:
+			queue_environment_noise(result.point,DISTRACTION.NOISE_RADIUS)
+			if is_instance_valid(structure_audio) and is_instance_valid(player):
+				structure_audio.emit_sound("stone_impact",result.point,player.global_position)
+		if is_instance_valid(art):
+			art.hide()
+			art.queue_free()
+		distraction_flights.remove_at(i)
+
 func queue_environment_noise(at: Vector3,radius: float) -> bool:
 	if not rules.survival_mode or client_mode: return false
 	return ACTOR.PERCEPTION.enqueue_noise(pending_environment_noise,at,radius)
@@ -2308,6 +2360,11 @@ func _physics_process(dt: float) -> void:
 		maintenance_request=""
 		message(maintain_aimed_piece(player,"local",command))
 		refresh()
+	if not distraction_requested.is_empty():
+		var throw_key: String=distraction_requested
+		distraction_requested=""
+		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: try_throw_stone(throw_key)
+	tick_distractions(dt)
 	flush_environment_noise()
 	tick_acc+=dt
 	if tick_acc>=0.05:
@@ -3158,7 +3215,7 @@ func refresh() -> void:
 				var stack: Dictionary=RULES.CARRY.stack(own,str(slots[index])) if index>=0 and index<slots.size() else {}
 				var held: Dictionary={}
 				held[resource]=int(stack.get("count",own.get(resource,0)))
-				equipment={"name":"Na mão: "+LOOT.describe(held),"detail":"L: ligar/desligar • Feixe de 36 m" if resource==PORTABLE_LIGHT.ID else ""}
+				equipment={"name":"Na mão: "+LOOT.describe(held),"detail":"L: ligar/desligar • Feixe de 36 m" if resource==PORTABLE_LIGHT.ID else ("F: arremessar para distrair" if resource=="stone" else "")}
 			elif not player.empty_hand and player.tool_mode:
 				var item: Dictionary=rules.active_tool("local")
 				var tier: int=clampi(int(item.get("tier",0)),0,3)

@@ -115,6 +115,7 @@ var hud: Label
 var notice: Label
 var notice_time := 0.0
 var minimap: Control
+var map_on_demand: bool=false
 const PRESENTATION_CADENCE = preload("res://game/presentation_cadence.gd")
 var minimap_cadence := PRESENTATION_CADENCE.new()
 var boss_actor
@@ -1079,6 +1080,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if is_instance_valid(inventory): inventory.update_view()
 	if not started or not is_instance_valid(daylight_sun): return
+	if is_instance_valid(survival_hud) and survival_hud.visible and is_instance_valid(player) and is_instance_valid(player.camera):
+		survival_hud.update_heading(-player.camera.global_transform.basis.z,not evolution_panel.visible,daylight_clock.text)
 	var age: float=network.last_packet_age if client_mode else 0.0
 	daylight_elapsed=DAY_CYCLE.visual_time(rules.time,age,daylight_elapsed)
 	# Sky and lighting change slowly; do not rebuild them at render frame rate.
@@ -2849,7 +2852,8 @@ func make_hud() -> void:
 	xp_bar=make_bar(stack,Color("61a6ee"))
 	xp_bar.hide()
 	survival_hud=SURVIVAL_HUD.new()
-	stack.add_child(survival_hud)
+	overlay.add_child(survival_hud)
+	survival_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	survival_hud.setup()
 	survival_hud.hide()
 	evolution_panel=PanelContainer.new()
@@ -3021,6 +3025,7 @@ func make_starter_panel(overlay: Control,style: StyleBoxFlat) -> void:
 
 func update_starter_panel() -> void:
 	if not is_instance_valid(starter_panel): return
+	starter_panel.offset_top=202.0 if minimap.visible else 18.0
 	var active: bool=is_instance_valid(survival) and is_instance_valid(player) and bool(data.get("alive",false)) and not gameplay_ui_open() and not furniture_placement_active() and not is_instance_valid(player.car)
 	if not active or survival.starter_guide.current.is_empty():
 		starter_panel.hide()
@@ -3103,9 +3108,12 @@ func refresh() -> void:
 		elif terrain.movement_factor(player.global_position,foot_offset,is_instance_valid(player.car))<0.95:
 			ammo_text+=" | AGUA: velocidade reduzida"
 	var detailed: bool=rules.survival_mode and is_instance_valid(survival) and is_instance_valid(survival_hud)
+	status_panel.visible=not detailed
+	controls_hint.visible=not detailed
+	minimap.visible=not detailed or (map_on_demand and not gameplay_ui_open())
 	health_bar.visible=not detailed
 	hud.visible=not detailed
-	survival_hud.visible=detailed
+	survival_hud.visible=detailed and not gameplay_ui_open()
 	update_starter_panel()
 	if detailed:
 		var own: Dictionary=rules.players.get("local",{})
@@ -3168,8 +3176,15 @@ func make_map_texture() -> void:
 			image.set_pixel(x,z,color)
 	map_texture=ImageTexture.create_from_image(image)
 
+func toggle_survival_map() -> void:
+	if not rules.survival_mode or not is_instance_valid(minimap): return
+	map_on_demand=not map_on_demand
+	minimap.visible=map_on_demand
+	if map_on_demand: minimap.queue_redraw()
+	update_starter_panel()
+
 func update_minimap(dt: float) -> void:
-	if is_instance_valid(minimap) and minimap_cadence.due(dt):
+	if is_instance_valid(minimap) and minimap.visible and minimap_cadence.due(dt):
 		minimap.queue_redraw()
 
 func draw_map() -> void:

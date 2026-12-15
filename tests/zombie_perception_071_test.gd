@@ -31,6 +31,11 @@ func run() -> void:
 	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,true)==PERCEPTION.SPRINT_NOISE,"running louder than walking")
 	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,false,1.0)==PERCEPTION.AIM_NOISE,"aimed movement quieter")
 	check(PERCEPTION.movement_noise(Vector3(0,0,0.5),true,false)<PERCEPTION.WALK_NOISE,"slow movement reduces noise")
+	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,false,0.0,true)==PERCEPTION.CROUCH_NOISE,"crouched footsteps quieter")
+	check(PERCEPTION.movement_noise(Vector3.ZERO,true,false,0.0,true)==0.0,"stationary crouch silent")
+	check(PERCEPTION.CROUCH_NOISE<PERCEPTION.AIM_NOISE,"crouch quieter than aimed walk")
+	var movement=preload("res://game/player_movement.gd")
+	check(is_equal_approx(movement.pace(5.0,0.0,true,true),2.4),"crouch overrides sprint")
 	check(is_equal_approx(PERCEPTION.audible_radius(8.0,true),3.6) and PERCEPTION.audible_radius(8.0,false)==8.0,"wall dampens noise")
 	check(PERCEPTION.search_duration("hunter")>PERCEPTION.search_duration("common"),"hunter searches longer")
 	check(PERCEPTION.search_duration("brute")<PERCEPTION.search_duration("common"),"brute searches less")
@@ -120,6 +125,29 @@ func run() -> void:
 	await physics_frame
 	mob.find_prey()
 	check(mob.seen_now and not mob.direct_route_clear,"sees over sill but chooses pathfinding")
+	# Physical cover hides the lowered camera; collider feet stay at the same height.
+	var cover: StaticBody3D=world.collider(world,Vector3(0,0.625,4.3),Vector3(3,1.25,0.2))
+	await physics_frame
+	await physics_frame
+	check(mob.can_see_target(world.player),"standing head visible above low cover")
+	check(world.player.set_crouching(true) and world.player.crouching,"player enters crouch")
+	var body: CollisionShape3D=world.player.get_node("BodyCollision")
+	var short_shape: CapsuleShape3D=body.shape
+	check(is_equal_approx(short_shape.height,1.2) and is_equal_approx(body.position.y-short_shape.height*0.5,-0.9),"capsule shrinks without moving feet")
+	check(is_equal_approx(world.player.camera.position.y,0.1),"camera lowered with capsule")
+	await physics_frame
+	await physics_frame
+	check(not mob.can_see_target(world.player),"low cover hides crouched head")
+	var roof: StaticBody3D=world.collider(world,Vector3(0,1.45,5),Vector3(1.3,0.2,1.3))
+	await physics_frame
+	await physics_frame
+	check(not world.player.set_crouching(false) and world.player.crouching,"overhead obstruction prevents standing")
+	roof.queue_free()
+	cover.queue_free()
+	await physics_frame
+	await physics_frame
+	check(world.player.set_crouching(false) and not world.player.crouching,"stand after overhead obstruction removed")
+	check(body.shape==world.walking_shape and is_zero_approx(body.position.y) and world.player.camera.position==world.player.WALK_CAMERA,"standing shape and camera restored")
 	# A real actor investigates only the remembered location, skipping solid cells.
 	mob.abandon_pursuit()
 	mob.finish_return()

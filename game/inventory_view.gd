@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Local presentation only. All amounts come from the match snapshot.
 const UI = preload("res://game/ui_identity.gd")
+const SURVIVAL_STATUS = preload("res://game/survival_hud.gd")
 const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
@@ -10,6 +11,9 @@ const SYNC_CACHE = preload("res://game/carry_sync_cache.gd")
 var sync_cache := SYNC_CACHE.new()
 var normal_style: StyleBoxFlat
 var selected_style: StyleBoxFlat
+var compact_normal: StyleBoxFlat
+var compact_selected: StyleBoxFlat
+var compact_quick: bool=false
 const LOOT = preload("res://game/loot.gd")
 const SLOT_BUTTON = preload("res://game/carry_slot_button.gd")
 const INVENTORY_CRAFT = preload("res://game/inventory_craft.gd")
@@ -107,6 +111,15 @@ func style(selected: bool=false) -> StyleBoxFlat:
 	else: normal_style=s
 	return s
 
+func quick_style(selected: bool=false) -> StyleBoxFlat:
+	if not compact_quick: return style(selected)
+	var existing: StyleBoxFlat=compact_selected if selected else compact_normal
+	if is_instance_valid(existing): return existing
+	var result: StyleBoxFlat=UI.panel_style(Color(0.05,0.07,0.06,0.66),Color("d8ddd4") if selected else Color(0.65,0.70,0.65,0.48),3.0,3,2 if selected else 1)
+	if selected: compact_selected=result
+	else: compact_normal=result
+	return result
+
 func label(parent: Control, value: String, font_size: int=16) -> Label:
 	var l := Label.new()
 	l.text=value
@@ -152,6 +165,7 @@ func icon_rect(parent: Control, key: String, pixels: int=24) -> TextureRect:
 func _ready() -> void:
 	layer=20
 	layout=HOTBAR.normalize(HOTBAR.DEFAULTS)
+	compact_quick=bool(world.rules.survival_mode)
 	var overlay := Control.new()
 	UI.apply(overlay)
 	add_child(overlay)
@@ -162,8 +176,8 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	center.offset_left=-520
 	center.offset_right=520
-	center.offset_top=-110
-	center.offset_bottom=-35
+	center.offset_top=-72 if compact_quick else -110
+	center.offset_bottom=-16 if compact_quick else -35
 	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	quick=HBoxContainer.new()
 	quick.add_theme_constant_override("separation",5)
@@ -171,9 +185,9 @@ func _ready() -> void:
 	center.add_child(quick)
 	for i in range(layout.size()):
 		var card := PanelContainer.new()
-		card.custom_minimum_size=Vector2(84,72)
+		card.custom_minimum_size=Vector2(48,48) if compact_quick else Vector2(84,72)
 		card.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		card.add_theme_stylebox_override("panel",style())
+		card.add_theme_stylebox_override("panel",quick_style())
 		quick.add_child(card)
 		slots.append(card)
 		var stack := VBoxContainer.new()
@@ -182,13 +196,15 @@ func _ready() -> void:
 		var top := HBoxContainer.new()
 		top.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		stack.add_child(top)
-		label(top,str(i+1),14).modulate=Color("f4c76a")
-		quick_icons.append(icon_rect(top,"tool",28))
+		top.add_theme_constant_override("separation",2 if compact_quick else 4)
+		label(top,str(i+1),11 if compact_quick else 14).modulate=Color("d8ddd4") if compact_quick else Color("f4c76a")
+		quick_icons.append(icon_rect(top,"tool",23 if compact_quick else 28))
 		var heading := label(stack,"",12)
 		heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		quick_titles.append(heading)
-		var val := label(stack,"—",12)
+		heading.visible=not compact_quick
+		var val := label(stack,"",10 if compact_quick else 12)
 		val.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		val.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		quick_values.append(val)
@@ -313,6 +329,7 @@ func _ready() -> void:
 			details[item[0]]=label(content,"0",19)
 	details.hp=label(totals_panel,"Vida",16)
 	details.equipment=label(totals_panel,"",15)
+	details.equipment.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	details.weapon=label(totals_panel,"Arma",18)
 	details.ammo_status=label(totals_panel,"Munição",16)
 	var equip := HBoxContainer.new()
@@ -755,18 +772,18 @@ func update_view() -> void:
 	for i in range(layout.size()):
 		var action: String=layout[i]
 		var item: Dictionary=item_for(action)
-		var slot_style: StyleBoxFlat=style(i==v.carry_selected and not p.build_mode and not is_instance_valid(p.car))
+		var slot_style: StyleBoxFlat=quick_style(i==v.carry_selected and not p.build_mode and not is_instance_valid(p.car))
 		if slots[i].get_theme_stylebox("panel")!=slot_style: slots[i].add_theme_stylebox_override("panel",slot_style)
 		if not item.is_empty():
 			var tier: int=int(item.tier)
-			quick_values[i].text=RULES.CARRY.RODS.condition(tier) if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]])
+			quick_values[i].text="" if compact_quick else (RULES.CARRY.RODS.condition(tier) if item.get("kind","")=="rod" else ("Básica" if tier==0 else "%d/%d" % [maxi(0,int(RULES.TOOL_LIFE[tier])-int(item.wear)),RULES.TOOL_LIFE[tier]]))
 		elif not CARRY.stack(own,action).is_empty():
 			quick_values[i].text=str(CARRY.stack(own,action).count)
 		elif action.begins_with("armor:"):
 			var piece: Dictionary=CARRY.armor_item(own,action)
-			quick_values[i].text="" if piece.is_empty() else RULES.PROTECTION.condition(int(piece.tier),int(piece.wear))
+			quick_values[i].text="" if compact_quick or piece.is_empty() else RULES.PROTECTION.condition(int(piece.tier),int(piece.wear))
 		elif action.begins_with("gun:"):
-			quick_values[i].text="%d/%d" % [v.clip,v.capacity] if action=="gun:"+str(own.get("weapon","")) else "Arma"
+			quick_values[i].text="%d/%d" % [v.clip,v.capacity] if action=="gun:"+str(own.get("weapon","")) else ("" if compact_quick else "Arma")
 		else: quick_values[i].text=""
 	# Hidden detail panels do not need text, theme or button updates.
 	# open() invalidates the full view before displaying them.
@@ -777,6 +794,10 @@ func update_view() -> void:
 		details[key].text=str(amount)
 		resource_cards[key].modulate=Color.WHITE if amount>0 else Color(0.65,0.70,0.76)
 	details.equipment.text=v.equipment_status if v.survival else ""
+	if v.survival and is_instance_valid(world.survival) and is_instance_valid(world.survival_hud):
+		var status: Dictionary=world.survival_hud.last_view
+		var conditions: String=str(status.get("warning",""))
+		if not conditions.is_empty(): details.equipment.text+=("\n" if not details.equipment.text.is_empty() else "")+conditions
 	details.hp.text="Vida %d/%d  |  Fome %d%%  |  Sede %d%%  |  Nível %d  |  XP %d" % [v.hp,v.max_hp,int(v.get("hunger",100)),int(v.get("thirst",100)),int(own.get("level",1)),int(own.get("xp",0))]
 	details.weapon.text=str(v.weapon)
 	details.ammo_status.text="Carregador %d/%d  |  Reserva %s%s" % [v.clip,v.capacity,"infinita" if v.legend else str(v.ammo),"  |  Recarga %d%%" % v.reload_pct if v.loading else ""]
@@ -795,7 +816,7 @@ func update_view() -> void:
 		for material in BUILD_PLACEMENT.costs(i):
 			if int(own.get(material,0))<int(BUILD_PLACEMENT.costs(i)[material]): enough=false
 		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else (Color.WHITE if enough else Color("d7a29a"))
-	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B abre a construção. Escolha o material e a peça; armas e munição: bancada."
+	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B: construção • U: mapa • Armas e munição: bancada."
 
 func open() -> void:
 	if opened: return

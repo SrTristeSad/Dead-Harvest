@@ -206,6 +206,28 @@ func run() -> void:
 			if is_instance_valid(fixture):
 				check(fixture.find_children("*","MeshInstance3D",true,false).size()>0 and crate.get_child_count()==0,"cache uses existing fixture art without a duplicate model")
 				check(world.SITE_SUPPLIES.linked_cache(fixture,world.loot_crates)==crate,"fixture points to single authoritative cache")
+				var stock=world.FIXTURE_STOCK.for_fixture(fixture)
+				check(is_instance_valid(stock),"linked cache has its own cosmetic stock")
+				if is_instance_valid(stock):
+					var visual_total: Dictionary={}
+					for prop in stock.props:
+						var kind: String=str(prop.get_meta("stock_kind"))
+						visual_total[kind]=int(visual_total.get(kind,0))+int(prop.get_meta("stock_amount"))
+						check(prop.find_children("*","CollisionShape3D",true,false).is_empty(),"stock props add no collisions")
+						var placement: Dictionary=prop.get_meta("stock_slot")
+						var bounds:=AABB()
+						var found: bool=false
+						for mesh in prop.find_children("*","MeshInstance3D",true,false):
+							var local: AABB=(stock.props_root.global_transform.affine_inverse()*mesh.global_transform)*mesh.get_aabb()
+							bounds=bounds.merge(local) if found else local
+							found=true
+						var fit: Vector3=placement.fit
+						var at: Vector3=placement.at
+						var cell_bounds:=AABB(at-Vector3(fit.x*0.5,0,fit.z*0.5),fit).grow(0.002)
+						check(found and cell_bounds.encloses(bounds),"resource art fits native furniture compartment")
+					check(visual_total==crate.get_meta("loot") and stock.props.size()<=world.FIXTURE_STOCK.MAX_PROPS,"stock represents exactly the authored finite payload")
+					if fixture.has_meta("fixture_stock_decoration"):
+						check(not fixture.get_meta("fixture_stock_decoration").visible,"static supplies do not duplicate real stock")
 			else: check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"ground site cache uses original model")
 			for key in crate.get_meta("loot",{}):
 				budget[key]=int(budget.get(key,0))+int(crate.get_meta("loot")[key])
@@ -856,6 +878,8 @@ func run() -> void:
 		world.player.camera.look_at(fixture.global_position,Vector3.UP)
 		var aimed: Dictionary=world.local_interaction_target()
 		check(aimed.get("kind")=="loot" and aimed.get("highlight")==fixture,"aiming at actual solid desk resolves its finite cache")
+		var desk_stock=world.FIXTURE_STOCK.for_fixture(fixture)
+		check(is_instance_valid(desk_stock) and desk_stock.payload=={"fuel":1} and desk_stock.props.size()==1,"saved fuel remainder restores exactly one visual representative")
 		var desk_motion=world.FIXTURE_MOTION.for_fixture(fixture)
 		check(is_instance_valid(desk_motion) and desk_motion.parts.size()==1,"original imported desk has independent drawer")
 		var desk_collision: Transform3D=fixture.get_child(0).transform
@@ -906,6 +930,8 @@ func run() -> void:
 		world.loot_menu.tick()
 		check(not world.loot_results_open() and int(state.get("fuel",0))==1,"selected fuel transferred once and empty menu closed")
 		check(desk_motion.target==0.0,"exhausted loot window closes drawer")
+		check(desk_stock.payload.is_empty() and desk_stock.props.is_empty() and desk_stock.props_root.get_child_count()==0,"empty desk has no remaining physical supplies")
+		if fixture.has_meta("fixture_stock_decoration"): check(not fixture.get_meta("fixture_stock_decoration").visible,"empty desk never regrows a static fuel can")
 		desk_motion.advance(0.5)
 		check(drawer_part.transform.is_equal_approx(drawer_closed),"closing restores original drawer transform")
 		check(int(state.xp)==xp_before and 0 not in world.survival.recovered_sites,"secondary cache alone cannot award site completion")
@@ -918,13 +944,17 @@ func run() -> void:
 			world.player.camera.look_at(box_fixture.global_position,Vector3.UP)
 			var aimed_box: Dictionary=world.local_interaction_target()
 			check(aimed_box.get("kind")=="loot" and aimed_box.get("highlight")==box_fixture,"actual box ray resolves new finite cache")
+			var carton=world.FIXTURE_STOCK.for_fixture(box_fixture)
+			check(is_instance_valid(carton) and carton.payload=={"wood":1} and not carton.open_box.visible and carton.main.visible,"restored carton contains saved wood and begins closed")
 			var picked_box: String=world.collect_loot(world.player,"local")
+			check(carton.open_box.visible and not carton.main.visible and carton.props_root.visible,"search reveals open carton and actual contents")
 			check(picked_box.begins_with("Vasculhando") and world.fixture_search_active() and world.search_duration<search_duration,"box search is shorter than desk search")
 			world.tick_fixture_search(world.search_duration,true)
 			check(not world.fixture_search_active() and world.loot_results_open() and int(state.get("wood",0))==0,"additional box reveals only saved remainder")
 			world.loot_menu.request("")
 			world.loot_menu.tick()
 			check(not world.loot_results_open() and int(state.get("wood",0))==1,"take all transfers saved box payload")
+			check(carton.props.is_empty() and not carton.open_box.visible and carton.main.visible,"exhausted carton closes and removes visual contents")
 			check(int(state.xp)==xp_before and world.SITE_SUPPLIES.count_remaining(world.loot_crates,0)==1,"site completion waits for final remaining cache")
 			check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("wood",0))==1,"empty additional box cannot duplicate loot")
 			# Exercise a mixed test payload on the emptied authored box.
@@ -932,6 +962,10 @@ func run() -> void:
 			world.collect_loot(world.player,"local")
 			world.tick_fixture_search(world.search_duration,true)
 			check(world.loot_results_open() and world.loot_menu.rows.get_child_count()==2,"mixed fixture reveals individual resource rows")
+			check(carton.props.size()==5 and carton.payload=={"wood":3,"food":2},"mixed stock shows five resource representatives")
+			var same_stock_rebuilds: int=carton.rebuilds
+			carton.sync(carton.payload)
+			check(carton.rebuilds==same_stock_rebuilds,"unchanged stock avoids rebuilding art")
 			var wood_row: PanelContainer
 			var food_row: PanelContainer
 			for row in world.loot_menu.rows.get_children():
@@ -954,14 +988,17 @@ func run() -> void:
 			world.loot_menu.request("wood")
 			world.loot_menu.tick()
 			check(world.loot_results_open() and int(state.wood)==2 and int(state.food)==0 and mixed.get_meta("loot")=={"wood":2,"food":2},"taking one selected resource leaves other contents untouched")
+			check(carton.props.size()==4 and carton.payload==mixed.get_meta("loot"),"one collected resource removes one visual representative")
 			world.loot_menu.amount_mode.select(3)
 			world.loot_menu.exact.value=2
 			world.loot_menu.request("food")
 			world.loot_menu.tick()
 			check(int(state.food)==2 and mixed.get_meta("loot")=={"wood":2},"exact amount transfers only selected food")
+			check(carton.props.size()==2 and carton.payload=={"wood":2},"taking food removes its art without changing remaining wood")
 			world.loot_menu.request("wood")
 			world.loot_menu.close()
 			check(world.loot_menu.pending.is_empty() and mixed.get_meta("loot")=={"wood":2},"closing clears pending transfer and preserves remaining contents")
+			check(carton.props.size()==2 and not carton.props_root.visible and carton.main.visible,"cancel closes carton without removing stock")
 			world.collect_loot(world.player,"local")
 			world.tick_fixture_search(world.search_duration,true)
 			world.loot_menu.request("")
@@ -975,6 +1012,7 @@ func run() -> void:
 			world.loot_menu.request("")
 			world.loot_menu.tick()
 			check(not world.loot_results_open() and int(state.wood)==4 and mixed.is_queued_for_deletion(),"take all collects exact remainder and removes exhausted fixture payload")
+			check(carton.props.is_empty() and carton.payload.is_empty(),"complete collection removes all cosmetic stock")
 	# Test actual imported cabinet/fridge pivots after save recovery. The motion
 	# is transient and neither alters geometry ownership nor queues AI noise.
 	var tested_fixture_types: Array[String]=[]

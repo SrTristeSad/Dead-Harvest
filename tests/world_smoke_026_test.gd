@@ -183,7 +183,7 @@ func run() -> void:
 				for cache in planned:
 					if cache.kind==crate.get_meta(world.SITE_SUPPLIES.META,""): slot=cache
 				check(not slot.is_empty() and crate.position.distance_to(at+slot.get("at",Vector3.INF))<0.1,"themed community cache accessible position")
-		check(cache_count==2,"two distinct finite caches per new site")
+		check(cache_count==3,"three distinct finite caches per community site")
 	check(community_count==2,"both community buildings present on smoke seed")
 	for site in world.survival.settlement.sites:
 		var budget: Dictionary={}
@@ -198,7 +198,8 @@ func run() -> void:
 			else: check(is_instance_valid(crate.get_node_or_null("SiteSupplyArt")),"ground site cache uses original model")
 			for key in crate.get_meta("loot",{}):
 				budget[key]=int(budget.get(key,0))+int(crate.get_meta("loot")[key])
-		check(cache_count==2 and budget==world.survival.SETTLEMENT.reward_for(int(site.id)),"world site cache budget is unchanged")
+		var expected_count: int=3 if world.SITE_SUPPLIES.EXTRA_FIXTURES.has(int(site.id)) else 2
+		check(cache_count==expected_count and budget==world.survival.SETTLEMENT.reward_for(int(site.id)),"world site cache budget is unchanged")
 	check(world.loot_crates.size()<world.LOOT.MAX_CRATES,"finite caches leave space for player drops")
 	check(is_instance_valid(world.player.hand_rig), "first-person hand rig created during gameplay")
 	check(not world.player.hand_rig.left_hand.visible, "initial tool uses one-hand pose")
@@ -669,6 +670,13 @@ func run() -> void:
 		crate.set_meta("loot",partial_cache.loot)
 		break
 	check(not partial_cache.is_empty(),"partially collected cache fixture exists")
+	var extra_cache: Dictionary={}
+	for crate in world.loot_crates:
+		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!="wood": continue
+		extra_cache={"at":crate.position,"loot":{"wood":1},"fixture":int(crate.get_meta(world.SITE_SUPPLIES.FIXTURE_META,-1))}
+		crate.set_meta("loot",extra_cache.loot)
+		break
+	check(not extra_cache.is_empty() and extra_cache.get("fixture",-1)==2,"new workshop box has its own finite cache")
 	player_state.furniture_bed=1
 	player_state.bandage=2
 	player_state.medkit=1
@@ -733,6 +741,14 @@ func run() -> void:
 		var fixture: StaticBody3D=world.SITE_SUPPLIES.linked_body(crate)
 		check(is_instance_valid(fixture) and int(fixture.get_meta("site_fixture_index",-1))==int(partial_cache.fixture),"partially looted cache restored on original fixture")
 	check(restored_cache_count==1,"no regenerated or duplicated cache on reload")
+	var restored_extra_count: int=0
+	for crate in world.loot_crates:
+		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!="wood": continue
+		restored_extra_count+=1
+		check(crate.position.is_equal_approx(extra_cache.at) and crate.get_meta("loot")==extra_cache.loot,"additional cache retains exact saved remainder")
+		var box_fixture: StaticBody3D=world.SITE_SUPPLIES.linked_body(crate)
+		check(is_instance_valid(box_fixture) and int(box_fixture.get_meta("site_fixture_index",-1))==2,"additional cache remains attached to its original box")
+	check(restored_extra_count==1,"additional cache restored only once")
 	if site_door_id>=0:
 		check(not world.survival.settlement.doors[site_door_id].open,"closed abandoned entry restored")
 		check(world.survival.settlement.doors[site_door_id].hp==63,"abandoned entry durability restored")
@@ -821,6 +837,17 @@ func run() -> void:
 		check(int(state.xp)==xp_before and 0 not in world.survival.recovered_sites,"secondary cache alone cannot award site completion")
 		check(is_instance_valid(fixture) and world.local_interaction_target().get("kind")=="site_fixture","empty desk remains physically present")
 		check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("fuel",0))==1,"empty desk cannot duplicate loot")
+		var box_fixture: StaticBody3D=world.survival.settlement.fixture_body(0,int(extra_cache.get("fixture",-1)))
+		check(is_instance_valid(box_fixture),"additional cache has a real searchable fixture")
+		if is_instance_valid(box_fixture):
+			world.player.global_position=site_at+Vector3(0.45,0.9,0.5)
+			world.player.camera.look_at(box_fixture.global_position,Vector3.UP)
+			var aimed_box: Dictionary=world.local_interaction_target()
+			check(aimed_box.get("kind")=="loot" and aimed_box.get("highlight")==box_fixture,"actual box ray resolves new finite cache")
+			var picked_box: String=world.collect_loot(world.player,"local")
+			check(picked_box.begins_with("+") and int(state.get("wood",0))==1,"additional box grants only saved remainder")
+			check(int(state.xp)==xp_before and world.SITE_SUPPLIES.count_remaining(world.loot_crates,0)==1,"site completion waits for final remaining cache")
+			check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("wood",0))==1,"empty additional box cannot duplicate loot")
 	world.free()
 	await process_frame
 	print("World smoke 0.26 checks: ", checks, "; failures: ", failures)

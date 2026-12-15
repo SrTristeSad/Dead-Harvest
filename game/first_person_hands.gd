@@ -194,6 +194,21 @@ func apply_search(progress: float) -> void:
 		arm.show()
 		cuff.show()
 
+# Confirmed pickup: reach, pull the prop toward the palm and stow it.
+# Only the right hand is used; the actual item remains a separate visual.
+func apply_pickup(wrist: Vector3,progress: float) -> void:
+	if equipment_key!="pickup" or not is_instance_valid(right_hand): return
+	var p: float=clampf(progress,0.0,1.0)
+	right_hand.position=wrist
+	right_hand.rotation=Vector3(-0.38-0.52*smoothstep(0.60,1.0,p),-0.18,-0.50)
+	link_arm(right_arm,right_cuff,wrist+Vector3(0.025,-0.025,0.045),Vector3(0.37,-0.54,0.07))
+	right_hand.show()
+	right_arm.show()
+	right_cuff.show()
+	left_hand.hide()
+	left_arm.hide()
+	left_cuff.hide()
+
 # Absolute camera-local offset: repeated updates never accumulate drift.
 func apply_medical_hand(offset: Vector3,grip: Vector3) -> void:
 	if equipment_key not in ["resource:bandage","resource:medkit"] or not is_instance_valid(left_hand): return

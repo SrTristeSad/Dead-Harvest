@@ -19,6 +19,7 @@ static func material_for(tint: Color, finish: int) -> ShaderMaterial:
 
 static func box(world, parent: Node3D, at: Vector3, size: Vector3, tint: Color, finish: int, collision: bool=false) -> Node3D:
 	var node: Node3D=world.box(parent,at,size,tint,collision)
+	if collision: node.set_meta("step_surface","wood" if finish==WOOD else ("metal" if finish==ROOF else "stone"))
 	for child in node.get_children():
 		if child is MeshInstance3D:
 			child.material_override=material_for(tint,finish)

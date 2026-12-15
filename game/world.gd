@@ -1386,6 +1386,18 @@ func structure_sound(event: String, at: Vector3, attract: bool=true) -> void:
 	if is_instance_valid(structure_audio) and is_instance_valid(player):
 		structure_audio.emit_sound(event,at,player.global_position)
 
+# Audio playback never re-enters zombie perception. The authoritative break
+# stimulus happens when collision is removed, even if landing art is skipped.
+func play_structure_contact(material: String,at: Vector3,collapse: bool=false) -> void:
+	structure_sound(STRUCTURE_AUDIO.structural_event(material,collapse),at,false)
+
+func announce_structure_break(material: String,at: Vector3,playback: bool=true) -> void:
+	queue_environment_noise(at,ACTOR.PERCEPTION.environment_radius("break"))
+	if playback: play_structure_contact(material,at,true)
+
+func play_structure_landing(material: String,at: Vector3) -> void:
+	play_structure_contact(material,at,true)
+
 func zombie_sound(event: String, kind: String, at: Vector3) -> void:
 	if is_instance_valid(zombie_audio) and is_instance_valid(player):
 		zombie_audio.emit_sound(event,kind,at,player.global_position)
@@ -1655,6 +1667,7 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 			event.food_gain=maxi(0,int(rules.players[id].food)-food_before)
 			event.hit=true
 		elif target.has_method("hit"):
+			if target in build_pieces and damage>=int(target.hp): event.structural_break=true
 			target.call("hit",damage,id)
 			event.hit=true
 	return event
@@ -1808,15 +1821,21 @@ func emit_structure_fall(piece: Node3D,delay: float) -> bool:
 	var at: Vector3=piece.global_position
 	var ground: float=terrain.surface_height_at(at.x,at.z)
 	var effect=reserve_visual_effect(true)
-	if effect.configure_fall(piece,ground,delay,structure_material(piece),graphics_quality): return true
+	if effect.configure_fall(piece,ground,delay,structure_material(piece),graphics_quality):
+		effect.structure_landed.connect(play_structure_landing)
+		return true
 	effect.hide()
 	effect.queue_free()
 	return false
 
 func render_attack(event: Dictionary) -> void:
 	if network.dedicated or DisplayServer.get_name()=="headless": return
+	var material: String=str(event.get("visual_material",event.get("impact_material","")))
+	var structural_contact: bool=bool(event.contact) and event.has("visual_material")
+	if structural_contact and (client_mode or not bool(event.get("structural_break",false))):
+		play_structure_contact(material,event.end)
 	var effect=reserve_visual_effect()
-	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,str(event.get("visual_material",event.get("impact_material",""))),graphics_quality)
+	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,material,graphics_quality,structural_contact)
 
 func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
@@ -3699,17 +3718,17 @@ func collapse_unsupported() -> void:
 		changed=false
 		for piece in build_pieces.duplicate():
 			if is_instance_valid(piece) and not supported(piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level):
-				if not emit_structure_fall(piece,float(fall_index)*0.045):
-					emit_structure_fx([piece],structure_material(piece),true)
+				var animated: bool=emit_structure_fall(piece,float(fall_index)*0.045)
+				if not animated: emit_structure_fx([piece],structure_material(piece),true)
 				fall_index+=1
-				structure_sound("break",piece.global_position+Vector3.UP*0.7)
+				announce_structure_break(structure_material(piece),piece.global_position+Vector3.UP*0.7,not animated)
 				discard_piece(piece)
 				changed=true
 
 func destroy_build_piece(piece: Node3D) -> void:
 	if not is_instance_valid(piece) or not build_pieces.has(piece): return
 	emit_structure_fx([piece],structure_material(piece),true)
-	structure_sound("break",piece.global_position+Vector3.UP*0.7)
+	announce_structure_break(structure_material(piece),piece.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	collapse_unsupported()
 
@@ -4085,8 +4104,10 @@ func strike_barrier(source: Node3D,piece: Node3D,reach: float,damage: int) -> bo
 	if piece.has_meta("site_door"):
 		var door=piece.get_meta("site_door")
 		if damage<int(door.hp): emit_structure_fx([piece],"wood",false,impact,normal)
-		return bool(door.hit(damage))
-	if damage<int(piece.hp): emit_structure_fx([piece],structure_material(piece),false,impact,normal)
+		return bool(door.hit(damage,impact))
+	if damage<int(piece.hp):
+		emit_structure_fx([piece],structure_material(piece),false,impact,normal)
+		play_structure_contact(structure_material(piece),impact)
 	piece.hit(damage)
 	return true
 

@@ -3,6 +3,7 @@ extends RefCounted
 ## Dimensions are fixed envelopes used by collision and navigation, independent of assets.
 const CABINS := [0,1,2,3,8]
 const ASSET_ROOT := "res://assets/furniture/"
+const MOTION=preload("res://game/fixture_motion.gd")
 const PROP_ROOT := "res://assets/survival/"
 const BED_HEIGHT: float=0.96
 const BED_CLEARANCE: float=0.56
@@ -127,6 +128,7 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 			# Uniformly shrink to the reserved footprint; never intrude into the aisle.
 			var factor := minf(1.0,minf(size.x/maxf(dimensions.x,0.001),size.z/maxf(dimensions.z,0.001)))
 			model.scale*=factor
+			MOTION.attach(body,model,str(item.asset))
 			# Keep the surface prop on the actual scaled model, not the invisible envelope.
 			if not str(item.prop).is_empty():
 				world.model(body,PROP_ROOT+str(item.prop),base+Vector3.UP*dimensions.y*factor,0.25,0.30)

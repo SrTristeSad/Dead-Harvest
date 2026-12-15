@@ -151,6 +151,26 @@ func apply_swim(phase: float,effort: float) -> void:
 		arm.show()
 		cuff.show()
 
+# Ground crawl: alternate planting and pulling, with a small stationary pose.
+# Absolute camera-local transforms; never drive gameplay movement or aim.
+func apply_crawl(phase: float,effort: float) -> void:
+	if equipment_key!="crawl" or not is_instance_valid(right_hand): return
+	var amount: float=clampf(effort,0.0,1.0)
+	for side in [-1.0,1.0]:
+		var p: float=phase+(PI if side<0.0 else 0.0)
+		var reach: float=cos(p)*0.5+0.5
+		var lift: float=maxf(0.0,sin(p))
+		var wrist:=Vector3(side*(0.22+0.025*reach*amount),-0.20+lift*0.055*amount,-0.36-(reach-0.5)*0.32*amount)
+		var hand: Node3D=left_hand if side<0.0 else right_hand
+		var arm: MeshInstance3D=left_arm if side<0.0 else right_arm
+		var cuff: MeshInstance3D=left_cuff if side<0.0 else right_cuff
+		hand.position=wrist
+		hand.rotation=Vector3(-0.65-lift*0.20*amount,side*0.12,side*0.50)
+		link_arm(arm,cuff,wrist+Vector3(side*0.025,0.0,0.055),Vector3(side*0.29,-0.28,0.04))
+		hand.show()
+		arm.show()
+		cuff.show()
+
 # Absolute camera-local offset: repeated updates never accumulate drift.
 func apply_medical_hand(offset: Vector3,grip: Vector3) -> void:
 	if equipment_key not in ["resource:bandage","resource:medkit"] or not is_instance_valid(left_hand): return

@@ -1178,6 +1178,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 		car.set_meta("salvage_left",left-1)
 		return {"hit":true,"message":"Desmontando veículo: %d golpes restantes" % (left-1)}
 	var reward: Dictionary=VEHICLE_SURVIVAL.salvage_reward(kind)
+	reward.merge(VEHICLE_SURVIVAL.spare_reward(car.get_meta("components",{})))
 	var trial: Dictionary=state.duplicate(true)
 	var overflow: Dictionary={}
 	for key in reward:

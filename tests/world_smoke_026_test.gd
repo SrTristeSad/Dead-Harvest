@@ -579,6 +579,7 @@ func run() -> void:
 	check(world.salvage_vehicle("local",test_car).hit and test_car not in world.cars,"final strike removes vehicle")
 	check(int(player_state.iron)==before_salvage_iron+12 and int(player_state.steel)==before_salvage_steel+2 and int(player_state.copper)==before_salvage_copper+1,"finite salvage awards exact metals")
 	check(not world.salvage_vehicle("local",test_car).hit and world.cars.size()==initial_car_count,"cannot salvage the same car twice")
+	check(world.RULES.CARRY.LIMITS.part_vehicle_engine==1 and world.RULES.CARRY.LIMITS.part_vehicle_tire==1,"vehicle spares occupy individual carry slots")
 	var original_salvage_left: int=int(world.cars[0].get_meta("salvage_left"))
 	# Generated roadside vehicles may already contain supplies; this fixture
 	# explicitly empties the cargo before testing a partial salvage strike.
@@ -623,6 +624,16 @@ func run() -> void:
 	check(world.cars[0].get_meta("components")==component_fixture and player_state.iron==0 and player_state.steel==0,"vehicle repair consumes materials and changes only selected component")
 	storage.repair_selected_component()
 	check(world.cars[0].get_meta("components")==component_fixture and storage.repair_component_button.disabled,"repeated repair without materials rejected")
+	player_state.part_vehicle_tire=1
+	world.RULES.CARRY.sync(player_state)
+	storage.repair_component_choice.select(3)
+	storage.update_ui()
+	check(not storage.replace_component_button.disabled,"compatible tire replacement available")
+	storage.replace_selected_component()
+	component_fixture.tire_fl=90.0
+	check(world.cars[0].get_meta("components")==component_fixture and player_state.part_vehicle_tire==0,"replacement through real UI consumes tire and persists condition")
+	storage.replace_selected_component()
+	check(world.cars[0].get_meta("components")==component_fixture and storage.replace_component_button.disabled,"repeated replacement rejected")
 	world.survival.close_market()
 	storage.repair_selected_component()
 	check(world.cars[0].get_meta("components")==component_fixture,"closed inspection cannot repair")

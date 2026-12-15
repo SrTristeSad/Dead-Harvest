@@ -152,6 +152,36 @@ static func repair_component(pack: Dictionary,previous: Dictionary,key: String) 
 	state[key]=float(quote.after)
 	return state
 
+# Recovered parts are standardized serviceable spares, not a second copy of
+# the donor's persistent component. A destroyed donor cannot pay out again.
+const SPARE_CONDITION: float=90.0
+const SPARE_KEYS := {"engine":"part_vehicle_engine","battery":"part_vehicle_battery","tank":"part_vehicle_tank","tire_fl":"part_vehicle_tire","tire_fr":"part_vehicle_tire","tire_rl":"part_vehicle_tire","tire_rr":"part_vehicle_tire"}
+
+static func spare_reward(previous: Dictionary) -> Dictionary:
+	var state: Dictionary=clean_components(previous)
+	var result: Dictionary={}
+	for key in COMPONENT_KEYS:
+		if float(state[key])<SPARE_CONDITION: continue
+		var spare: String=SPARE_KEYS[key]
+		result[spare]=int(result.get(spare,0))+1
+	return result
+
+static func replacement_quote(previous: Dictionary,key: String) -> Dictionary:
+	if not SPARE_KEYS.has(key): return {}
+	var state: Dictionary=clean_components(previous)
+	var before: float=float(state[key])
+	if before>=SPARE_CONDITION: return {}
+	return {"before":before,"after":SPARE_CONDITION,"cost":{SPARE_KEYS[key]:1}}
+
+static func replace_component(pack: Dictionary,previous: Dictionary,key: String) -> Dictionary:
+	var quote: Dictionary=replacement_quote(previous,key)
+	if not can_repair(pack,quote): return {}
+	var state: Dictionary=clean_components(previous)
+	var spare: String=SPARE_KEYS[key]
+	pack[spare]=int(pack.get(spare,0))-1
+	state[key]=SPARE_CONDITION
+	return state
+
 static func component_summary(previous: Dictionary) -> String:
 	var state: Dictionary=clean_components(previous)
 	var parts:=PackedStringArray()

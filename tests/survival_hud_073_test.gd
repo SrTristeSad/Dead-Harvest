@@ -143,6 +143,15 @@ func run() -> void:
 	check(tire.tire_fr==25.0 and tire.tire_fl==100.0 and full_pack.hide==1 and full_pack.cloth==1,"individual tire field repair")
 	var dead_pack: Dictionary={"alive":false,"iron":10,"steel":10}
 	check(TRANSMISSION.repair_component(dead_pack,damaged,"engine").is_empty() and dead_pack.iron==10,"dead player cannot repair")
+	var spares: Dictionary=TRANSMISSION.spare_reward(TRANSMISSION.clean_components({"engine":85.0,"tire_fl":50.0}))
+	check(not spares.has("part_vehicle_engine") and spares.part_vehicle_battery==1 and spares.part_vehicle_tank==1 and spares.part_vehicle_tire==3,"salvage recovers only serviceable independent parts")
+	var spare_pack: Dictionary={"alive":true,"part_vehicle_tire":1}
+	var replacement: Dictionary=TRANSMISSION.replace_component(spare_pack,TRANSMISSION.clean_components({"tire_fr":15.0,"tire_fl":33.0}),"tire_fr")
+	check(replacement.tire_fr==90.0 and replacement.tire_fl==33.0 and spare_pack.part_vehicle_tire==0,"replacement consumes correct spare and changes only one tire")
+	check(TRANSMISSION.replace_component(spare_pack,replacement,"tire_fl").is_empty(),"no spare cannot replace")
+	var intact_pack: Dictionary={"alive":true,"part_vehicle_engine":1}
+	check(TRANSMISSION.replace_component(intact_pack,fresh,"engine").is_empty() and intact_pack.part_vehicle_engine==1,"replacement cannot downgrade intact component")
+	check(TRANSMISSION.replace_component(intact_pack,damaged,"battery").is_empty() and intact_pack.part_vehicle_engine==1,"wrong part rejected")
 	var vehicle: Dictionary={"speed":42,"fuel":64.0,"lights":true,"mode":0,"mode_name":"Primeira pessoa","gear":"4","rpm":roundi(float(top.rpm))}
 	panel.update_view(state,own,Vector2(100,100),60,{"vehicle":vehicle})
 	check(panel.last_view.vehicle==vehicle and not panel.last_view.vehicle.has("cargo"),"vehicle HUD no cargo")

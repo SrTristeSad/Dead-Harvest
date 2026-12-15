@@ -26,8 +26,8 @@ const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
 const STORAGE_FX=preload("res://game/storage_transfer_fx.gd")
 const ITEM_PRESENTATION=preload("res://game/item_presentation.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","furniture_rain_collector","furniture_water_station","furniture_water_tank","pipe_kit","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","furniture_rain_collector":"Coletor de chuva","furniture_water_station":"Estação de tratamento","furniture_water_tank":"Reservatório de água","pipe_kit":"Kit de tubulação","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","furniture_rain_collector","furniture_water_station","furniture_water_tank","pipe_kit","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit","part_vehicle_engine","part_vehicle_battery","part_vehicle_tank","part_vehicle_tire"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","furniture_rain_collector":"Coletor de chuva","furniture_water_station":"Estação de tratamento","furniture_water_tank":"Reservatório de água","pipe_kit":"Kit de tubulação","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico","part_vehicle_engine":"Motor automotivo","part_vehicle_battery":"Bateria automotiva","part_vehicle_tank":"Tanque automotivo","part_vehicle_tire":"Pneu automotivo"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -54,6 +54,7 @@ var refuel_button: Button
 var component_status: Label
 var repair_component_choice: OptionButton
 var repair_component_button: Button
+var replace_component_button: Button
 var repair_component_detail: Label
 var summary: Label
 var furnace_panel_status: Label
@@ -1015,6 +1016,10 @@ func open_storage(vehicle: bool) -> void:
 		repair_component_button.text="Reparar"
 		repair_component_button.pressed.connect(repair_selected_component)
 		maintenance.add_child(repair_component_button)
+		replace_component_button=Button.new()
+		replace_component_button.text="Substituir"
+		replace_component_button.pressed.connect(replace_selected_component)
+		maintenance.add_child(replace_component_button)
 		repair_component_choice.item_selected.connect(func(_index: int): update_ui())
 	else:
 		refuel_button=null
@@ -1022,6 +1027,7 @@ func open_storage(vehicle: bool) -> void:
 		repair_component_choice=null
 		repair_component_detail=null
 		repair_component_button=null
+		replace_component_button=null
 	storage_notice=Label.new()
 	storage_notice.text="Clique ou arraste uma pilha ou equipamento para o outro painel."
 	col.add_child(storage_notice)
@@ -1254,8 +1260,17 @@ func selected_component_key() -> String:
 func update_repair_controls(pack: Dictionary) -> void:
 	if not is_instance_valid(repair_component_button) or not is_instance_valid(repair_component_detail): return
 	var key: String=selected_component_key()
-	var quote: Dictionary=VEHICLES.repair_quote(selected_car.get_meta("components",{}),key)
+	var condition: Dictionary=selected_car.get_meta("components",{})
+	var quote: Dictionary=VEHICLES.repair_quote(condition,key)
+	var replacement: Dictionary=VEHICLES.replacement_quote(condition,key)
 	repair_component_button.disabled=not VEHICLES.can_repair(pack,quote)
+	if is_instance_valid(replace_component_button):
+		replace_component_button.disabled=not VEHICLES.can_repair(pack,replacement)
+		if replacement.is_empty():
+			replace_component_button.tooltip_text="A peça instalada já está em condição igual ou superior à peça recuperada."
+		else:
+			var spare: String=VEHICLES.SPARE_KEYS[key]
+			replace_component_button.tooltip_text="1 %s da mochila: %.1f%% → %.1f%%" % [str(LABELS.get(spare,spare)),float(replacement.before),float(replacement.after)]
 	if quote.is_empty():
 		repair_component_detail.text="Componente em perfeito estado"
 		return
@@ -1279,6 +1294,22 @@ func repair_selected_component() -> void:
 	CARRY.sync(pack)
 	var label: String=VEHICLES.COMPONENT_NAMES[VEHICLES.COMPONENT_KEYS.find(key)]
 	storage_notice.text="%s reparado: %.1f%%" % [label,float(repaired[key])]
+	update_ui()
+	survival.world.refresh()
+
+func replace_selected_component() -> void:
+	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	var key: String=selected_component_key()
+	var pack: Dictionary=survival.world.rules.living("local")
+	var replaced: Dictionary=VEHICLES.replace_component(pack,selected_car.get_meta("components",{}),key)
+	if replaced.is_empty():
+		storage_notice.text="Substituição indisponível: confira a peça e a condição."
+		update_ui()
+		return
+	selected_car.set_meta("components",replaced)
+	CARRY.sync(pack)
+	var label: String=VEHICLES.COMPONENT_NAMES[VEHICLES.COMPONENT_KEYS.find(key)]
+	storage_notice.text="%s substituído: %.1f%%. Peça danificada descartada." % [label,float(replaced[key])]
 	update_ui()
 	survival.world.refresh()
 

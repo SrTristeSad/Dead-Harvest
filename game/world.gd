@@ -4426,6 +4426,9 @@ func tick_fixture_search(dt: float,captured: bool) -> void:
 
 func collect_loot(actor: CharacterBody3D, id: String,completed_search: Node3D=null) -> String:
 	if client_mode or rules.living(id).is_empty(): return "Coleta indisponível"
+	if actor==player and completed_search==null and fixture_search_active():
+		cancel_fixture_search()
+		return "Busca interrompida."
 	var crate: Node3D
 	if actor==player and rules.survival_mode:
 		var target := local_interaction_target()

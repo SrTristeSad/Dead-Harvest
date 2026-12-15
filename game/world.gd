@@ -2558,6 +2558,7 @@ func refresh_interaction_hint() -> void:
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:
 			highlight_candidate=target.node
 			interaction_hint.text="Porta | Botão direito: "+("fechar" if target.node.open else "abrir")
+			if target.node.hp<target.node.MAX_HP: interaction_hint.text+=" • Integridade %d%%" % ceili(float(target.node.hp)*100.0/float(target.node.MAX_HP))
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):
 		interaction_hint.text=survival.furniture.interaction_hint(hit) if float(target.distance)<=5.0 else "Aproxime-se do movel"
@@ -3989,6 +3990,22 @@ func submit_build() -> void:
 	else:
 		build_request=[cell,player.build_kind,player.build_turn,level,material]
 
+func barrier_attackable(piece: Node3D) -> bool:
+	if not is_instance_valid(piece) or piece.is_queued_for_deletion(): return false
+	if piece.has_meta("site_door"):
+		var door: Variant=piece.get_meta("site_door")
+		return is_instance_valid(door) and not door.is_queued_for_deletion() and piece in door.leaves and door.attackable()
+	return piece in build_pieces and not ((piece.kind==6 or BUILD.is_door(piece.kind)) and piece.gate_open)
+
+func strike_barrier(source: Node3D,piece: Node3D,reach: float,damage: int) -> bool:
+	if not is_instance_valid(source) or not barrier_attackable(piece) or damage<=0: return false
+	var offset: Vector3=piece.global_position-source.global_position
+	if Vector2(offset.x,offset.z).length()>reach or absf(offset.y)>2.0 or not clear_shot(source,piece): return false
+	if piece.has_meta("site_door"):
+		return bool(piece.get_meta("site_door").hit(damage))
+	piece.hit(damage)
+	return true
+
 func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
 	var ray_origin := source.global_position+Vector3(0,0.35,0)
 	var direction := target-ray_origin
@@ -3998,7 +4015,8 @@ func pursuit_barrier(source: Node3D, target: Vector3, reach: float) -> Node3D:
 	var result := get_world_3d().direct_space_state.intersect_ray(q)
 	if result.is_empty(): return null
 	var piece: Node3D=result.collider
-	if piece in build_pieces and not piece.is_queued_for_deletion() and (piece.get("kind")<=1 or piece.get("kind")>=5): return piece
+	if piece.has_meta("site_door") and barrier_attackable(piece): return piece
+	if piece in build_pieces and barrier_attackable(piece) and (piece.get("kind")<=1 or piece.get("kind")>=5): return piece
 	return null
 
 

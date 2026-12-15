@@ -9,6 +9,7 @@ const STREAMS := {
 	"cast": preload("res://assets/sounds/fishing_splash.wav"),
 	"bite": preload("res://assets/sounds/fishing_bite.wav"),
 }
+const FOOTSTEPS=preload("res://game/footstep_surface.gd")
 const FADE_RATE := 0.8
 const LOOP_KEYS := ["wind","rain","night","roof_rain"]
 const ACOUSTIC_RATE: float=2.8
@@ -29,6 +30,8 @@ var rng := RandomNumberGenerator.new()
 var previous_position := Vector3.ZERO
 var previous_epoch := -1
 var stride_distance := 0.0
+var previous_posture: String="stand"
+var last_step_surface: String=""
 var was_biting := false
 var was_casting := false
 
@@ -78,7 +81,7 @@ func update_acoustics(dt: float,shelter: float) -> void:
 		effects_active=active
 
 static func stride(sprinting: bool) -> float:
-	return 1.55 if sprinting else 1.15
+	return FOOTSTEPS.posture_stride("stand",sprinting)
 
 static func step_distance(a: Vector3, b: Vector3, grounded: bool, same_epoch: bool, driving: bool) -> float:
 	if not grounded or not same_epoch or driving: return 0.0
@@ -88,6 +91,7 @@ static func step_distance(a: Vector3, b: Vector3, grounded: bool, same_epoch: bo
 
 func _ready() -> void:
 	rng.randomize()
+	FOOTSTEPS.prepare()
 	outside_filter=AudioEffectLowPassFilter.new()
 	outside_filter.cutoff_hz=OPEN_CUTOFF
 	outside_filter.resonance=0.5
@@ -135,23 +139,34 @@ func _exit_tree() -> void:
 		var index: int=AudioServer.get_bus_index(bus)
 		if index>0: AudioServer.remove_bus(index)
 
-func update_steps(position: Vector3, epoch: int, grounded: bool, driving: bool, sprinting: bool, wet: bool) -> void:
+func update_steps(position: Vector3, epoch: int, grounded: bool, driving: bool, sprinting: bool, wet: bool, posture: String="stand",surface_query: Callable=Callable()) -> void:
 	var same_epoch := epoch==previous_epoch
 	var distance := step_distance(previous_position,position,grounded,same_epoch,driving)
-	if not same_epoch or Vector2(position.x-previous_position.x,position.z-previous_position.z).length()>2.0:
+	if not same_epoch or posture!=previous_posture or Vector2(position.x-previous_position.x,position.z-previous_position.z).length()>2.0:
 		stride_distance=0.0
+		if posture!=previous_posture: distance=0.0
+	previous_posture=posture
 	previous_position=position
 	previous_epoch=epoch
 	if distance<=0.0:
 		if not grounded or driving: stride_distance=0.0
 		return
 	stride_distance+=distance
-	var interval := stride(sprinting)
+	var interval: float=FOOTSTEPS.posture_stride(posture,sprinting)
 	if stride_distance<interval: return
 	stride_distance=fmod(stride_distance,interval)
-	step_player.stream=STREAMS["water" if wet else "dirt"]
-	step_player.pitch_scale=rng.randf_range(0.91,1.09)
-	step_player.volume_db=-12.0 if sprinting else -16.0
+	# Resolve contact only on a real step, not every rendered frame.
+	var surface: String="water" if wet else "dirt"
+	if surface_query.is_valid():
+		var queried: String=str(surface_query.call())
+		if queried in FOOTSTEPS.SURFACES: surface=queried
+	last_step_surface=surface
+	var stream: AudioStream=STREAMS.get(surface)
+	if stream==null: stream=FOOTSTEPS.variant(surface,rng.randi_range(0,FOOTSTEPS.VARIANTS-1))
+	if stream==null: stream=STREAMS.dirt
+	step_player.stream=stream
+	step_player.pitch_scale=rng.randf_range(0.91,1.09)*(0.84 if posture=="crawl" else (0.93 if posture=="crouch" else 1.0))
+	step_player.volume_db=FOOTSTEPS.posture_volume(posture,sprinting)+FOOTSTEPS.gain(surface)
 	step_player.play()
 
 func update_fishing(casting: bool, biting: bool) -> void:

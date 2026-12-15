@@ -4,6 +4,9 @@ extends RefCounted
 const CABINS := [0,1,2,3,8]
 const ASSET_ROOT := "res://assets/furniture/"
 const PROP_ROOT := "res://assets/survival/"
+const BED_HEIGHT: float=0.96
+const BED_CLEARANCE: float=0.56
+const BED_DECK_HEIGHT: float=0.80
 const FIXTURE_LABELS := {
 	"desk.glb":"Gavetas da mesa",
 	"bookcaseOpen.glb":"Estante",
@@ -57,6 +60,37 @@ static func table_cavity(body: StaticBody3D,size: Vector3) -> void:
 			leg.position=Vector3(x*(size.x*0.5-0.08),-thickness*0.5,z*(size.z*0.5-0.08))
 	body.set_meta("crawl_cover",true)
 
+# The original bed mesh has a very low frame. Raise and vertically fit the
+# original model on four extensions, with a separate mattress/headboard shape.
+# The reserved X/Z footprint and stable fixture index are unchanged.
+static func raised_bed_cavity(body: StaticBody3D,size: Vector3) -> void:
+	var deck: CollisionShape3D=body.get_child(0)
+	var deck_shape:=BoxShape3D.new()
+	deck_shape.size=Vector3(size.x,BED_DECK_HEIGHT-BED_CLEARANCE,size.z)
+	deck.shape=deck_shape
+	deck.position.y=(BED_DECK_HEIGHT+BED_CLEARANCE-size.y)*0.5
+	var head:=CollisionShape3D.new()
+	var head_shape:=BoxShape3D.new()
+	head_shape.size=Vector3(size.x,BED_HEIGHT-BED_DECK_HEIGHT,size.z*0.10)
+	head.shape=head_shape
+	body.add_child(head)
+	head.position=Vector3(0,(BED_HEIGHT+BED_DECK_HEIGHT-size.y)*0.5,-size.z*0.45)
+	for x in [-1.0,1.0]:
+		for z in [-1.0,1.0]:
+			var leg:=CollisionShape3D.new()
+			var shape:=BoxShape3D.new()
+			shape.size=Vector3(0.14,BED_CLEARANCE,0.14)
+			leg.shape=shape
+			body.add_child(leg)
+			leg.position=Vector3(x*(size.x*0.5-0.08),(BED_CLEARANCE-size.y)*0.5,z*(size.z*0.5-0.08))
+	body.set_meta("crawl_cover",true)
+	body.set_meta("crawl_clearance",BED_CLEARANCE)
+
+static func render_bed_supports(world,body: StaticBody3D,size: Vector3) -> void:
+	for x in [-1.0,1.0]:
+		for z in [-1.0,1.0]:
+			world.box(body,Vector3(x*(size.x*0.5-0.08),(BED_CLEARANCE-size.y)*0.5,z*(size.z*0.5-0.08)),Vector3(0.14,BED_CLEARANCE,0.14),Color("655f50"))
+
 static func render(world, parent: Node3D, site_id: int) -> void:
 	render_items(world,parent,furniture(site_id))
 
@@ -65,22 +99,30 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 		var item: Dictionary=items[index]
 		var at: Vector3=item.at
 		var size: Vector3=item.size
+		var raised_bed: bool=item.asset=="bedSingle.glb" and size.x>=1.2 and size.z>=1.8
+		if raised_bed: size.y=BED_HEIGHT
 		# Same solid/navigation bounds in headless and graphical sessions.
 		# Parent original art to its existing collision body so the exact
 		# surface hit can select and highlight the actual fixture.
 		var center := at+Vector3.UP*size.y*0.5
 		var body: StaticBody3D=world.collider(parent,center,size)
 		body.name="SiteFixture_%d" % index
-		if item.asset=="table.glb" and size.y>=0.75 and size.x>=1.2 and size.z>=0.8: table_cavity(body,size)
+		if raised_bed: raised_bed_cavity(body,size)
+		elif item.asset=="table.glb" and size.y>=0.75 and size.x>=1.2 and size.z>=0.8: table_cavity(body,size)
 		body.set_meta("site_fixture_index",index)
 		if FIXTURE_LABELS.has(item.asset):
 			body.set_meta("site_fixture_label",FIXTURE_LABELS[item.asset])
 		world.mark_solid(parent.position+center,size)
 		if world.network.dedicated: continue
 		var base: Vector3=Vector3.DOWN*size.y*0.5
+		if raised_bed: base.y+=BED_CLEARANCE
 		var model: Node3D=world.model(body,ASSET_ROOT+str(item.asset),base,size.y)
 		if is_instance_valid(model):
 			var dimensions: Vector3=model.get_meta("model_size",size)
+			if raised_bed:
+				model.scale=Vector3(size.x/maxf(dimensions.x,0.001),(size.y-BED_CLEARANCE)/maxf(dimensions.y,0.001),size.z/maxf(dimensions.z,0.001))
+				render_bed_supports(world,body,size)
+				continue
 			# Uniformly shrink to the reserved footprint; never intrude into the aisle.
 			var factor := minf(1.0,minf(size.x/maxf(dimensions.x,0.001),size.z/maxf(dimensions.z,0.001)))
 			model.scale*=factor
@@ -88,7 +130,11 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 			if not str(item.prop).is_empty():
 				world.model(body,PROP_ROOT+str(item.prop),base+Vector3.UP*dimensions.y*factor,0.25,0.30)
 		else:
-			if body.get_meta("crawl_cover",false):
+			if raised_bed:
+				render_bed_supports(world,body,size)
+				world.box(body,Vector3(0,(BED_DECK_HEIGHT+BED_CLEARANCE-size.y)*0.5,0),Vector3(size.x,BED_DECK_HEIGHT-BED_CLEARANCE,size.z),Color("817b6e"))
+				world.box(body,Vector3(0,(BED_HEIGHT+BED_DECK_HEIGHT-size.y)*0.5,-size.z*0.45),Vector3(size.x,BED_HEIGHT-BED_DECK_HEIGHT,size.z*0.10),Color("655f50"))
+			elif body.get_meta("crawl_cover",false):
 				world.box(body,Vector3(0,(size.y-0.14)*0.5,0),Vector3(size.x,0.14,size.z),Color("716554"))
 				for x in [-1.0,1.0]:
 					for z in [-1.0,1.0]:

@@ -35,6 +35,7 @@ var crawling: bool=false
 var crawl_requested: bool=false
 var crawl_shape: CapsuleShape3D
 var crawl_rig: Node3D
+var search_rig: Node3D
 var crawl_phase: float=0.0
 var crawl_effort: float=0.0
 var swimming: bool = false
@@ -88,6 +89,18 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world.gameplay_ui_open(): return
+	if world.fixture_search_active():
+		if event is InputEventMouseButton and event.pressed:
+			world.cancel_fixture_search("Busca interrompida.")
+			suppress_attack_until_release=true
+			suppress_support_until_release=true
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo:
+			world.cancel_fixture_search("Busca interrompida.")
+			if event.keycode in [KEY_T,KEY_ESCAPE]:
+				get_viewport().set_input_as_handled()
+				return
 	if world.resting():
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			world.survival.stop_rest("Descanso encerrado.")
@@ -388,7 +401,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not crawling and not world.resting() and not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not world.fixture_search_active() and not crawling and not world.resting() and not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -442,6 +455,10 @@ func _physics_process(dt: float) -> void:
 	var captured: bool = not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	var x := ((1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)) if captured else 0.0
 	var z := ((1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0)) if captured else 0.0
+	if world.fixture_search_active() and (x!=0.0 or z!=0.0 or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		world.cancel_fixture_search("Busca interrompida.")
+		suppress_attack_until_release=true
+		suppress_support_until_release=true
 	var driving := is_instance_valid(car)
 	var measured_crawl_speed: float=0.0
 	var jump_down: bool = Input.is_physical_key_pressed(KEY_SPACE)
@@ -502,16 +519,16 @@ func _physics_process(dt: float) -> void:
 			measured_crawl_speed=Vector2(offset.x,offset.z).length()/maxf(dt,0.001)
 		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
-		viewmodel.visible=not crawling and not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
+		viewmodel.visible=not world.fixture_search_active() and not crawling and not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	update_aquatic(dt,driving)
 	update_crawl_visual(dt,measured_crawl_speed)
 	attack_timer=maxf(0,attack_timer-dt)
-	if not crawling and not world.resting() and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
+	if not world.fixture_search_active() and not crawling and not world.resting() and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06
 
 	# One shared cooldown: dual tools are convenient, not twice as fast.
-	elif not crawling and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
+	elif not world.fixture_search_active() and not crawling and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
 		if world.attack_support(): attack_timer=0.45
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not world.can_attack_support():
 		suppress_support_until_release=true
@@ -639,3 +656,17 @@ func update_crawl_visual(dt: float,measured_speed: float) -> void:
 	crawl_phase=fposmod(crawl_phase+speed*TAU*maxf(0.0,dt)/0.80,TAU)
 	crawl_rig.show()
 	crawl_rig.apply_crawl(crawl_phase,crawl_effort)
+
+# A dedicated camera-local rig keeps searching independent of equipment.
+func update_search_visual() -> void:
+	if not world.fixture_search_active():
+		if is_instance_valid(search_rig): search_rig.hide()
+		return
+	if not is_instance_valid(search_rig):
+		search_rig=CONSUMPTION_HANDS.new()
+		search_rig.name="SearchHands"
+		camera.add_child(search_rig)
+		search_rig.configure("search")
+	if is_instance_valid(viewmodel): viewmodel.hide()
+	search_rig.show()
+	search_rig.apply_search(world.fixture_search_progress())

@@ -1528,6 +1528,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	if player.crawling: return
 	if resting():
 		survival.stop_rest("Descanso encerrado.")
 		return
@@ -1553,6 +1554,7 @@ func can_attack_support() -> bool:
 	return rules.survival_mode and not client_mode and not resting() and is_instance_valid(player) and not player.swimming and not player.aquatic.underwater and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
 
 func attack_support() -> bool:
+	if player.crawling: return false
 	if furniture_placement_active() or not can_attack_support() or gameplay_ui_open() or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or player.build_mode or is_instance_valid(player.car) or player.switch_left>0.0 or is_instance_valid(player.consumption_node): return false
 	var descriptor: Dictionary=HAND_SLOTS.support_item(rules.living("local"))
 	if not rules.begin_support_tool("local"): return false
@@ -1675,7 +1677,7 @@ func submit_distraction() -> void:
 
 func try_throw_stone(key: String) -> bool:
 	if client_mode or network.dedicated or not rules.survival_mode or not is_instance_valid(player): return false
-	if not is_instance_valid(player.camera) or is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.build_mode or resting() or furniture_placement_active() or gameplay_ui_open(): return false
+	if not is_instance_valid(player.camera) or is_instance_valid(player.car) or player.swimming or player.crawling or player.aquatic.underwater or player.build_mode or resting() or furniture_placement_active() or gameplay_ui_open(): return false
 	if is_instance_valid(player.consumption_node) or (is_instance_valid(survival) and survival.medical_active()): return false
 	if distraction_cooldown>0.0 or distraction_flights.size()>=DISTRACTION.MAX_ACTIVE: return false
 	var own: Dictionary=rules.living("local")
@@ -2212,6 +2214,7 @@ func interact_local(alternate: bool=false) -> void:
 # Returns true only when the click is reserved for an interaction.
 # Empty aim leaves ADS / support-hand actions available.
 func execute_contextual_interaction(alternate: bool=false) -> bool:
+	if player.crawling: return false
 	if resting():
 		survival.stop_rest("Descanso encerrado.")
 		return true
@@ -2324,6 +2327,7 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 	return false
 
 func toggle_car() -> void:
+	if player.crawling: return
 	message(toggle_vehicle(player,"local"))
 func _physics_process(dt: float) -> void:
 	if not started or not is_instance_valid(player): return
@@ -2493,6 +2497,7 @@ func update_interaction_hint(dt: float) -> void:
 
 func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
+	if player.crawling: return
 	if resting():
 		interaction_hint.text=survival.rest_detail()
 		return
@@ -3241,6 +3246,7 @@ func refresh() -> void:
 				equipment={"name":str(INVENTORY.WEAPON_NAMES.get(data.weapon,data.weapon)),"detail":ammo_text}
 			if player.swimming:
 				equipment={"name":"Mergulho" if player.aquatic.underwater else "Natação","detail":"Ctrl: descer • Espaço: subir"}
+			if player.crawling and not player.swimming: equipment={"name":"Rastejando","detail":"Z: levantar"}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming
@@ -3498,6 +3504,7 @@ func refresh_cover_exclusion() -> void:
 
 func combat_aim(target: Node3D) -> Vector3:
 	if target in build_pieces: return target.global_position+Vector3(0,1.35,0)
+	if target==player and player.crawling: return target.global_position+Vector3(0,PLAYER.MOVEMENT.CRAWL_OFFSET,0)
 	if target==player and player.crouching: return target.global_position+Vector3(0,PLAYER.MOVEMENT.CROUCH_OFFSET,0)
 	return target.global_position
 

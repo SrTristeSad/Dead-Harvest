@@ -3,6 +3,7 @@ extends SceneTree
 const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
 const DAY_CYCLE = preload("res://game/day_cycle.gd")
+const AMBIENT=preload("res://game/ambient_audio.gd")
 var failures := 0
 
 func check(condition: bool, description: String) -> void:
@@ -52,6 +53,51 @@ func run() -> void:
 	check(multi.instance_count==100,"preset does not regenerate data")
 	check(cover_material.get_shader_parameter("wind_enabled")==true,"high restores grass wind")
 	group.free()
+	# Local-only acoustic mix shares the cached shelter factor, preserving
+	# exterior weather levels and the user's ambient volume preference.
+	var base: Vector3=AMBIENT.targets(0.8,0.0,0.75)
+	var exterior: Vector4=AMBIENT.interior_targets(0.8,0.0,0.75,0.0)
+	check(Vector3(exterior.x,exterior.y,exterior.z).is_equal_approx(base) and exterior.w==0.0,"outside audio remains identical")
+	var canopy: Vector4=AMBIENT.interior_targets(0.8,0.0,0.75,0.2)
+	var closed: Vector4=AMBIENT.interior_targets(0.8,0.0,0.75,1.0)
+	check(closed.x<canopy.x and closed.z<canopy.z and closed.y<exterior.y,"exterior wind, night and rainfall are muffled by shelter")
+	check(canopy.w>0.0 and closed.w>=canopy.w,"roof rain audible even in open shelter")
+	check(AMBIENT.interior_targets(0.0,0.0,1.0,1.0).w==0.0,"dry weather cannot create roof rain")
+	check(AMBIENT.interior_targets(1.0,0.0,0.0,1.0)==Vector4.ZERO,"ambient mute includes roof rain")
+	check(AMBIENT.acoustics(1.0).cutoff<AMBIENT.acoustics(0.2).cutoff and AMBIENT.acoustics(0.0).wet==0.0,"physical enclosure drives low-pass cutoff and reverberation")
+	var original_bus_count: int=AudioServer.bus_count
+	var master_volume: float=AudioServer.get_bus_volume_db(0)
+	var audio=AMBIENT.new()
+	root.add_child(audio)
+	check(audio.layers.size()==4 and audio.get_child_count()==6,"bounded four loops and two event players")
+	var outdoor_bus: StringName=audio.outside_bus
+	var foot_bus: StringName=audio.step_bus
+	var outdoor_index: int=AudioServer.get_bus_index(outdoor_bus)
+	var foot_index: int=AudioServer.get_bus_index(foot_bus)
+	check(AudioServer.bus_count==original_bus_count+2 and outdoor_index>0 and foot_index>0,"two isolated local audio buses")
+	check(audio.layers.wind.bus==outdoor_bus and audio.layers.rain.bus==outdoor_bus and audio.layers.night.bus==outdoor_bus,"exterior layers share only the local filter")
+	check(audio.layers.roof_rain.bus==&"Master" and audio.layers.roof_rain.pitch_scale<1.0 and audio.step_player.bus==foot_bus and audio.fish_player.bus==&"Master","roof variation and footstep effects do not process unrelated sounds")
+	check(not AudioServer.is_bus_effect_enabled(outdoor_index,0) and not AudioServer.is_bus_effect_enabled(foot_index,0),"outside bypasses room effects")
+	audio.update_layers(0.1,0.8,0.0,0.75,1.0)
+	check(audio.acoustic_mix>0.0 and audio.acoustic_mix<1.0 and audio.roof_level>0.0,"entering a room crossfades continuously")
+	audio.update_layers(5.0,0.8,0.0,0.75,1.0)
+	check(is_equal_approx(audio.acoustic_mix,1.0) and is_equal_approx(audio.roof_level,closed.w),"closed room reaches target rain mix")
+	check(AudioServer.is_bus_effect_enabled(outdoor_index,0) and AudioServer.is_bus_effect_enabled(foot_index,0),"interior enables its two effects")
+	check(audio.outside_filter.cutoff_hz<1500.0 and audio.room_reverb.wet>0.2,"actual effect parameters reflect physical enclosure")
+	audio.update_layers(5.0,0.8,0.0,0.0,1.0)
+	check(audio.levels==Vector3.ZERO and audio.roof_level==0.0,"ambient volume silences every loop")
+	audio.update_layers(5.0,0.8,0.0,0.75,0.0)
+	check(audio.acoustic_mix==0.0 and audio.roof_level==0.0 and audio.levels.is_equal_approx(base),"leaving room restores original outdoor mix")
+	check(not AudioServer.is_bus_effect_enabled(outdoor_index,0) and not AudioServer.is_bus_effect_enabled(foot_index,0),"outdoors bypasses processing again")
+	check(AudioServer.get_bus_volume_db(0)==master_volume,"master volume remains unchanged")
+	var second_audio=AMBIENT.new()
+	root.add_child(second_audio)
+	var second_bus: StringName=second_audio.outside_bus
+	check(second_bus!=outdoor_bus and AudioServer.bus_count==original_bus_count+4,"independent controllers own distinct buses")
+	audio.free()
+	check(AudioServer.get_bus_index(outdoor_bus)==-1 and AudioServer.get_bus_index(foot_bus)==-1 and AudioServer.get_bus_index(second_bus)>0,"unloading removes only owned audio effects")
+	second_audio.free()
+	check(AudioServer.bus_count==original_bus_count,"repeated loads leave no bus leaks")
 	# Integration: ensure the visual sky is driven by the same clock and weather.
 	var world=load("res://game/main.tscn").instantiate()
 	root.add_child(world)

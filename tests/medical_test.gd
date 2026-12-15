@@ -58,14 +58,15 @@ func _initialize() -> void:
 	assert(kit_pack.medkit==1 and kit_pack.bandage==0 and kit_pack.cloth==0 and kit_pack.iron==0)
 	assert(MED.craft_medkit(kit_pack,true).contains("insuficientes"))
 	var clinic: Array[Dictionary]=SITES.cache_plan(3)
-	assert(clinic.size()==2 and clinic[1].kind=="medical" and clinic[1].loot.medkit==1 and clinic[1].loot.bandage==3)
+	assert(clinic.size()==3 and clinic[1].kind=="medical" and clinic[1].loot.medkit==1 and clinic[1].loot.bandage==3)
+	assert(clinic[2].kind=="food" and clinic[2].loot=={"food":6})
 	for id in [9,10,12]:
 		var caches: Array[Dictionary]=SITES.cache_plan(id)
-		assert(caches.size()==2 and caches[1].kind=="medical" and caches[1].has("fixture"))
+		assert(caches.size()==3 and caches[1].kind=="medical" and caches[1].has("fixture"))
 		assert(caches[1].loot.bandage==(2 if id==10 else 1))
 		assert(not caches[0].loot.has("bandage") and not caches[0].loot.has("medkit"))
 		assert(int(caches[1].loot.get("medkit",0))==(1 if id==12 else 0))
-		assert(caches[0].loot.has("food"))
+		assert(caches[2].kind=="food" and caches[2].loot.food==SITES.reward_for(id).food)
 	assert(MOTION.medical_sample(0.0).position==MOTION.REST and MOTION.medical_sample(1.0).position==MOTION.REST)
 	assert(MOTION.medical_sample(0.5).position.y<MOTION.MOUTH.y)
 	for kind in ["bandage","medkit"]:

@@ -258,6 +258,62 @@ func run() -> void:
 	ghost.set_health(1)
 	check(ghost.wear_sources.is_empty() and ghost.wear_nodes.is_empty(),"placement ghost never receives damage overlays")
 	ghost.free()
+	# Cosmetic destruction uses actual transformed collision parts. These
+	# isolated effects can be exercised headlessly without audio or gameplay.
+	var fx_script=preload("res://game/combat_fx.gd")
+	check(fx_script.MATERIALS.resolve("metal")=="metal","metal impact has explicit cosmetic profile")
+	check(fx_script.structure_budget(true,0)==6 and fx_script.structure_budget(true,1)==12 and fx_script.structure_budget(true,2)==18,"collapse budgets follow graphical quality")
+	check(fx_script.structure_budget(false,0)==3 and fx_script.structure_budget(false,2)==7,"impact bursts are separately bounded")
+	var fragment_gate=piece_script.new()
+	fragment_gate.configure(Vector2i(-18,1),6,1,"local")
+	world.add_child(fragment_gate)
+	fragment_gate.set_gate_open(true)
+	var fragment_parts: Array[Dictionary]=fx_script.structure_parts([fragment_gate])
+	check(fragment_parts.size()==3,"gate fragment source includes posts and current raised panel")
+	var raised_found: bool=false
+	for part in fragment_parts:
+		if is_equal_approx(Vector3(part.pose.origin).y,fragment_gate.gate_collision.global_position.y): raised_found=true
+	check(raised_found,"collapse captures actual raised gate collision transform")
+	var burst=fx_script.new()
+	world.add_child(burst)
+	burst.configure_structure(fragment_parts,"wood",true,2)
+	check(burst.chips.size()==18 and burst.dust_parts.size()==3 and burst.sounds.is_empty(),"wood collapse emits bounded chips and dust without duplicate audio")
+	var within: bool=true
+	for i in range(burst.chips.size()):
+		var part: Dictionary=fragment_parts[i%fragment_parts.size()]
+		var pose: Transform3D=part.pose
+		var local: Vector3=pose.affine_inverse()*burst.chips[i].global_position
+		var half: Vector3=Vector3(part.size)*0.5
+		if absf(local.x)>half.x or absf(local.y)>half.y or absf(local.z)>half.z: within=false
+	check(within,"fragments start inside transformed source boxes")
+	var chip_at: Vector3=burst.chips[0].position
+	var hp_before: int=fragment_gate.hp
+	burst._process(0.1)
+	check(burst.chips[0].position!=chip_at and fragment_gate.hp==hp_before,"cosmetic debris moves without applying damage")
+	check(burst.find_children("*","CollisionShape3D",true,false).is_empty(),"debris cannot obstruct characters or navigation")
+	burst._process(1.0)
+	check(burst.is_queued_for_deletion(),"expired collapse effects are removed")
+	fragment_gate.free()
+	var impact=fx_script.new()
+	world.add_child(impact)
+	var contact: Vector3=Vector3(-50,1,4)
+	impact.configure_structure([],"metal",false,1,contact,Vector3.RIGHT)
+	check(impact.chips.size()==5 and impact.dust_parts.is_empty() and impact.sounds.is_empty(),"metal barrier contact emits only short metallic fragments")
+	var exposed: bool=true
+	for i in range(impact.chips.size()):
+		if impact.chips[i].position.x<=contact.x or impact.chip_velocities[i].x<0.0: exposed=false
+	check(exposed,"impact particles emerge on exposed side")
+	impact.free()
+	# Exercise the same local pool used in gameplay; normal shots have their
+	# own global limit and structural bursts cannot accumulate indefinitely.
+	for i in range(world.STRUCTURAL_FX_LIMIT+3):
+		world.reserve_visual_effect(true)
+	var active_bursts: int=0
+	for effect in world.live_fx:
+		if effect.get_meta("structural",false): active_bursts+=1
+	check(active_bursts==world.STRUCTURAL_FX_LIMIT,"simultaneous destruction effects remain bounded")
+	var ordinary=world.reserve_visual_effect()
+	check(not ordinary.get_meta("structural",false) and world.live_fx.size()==world.STRUCTURAL_FX_LIMIT+1,"normal impacts share pool without consuming structural allocation")
 	world.free()
 	await process_frame
 	print("Construction placement 0.78 checks: ",checks,"; failures: ",failures)

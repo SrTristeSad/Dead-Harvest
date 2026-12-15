@@ -186,6 +186,14 @@ func run() -> void:
 		check(cache_count==3,"three distinct finite caches per community site")
 	check(community_count==2,"both community buildings present on smoke seed")
 	check(world.survival.settlement.notes.size()==9,"nine authored interior discoveries in expanded world")
+	var trace_records: Dictionary={}
+	for id in world.survival.settlement.ATMOSPHERE.PROFILES:
+		var art: MeshInstance3D=world.get_node_or_null("ExplorationSite_%d/AbandonmentTraces" % id)
+		check(is_instance_valid(art) and art.mesh.get_surface_count()==1,"interior contains a single combined abandonment mesh")
+		if not is_instance_valid(art): continue
+		trace_records[id]=art.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		check(int(art.get_meta("trace_count",0))<=world.survival.settlement.ATMOSPHERE.LIMIT and art.get_child_count()==0,"ambient traces add no collision or gameplay entity")
+	
 	for note in world.survival.settlement.notes.values():
 		check(note.find_children("*","MeshInstance3D",true,false).size()>0 and note.find_children("*","CollisionShape3D",true,false).is_empty(),"notes are visible paper without movement obstruction")
 	for site in world.survival.settlement.sites:
@@ -746,6 +754,10 @@ func run() -> void:
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	check(world.survival.settlement.sites==expected_site_records,"community coordinates preserved after reload")
 	check(world.survival.settlement.notes.size()==9 and world.survival.settlement.read_notes==[0],"discovery history and original notes restored without duplication")
+	for id in trace_records:
+		var art: MeshInstance3D=world.get_node_or_null("ExplorationSite_%d/AbandonmentTraces" % id)
+		check(is_instance_valid(art) and art.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]==trace_records[id],"identical deterministic ambient detail regenerated on load")
+	
 	var restored_cache_count: int=0
 	for crate in world.loot_crates:
 		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!=partial_cache.get("kind",""): continue

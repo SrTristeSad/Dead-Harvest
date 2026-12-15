@@ -832,8 +832,32 @@ func run() -> void:
 		var aimed: Dictionary=world.local_interaction_target()
 		check(aimed.get("kind")=="loot" and aimed.get("highlight")==fixture,"aiming at actual solid desk resolves its finite cache")
 		var xp_before: int=int(state.xp)
+		world.set_physics_process(false)
 		var picked: String=world.collect_loot(world.player,"local")
-		check(picked.begins_with("+") and int(state.get("fuel",0))==1,"collecting desk gives only saved remaining fuel")
+		check(picked.begins_with("Vasculhando") and world.fixture_search_active() and int(state.get("fuel",0))==0,"desk search starts without granting items")
+		var pinned_cache: Node3D=world.search_cache
+		var search_duration: float=world.search_duration
+		world.tick_fixture_search(search_duration*0.5,true)
+		check(world.fixture_search_active() and is_equal_approx(world.fixture_search_progress(),0.5) and pinned_cache.get_meta("loot")=={"fuel":1},"half-completed search preserves saved payload")
+		world.player.update_search_visual()
+		check(is_instance_valid(world.player.search_rig) and world.player.search_rig.visible and not world.player.viewmodel.visible,"search animation uses independent hands and hides equipment")
+		world.tick_fixture_search(0.1,false)
+		check(not world.fixture_search_active() and not world.player.search_rig.visible and int(state.get("fuel",0))==0,"loss of capture cancels without transfer")
+		world.collect_loot(world.player,"local")
+		var original_aim: Transform3D=world.player.camera.transform
+		world.player.camera.rotation.y+=PI
+		world.tick_fixture_search(search_duration,true)
+		check(not world.fixture_search_active() and int(state.get("fuel",0))==0,"looking away interrupts pinned fixture")
+		world.player.camera.transform=original_aim
+		world.collect_loot(world.player,"local")
+		var before_search: Vector3=world.player.global_position
+		world.player.global_position+=Vector3(0.4,0,0)
+		world.tick_fixture_search(search_duration,true)
+		check(not world.fixture_search_active() and int(state.get("fuel",0))==0,"moving interrupts search without granting items")
+		world.player.global_position=before_search
+		world.collect_loot(world.player,"local")
+		world.tick_fixture_search(search_duration,true)
+		check(not world.fixture_search_active() and int(state.get("fuel",0))==1,"completed desk search gives only saved remaining fuel")
 		check(int(state.xp)==xp_before and 0 not in world.survival.recovered_sites,"secondary cache alone cannot award site completion")
 		check(is_instance_valid(fixture) and world.local_interaction_target().get("kind")=="site_fixture","empty desk remains physically present")
 		check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("fuel",0))==1,"empty desk cannot duplicate loot")
@@ -845,7 +869,9 @@ func run() -> void:
 			var aimed_box: Dictionary=world.local_interaction_target()
 			check(aimed_box.get("kind")=="loot" and aimed_box.get("highlight")==box_fixture,"actual box ray resolves new finite cache")
 			var picked_box: String=world.collect_loot(world.player,"local")
-			check(picked_box.begins_with("+") and int(state.get("wood",0))==1,"additional box grants only saved remainder")
+			check(picked_box.begins_with("Vasculhando") and world.fixture_search_active() and world.search_duration<search_duration,"box search is shorter than desk search")
+			world.tick_fixture_search(world.search_duration,true)
+			check(not world.fixture_search_active() and int(state.get("wood",0))==1,"additional box grants only saved remainder")
 			check(int(state.xp)==xp_before and world.SITE_SUPPLIES.count_remaining(world.loot_crates,0)==1,"site completion waits for final remaining cache")
 			check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("wood",0))==1,"empty additional box cannot duplicate loot")
 	world.free()

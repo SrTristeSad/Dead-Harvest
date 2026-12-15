@@ -2080,6 +2080,7 @@ func toggle_vehicle(actor, id: String) -> String:
 	query.collision_mask=15
 	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return "Carro bloqueado"
 	# Reserve before deferred collision changes, including simultaneous requests.
+	if actor==player and actor.crouching: actor.reset_crouch()
 	chosen.set_meta("driver",id)
 	chosen.set_meta("audio_speed",0.0)
 	chosen.set_meta("audio_throttle",0.0)
@@ -3228,9 +3229,11 @@ func display_name(id: String) -> String:
 func competitor_node(id: String) -> Node3D:
 	return player if id == "local" else remote_players.get(id)
 
-func clear_shot(source: Node3D, target: Node3D) -> bool:
+func clear_shot(source: Node3D, target: Node3D, sight: bool=false) -> bool:
 	if not is_instance_valid(source) or not is_instance_valid(target) or target.is_queued_for_deletion(): return false
 	var endpoint := combat_aim(target)
+	if sight and target==player and is_instance_valid(player.camera) and not is_instance_valid(player.car):
+		endpoint=player.camera.global_position
 	var q := PhysicsRayQueryParameters3D.create(source.global_position+Vector3(0,0.45,0),endpoint,1 | 4 | 8,[source.get_rid()])
 	var result := get_world_3d().direct_space_state.intersect_ray(q)
 	return result.is_empty() or result.get("collider") == target
@@ -3380,6 +3383,7 @@ func refresh_cover_exclusion() -> void:
 
 func combat_aim(target: Node3D) -> Vector3:
 	if target in build_pieces: return target.global_position+Vector3(0,1.35,0)
+	if target==player and player.crouching: return target.global_position+Vector3(0,PLAYER.MOVEMENT.CROUCH_OFFSET,0)
 	return target.global_position
 
 

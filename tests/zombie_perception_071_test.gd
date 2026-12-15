@@ -517,7 +517,7 @@ func run() -> void:
 	check(world.player.set_crawling(false) and not world.player.crawl_rig.visible,"standing outside bed hides crawl arms")
 	# Walk-in wardrobes use real shell, overlapping leaves and ordinary collision.
 	var wardrobe=preload("res://game/site_wardrobe.gd")
-	var cabinet: Node3D=wardrobe.attach(world,Vector3(-32,0,-22))
+	var cabinet: Node3D=wardrobe.attach(world,world,Vector3(-32,0,-22))
 	var cabinet_center: Vector3=cabinet.get_parent().global_position
 	world.player.position=cabinet_center+Vector3(0,0.9,2.4)
 	mob.position=cabinet_center+Vector3(0,0.9,5)

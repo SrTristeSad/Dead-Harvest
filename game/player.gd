@@ -194,7 +194,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif world.rules.survival_mode and is_instance_valid(world.inventory): world.inventory.switch_hand()
 			KEY_Z:
 				if build_mode: build_level=maxi(0,build_level-1)
-				elif world.rules.survival_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: crawl_requested=not crawl_requested
+				elif world.rules.survival_mode and not is_instance_valid(car) and not world.client_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: crawl_requested=not crawl_requested
 			KEY_X:
 				if build_mode: build_level=mini(BUILD.MAX_LEVEL,build_level+1)
 			KEY_3: world.choose_evolution(0)

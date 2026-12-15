@@ -3,6 +3,7 @@ const INTERIORS = preload("res://game/site_interiors.gd")
 const SITES = preload("res://game/settlement.gd")
 const TERRAIN = preload("res://game/terrain.gd")
 const ATMOSPHERE=preload("res://game/site_atmosphere.gd")
+const STOCK=preload("res://game/fixture_stock.gd")
 
 func _initialize() -> void:
 	var room := Rect2(-2.75,-2.35,5.5,4.7)
@@ -56,5 +57,24 @@ func _initialize() -> void:
 		assert(art.get_meta("trace_count")==marks.size() and local_parent.get_child_count()==1)
 		assert(local_parent.find_children("*","CollisionShape3D",true,false).is_empty())
 		local_parent.free()
-	print("Site interiors and deterministic abandonment traces checks passed")
+	# Physical stock is a finite representation, not a second inventory.
+	for id in range(13):
+		for cache in SITES.cache_plan(id,8):
+			if not cache.has("fixture"): continue
+			var groups: Array[Dictionary]=STOCK.plan(cache.loot)
+			assert(groups==STOCK.plan(cache.loot) and groups.size()<=STOCK.MAX_PROPS)
+			var represented: Dictionary={}
+			for group in groups:
+				assert(int(group.amount)>0)
+				represented[group.kind]=int(represented.get(group.kind,0))+int(group.amount)
+			assert(represented==cache.loot)
+	assert(STOCK.plan({}).is_empty())
+	assert(STOCK.plan({"wood":3,"food":2}).size()==5)
+	assert(STOCK.plan({"food":2}).size()==2)
+	assert(STOCK.plan({"food":99999}).size()==STOCK.MAX_PROPS)
+	for asset in STOCK.ASSETS:
+		for index in range(STOCK.MAX_PROPS):
+			var slot: Dictionary=STOCK.slot(asset,index)
+			assert(slot.at.is_finite() and slot.fit.is_finite() and slot.fit.x>0.0 and slot.fit.y>0.0 and slot.fit.z>0.0)
+	print("Site interiors, deterministic abandonment traces and bounded fixture stock checks passed")
 	quit()

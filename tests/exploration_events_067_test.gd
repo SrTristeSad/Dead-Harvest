@@ -5,6 +5,9 @@ const NOTES=preload("res://game/site_notes.gd")
 const AIM=preload("res://game/interaction_target.gd")
 
 func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
 	var sites: Array[Dictionary]=[]
 	for i in range(6):
 		sites.append({"id":i,"at":Vector3(40+i*25,0,0)})
@@ -65,7 +68,7 @@ func _initialize() -> void:
 	wall_note.position=Vector3(0,1.56,-2.36)
 	var eye:=Vector3(0,1.56,-1.0)
 	var mapped: Dictionary={0:wall_note}
-	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye,3.0,AIM.segment_distance).node==wall_note)
+	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye,3.0,AIM.segment_distance).get("node")==wall_note)
 	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye,1.0,AIM.segment_distance).is_empty())
 	assert(NOTES.aimed(mapped,eye,Vector3.BACK,eye,3.0,AIM.segment_distance).is_empty())
 	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye+Vector3(0,0,5),3.0,AIM.segment_distance).is_empty())

@@ -925,11 +925,24 @@ func run() -> void:
 		world.set_fixture_open(fixture,true)
 		check(desk_motion.transitions==before_redundant_open,"repeated open request does not replay movement or audio")
 		check(world.loot_menu.rows.get_child_count()==1,"results display the saved fuel type")
+		var fuel_art: Node3D=desk_stock.props[0]
+		var original_fuel_mesh: Mesh= fuel_art.find_children("*","MeshInstance3D",true,false)[0].mesh
 		world.loot_menu.request("fuel")
-		check(int(state.get("fuel",0))==0 and not world.loot_menu.pending.is_empty(),"UI request waits for authority tick")
+		check(int(state.get("fuel",0))==0 and not world.loot_menu.pending.is_empty() and not world.fixture_pickup_active(),"UI request waits for authority tick and cannot play an unconfirmed pickup")
 		world.loot_menu.tick()
 		check(not world.loot_results_open() and int(state.get("fuel",0))==1,"selected fuel transferred once and empty menu closed")
 		check(desk_motion.target==0.0,"exhausted loot window closes drawer")
+		check(world.fixture_pickup_active(),"confirmed transfer starts independent pickup effect")
+		if world.fixture_pickup_active():
+			var effect=world.pickup_effect
+			check(effect.resource=="fuel" and effect.receipt=={"fuel":1} and effect.get_parent()==world.player.camera,"pickup represents only confirmed receipt")
+			check(effect.art.get_child(0).mesh==original_fuel_mesh and effect.find_children("*","CollisionShape3D",true,false).is_empty(),"snapshot reuses real stock mesh without collider")
+			check(effect.art.position.is_equal_approx(effect.source_at) and effect.elapsed==0.0,"pickup begins at original resource position")
+			world.tick_fixture_pickup(world.FIXTURE_PICKUP.DURATION*0.60)
+			check(world.fixture_pickup_active() and effect.art.position.is_equal_approx(world.FIXTURE_PICKUP.HOLD),"object arrives beside first-person hand")
+			check(effect.hands.right_hand.visible and not effect.hands.left_hand.visible and not world.player.viewmodel.visible,"pickup uses one hand without overlapping weapon")
+			world.tick_fixture_pickup(world.FIXTURE_PICKUP.DURATION)
+			check(not world.fixture_pickup_active() and effect.is_queued_for_deletion() and int(state.get("fuel",0))==1,"finishing visual never grants additional fuel")
 		check(desk_stock.payload.is_empty() and desk_stock.props.is_empty() and desk_stock.props_root.get_child_count()==0,"empty desk has no remaining physical supplies")
 		if fixture.has_meta("fixture_stock_decoration"): check(not fixture.get_meta("fixture_stock_decoration").visible,"empty desk never regrows a static fuel can")
 		desk_motion.advance(0.5)
@@ -989,17 +1002,21 @@ func run() -> void:
 			world.loot_menu.tick()
 			check(world.loot_results_open() and int(state.wood)==2 and int(state.food)==0 and mixed.get_meta("loot")=={"wood":2,"food":2},"taking one selected resource leaves other contents untouched")
 			check(carton.props.size()==4 and carton.payload==mixed.get_meta("loot"),"one collected resource removes one visual representative")
+			var wood_effect=world.pickup_effect
+			check(world.fixture_pickup_active() and wood_effect.receipt=={"wood":1},"partial transfer shows only the selected collected resource")
 			world.loot_menu.amount_mode.select(3)
 			world.loot_menu.exact.value=2
 			world.loot_menu.request("food")
 			world.loot_menu.tick()
 			check(int(state.food)==2 and mixed.get_meta("loot")=={"wood":2},"exact amount transfers only selected food")
 			check(carton.props.size()==2 and carton.payload=={"wood":2},"taking food removes its art without changing remaining wood")
+			check(world.fixture_pickup_active() and world.pickup_effect.receipt=={"food":2} and world.pickup_effect!=wood_effect and wood_effect.is_queued_for_deletion(),"rapid transfer replaces prior cosmetic effect without queuing more objects")
 			world.loot_menu.request("wood")
 			world.loot_menu.close()
 			check(world.loot_menu.pending.is_empty() and mixed.get_meta("loot")=={"wood":2},"closing clears pending transfer and preserves remaining contents")
 			check(carton.props.size()==2 and not carton.props_root.visible and carton.main.visible,"cancel closes carton without removing stock")
 			world.collect_loot(world.player,"local")
+			check(not world.fixture_pickup_active(),"starting a new search clears previous pickup visual")
 			world.tick_fixture_search(world.search_duration,true)
 			world.loot_menu.request("")
 			var previous_position: Vector3=world.player.global_position
@@ -1013,6 +1030,12 @@ func run() -> void:
 			world.loot_menu.tick()
 			check(not world.loot_results_open() and int(state.wood)==4 and mixed.is_queued_for_deletion(),"take all collects exact remainder and removes exhausted fixture payload")
 			check(carton.props.is_empty() and carton.payload.is_empty(),"complete collection removes all cosmetic stock")
+			check(world.fixture_pickup_active() and world.pickup_effect.receipt=={"wood":2},"final stack pickup survives emptied fixture and closed menu")
+			var pickup_before_move: Vector3=world.player.global_position
+			world.player.global_position+=Vector3(0.7,0,0)
+			world.tick_fixture_pickup(0.01)
+			check(not world.fixture_pickup_active() and int(state.wood)==4,"moving cancels presentation but preserves confirmed transfer")
+			world.player.global_position=pickup_before_move
 	# Test actual imported cabinet/fridge pivots after save recovery. The motion
 	# is transient and neither alters geometry ownership nor queues AI noise.
 	var tested_fixture_types: Array[String]=[]

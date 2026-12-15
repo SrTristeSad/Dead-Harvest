@@ -1379,8 +1379,8 @@ func make_player() -> void:
 	player.viewmodel=vm
 	add_child(player)
 	player.position=spawn
-func structure_sound(event: String, at: Vector3) -> void:
-	queue_environment_noise(at,ACTOR.PERCEPTION.environment_radius(event))
+func structure_sound(event: String, at: Vector3, attract: bool=true) -> void:
+	if attract: queue_environment_noise(at,ACTOR.PERCEPTION.environment_radius(event))
 	if is_instance_valid(structure_audio) and is_instance_valid(player):
 		structure_audio.emit_sound(event,at,player.global_position)
 

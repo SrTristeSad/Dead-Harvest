@@ -75,7 +75,7 @@ static func view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equi
 	var air: float=clampf(float(equipment.get("air",AQUATIC.MAX_AIR)),0.0,AQUATIC.MAX_AIR)
 	var show_air: bool=bool(equipment.get("underwater",false)) or bool(equipment.get("swimming",false)) or air<AQUATIC.MAX_AIR-0.01
 	var warning: String=status_lines(own,air,show_air,warnings(health_pct,food,water,armor_pct,tool_pct,used>=capacity))
-	return {"hp":hp,"max_hp":max_hp,"health_pct":health_pct,"food":food,"water":water,"xp":clampf(xp,0.0,100.0),"level":int(state.get("level",1)),"points":int(own.get("skill_points",0)),"armor":armor,"armor_left":armor_left,"armor_life":armor_life,"armor_pct":armor_pct,"tool_max":tool_max,"tool_left":tool_left,"tool_pct":tool_pct,"equipment":str(equipment.get("name","Mãos livres")),"detail":str(equipment.get("detail","")),"used":used,"capacity":capacity,"pack":CARRY.PACK_NAMES[CARRY.pack_tier(own)],"warning":warning,"air":ceili(air),"air_pct":meter_value(air,AQUATIC.MAX_AIR),"show_air":show_air}
+	return {"hp":hp,"max_hp":max_hp,"health_pct":health_pct,"food":food,"water":water,"xp":clampf(xp,0.0,100.0),"level":int(state.get("level",1)),"points":int(own.get("skill_points",0)),"armor":armor,"armor_left":armor_left,"armor_life":armor_life,"armor_pct":armor_pct,"tool_max":tool_max,"tool_left":tool_left,"tool_pct":tool_pct,"equipment":str(equipment.get("name","Mãos livres")),"detail":str(equipment.get("detail","")),"used":used,"capacity":capacity,"pack":CARRY.PACK_NAMES[CARRY.pack_tier(own)],"warning":warning,"air":ceili(air),"air_pct":meter_value(air,AQUATIC.MAX_AIR),"show_air":show_air,"vehicle":equipment.get("vehicle",{})}
 
 # The map's north is -Z and east is +X.
 static func heading(forward: Vector3,previous: float=0.0) -> float:
@@ -187,6 +187,20 @@ func draw_ring(item: Dictionary,at: Vector2) -> void:
 	if pct>0.0: draw_arc(at,17.0,-PI*0.5,-PI*0.5+TAU*pct/100.0,40,color,2.0,true)
 	draw_symbol(str(item.id),at,color)
 
+func draw_vehicle(vehicle: Dictionary) -> void:
+	var at:=Vector2(20,size.y-132)
+	var w: float=minf(230.0,maxf(130.0,size.x-220.0))
+	draw_rect(Rect2(at,Vector2(w,112)),INK)
+	caption(at+Vector2(12,19),"VEÍCULO",11,NORMAL)
+	caption(at+Vector2(12,49),"%d km/h" % int(vehicle.speed),25,NORMAL)
+	var fuel: float=clampf(float(vehicle.fuel),0.0,100.0)
+	var fuel_color: Color=CRITICAL if fuel<=10.0 else (LOW if fuel<=25.0 else NORMAL)
+	caption(at+Vector2(12,69),"Tanque %d%%" % ceili(fuel),12,fuel_color)
+	draw_rect(Rect2(at+Vector2(12,76),Vector2(w-24,4)),Color(0.78,0.82,0.78,0.25))
+	draw_rect(Rect2(at+Vector2(12,76),Vector2((w-24)*fuel/100.0,4)),fuel_color)
+	caption(at+Vector2(12,97),"Carga %d/%d" % [vehicle.cargo,vehicle.capacity],12,LOW if int(vehicle.cargo)>=int(vehicle.capacity) else NORMAL)
+	if bool(vehicle.lights): caption(at+Vector2(w-60,19),"FARÓIS",10,NORMAL)
+
 func _draw() -> void:
 	if last_view.is_empty(): return
 	if compass_visible: draw_compass()
@@ -196,6 +210,11 @@ func _draw() -> void:
 		var col: int=i%4
 		var row: int=floori(float(i)/4.0)
 		draw_ring(rings[i],Vector2(size.x-20.0-(3-col)*42.0-18.0,size.y-24.0-row*42.0-18.0))
+	var vehicle: Dictionary=last_view.get("vehicle",{})
+	if not vehicle.is_empty():
+		draw_vehicle(vehicle)
+		caption(Vector2(20,size.y-8),"Botão direito: sair",11,NORMAL)
+		return
 	var equipment: String=str(last_view.equipment)
 	var detail: String=str(last_view.detail)
 	var width: float=minf(350.0,maxf(100.0,size.x*0.5-230.0))

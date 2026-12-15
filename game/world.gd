@@ -354,6 +354,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 const LOOT = preload("res://game/loot.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const FIXTURE_MOTION=preload("res://game/fixture_motion.gd")
+const FIXTURE_STOCK=preload("res://game/fixture_stock.gd")
 const SITE_NOTES = preload("res://game/site_notes.gd")
 const SITE_LIGHTING = preload("res://game/site_lighting.gd")
 var indoor_environment: Environment
@@ -4340,7 +4341,10 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 		crate.set_meta(SITE_SUPPLIES.FIXTURE_META,int(fixture.get_meta("site_fixture_index")))
 		crate.set_meta("site_fixture_body",fixture)
 		fixture.set_meta("site_fixture_cache",crate)
-		# The furniture already exists. This is only the authoritative payload.
+		# The crate remains data-only; any cosmetic stock belongs to the fixture.
+		if not network.dedicated:
+			var stock=FIXTURE_STOCK.ensure(fixture)
+			if is_instance_valid(stock): stock.sync(crate.get_meta("loot",{}))
 		return crate
 	if not network.dedicated:
 		if loose_drop(crate):
@@ -4372,6 +4376,12 @@ func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: boo
 # The visual is derived from the sanitized loot payload, including after restore.
 func refresh_loot_vest(crate: Node3D) -> void:
 	if network.dedicated: return
+	var fixture: StaticBody3D=SITE_SUPPLIES.linked_body(crate)
+	if is_instance_valid(fixture):
+		if interaction_highlight.focused==fixture: interaction_highlight.clear()
+		var stock=FIXTURE_STOCK.ensure(fixture)
+		if is_instance_valid(stock): stock.sync(crate.get_meta("loot",{}))
+		return
 	if interaction_highlight.focused==crate: interaction_highlight.clear()
 	if loose_drop(crate):
 		refresh_loose_drop(crate)
@@ -4396,6 +4406,8 @@ func discard_loot(crate: Node3D) -> void:
 	if interaction_highlight.focused==crate or (is_instance_valid(fixture) and interaction_highlight.focused==fixture): interaction_highlight.clear()
 	if is_instance_valid(fixture) and fixture.has_meta("site_fixture_cache") and fixture.get_meta("site_fixture_cache")==crate:
 		fixture.remove_meta("site_fixture_cache")
+		var stock=FIXTURE_STOCK.for_fixture(fixture)
+		if is_instance_valid(stock): stock.sync({})
 	loot_crates.erase(crate)
 	if is_instance_valid(crate):
 		crate.hide()
@@ -4488,6 +4500,8 @@ func fixture_search_allowed() -> bool:
 # Opening and closing are presentation transitions only. The original
 # collider and finite cache remain the sole interaction authority.
 func set_fixture_open(fixture: StaticBody3D,value: bool) -> void:
+	var stock=FIXTURE_STOCK.for_fixture(fixture)
+	if is_instance_valid(stock): stock.set_open(value)
 	var motion=FIXTURE_MOTION.for_fixture(fixture)
 	if not is_instance_valid(motion) or not motion.set_open(value): return
 	var cue: String=STRUCTURE_AUDIO.fixture_event(motion.asset,value)

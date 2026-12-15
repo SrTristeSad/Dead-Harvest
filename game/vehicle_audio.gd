@@ -4,6 +4,7 @@ const ENGINE = preload("res://assets/sounds/vehicle_engine.wav")
 const ROLL = preload("res://assets/sounds/vehicle_roll.wav")
 const START = preload("res://assets/sounds/vehicle_start.wav")
 const ENGINE_PITCH := [1.0, 1.10, 0.82]
+const TRANSMISSION = preload("res://game/vehicle_survival.gd")
 var engine: AudioStreamPlayer3D
 var roll: AudioStreamPlayer3D
 var starter: AudioStreamPlayer3D
@@ -13,10 +14,13 @@ var engine_level := 0.0
 var roll_level := 0.0
 
 # Use actual movement for tire sound, and effective throttle for the engine.
-static func targets(speed: float, throttle: float, running: bool, kind: int) -> Vector3:
+static func targets(speed: float, throttle: float, running: bool, kind: int,rpm: float=-1.0) -> Vector3:
 	var motion := clampf(absf(speed)/13.0,0.0,1.0)
 	var load := clampf(absf(throttle),0.0,1.0)
 	var pitch := float(ENGINE_PITCH[clampi(kind,0,ENGINE_PITCH.size()-1)])*(0.82+0.60*motion+0.28*load)
+	if rpm>=0.0:
+		var engine_fraction: float=clampf((rpm-TRANSMISSION.IDLE_RPM)/(TRANSMISSION.REDLINE_RPM-TRANSMISSION.IDLE_RPM),0.0,1.0)
+		pitch=float(ENGINE_PITCH[clampi(kind,0,ENGINE_PITCH.size()-1)])*(0.82+1.03*engine_fraction)
 	return Vector3((0.18+0.21*load+0.12*motion) if running else 0.0,0.22*motion,pitch)
 
 func make_player(source: AudioStreamWAV, looped: bool) -> AudioStreamPlayer3D:
@@ -64,7 +68,9 @@ func update_ride(dt: float, car: Node3D, running: bool) -> void:
 		vehicle_id=car.get_instance_id()
 	global_position=car.global_position+Vector3(0,0.65,0)
 	var kind := int(car.get_meta("car_index",0))
-	var desired := targets(float(car.get_meta("audio_speed",0.0)),float(car.get_meta("audio_throttle",0.0)),running,kind)
+	var transmission: Dictionary=car.get_meta("transmission",{})
+	var rpm: float=float(transmission.get("rpm",-1.0))
+	var desired := targets(float(car.get_meta("audio_speed",0.0)),float(car.get_meta("audio_throttle",0.0)),running,kind,rpm)
 	if running and not was_running:
 		starter.volume_db=-12.0
 		starter.pitch_scale=float(ENGINE_PITCH[clampi(kind,0,ENGINE_PITCH.size()-1)])

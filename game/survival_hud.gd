@@ -5,6 +5,7 @@ const PROTECTION = preload("res://game/protection.gd")
 const AQUATIC = preload("res://game/aquatic_movement.gd")
 const WOUNDS = preload("res://game/wounds.gd")
 const ILLNESS = preload("res://game/illness.gd")
+const TRANSMISSION = preload("res://game/vehicle_survival.gd")
 const LOW_THRESHOLD: float=25.0
 const DANGER_THRESHOLD: float=10.0
 const COLORS := {"health":Color("84c895"),"food":Color("e1b66e"),"water":Color("77b9dd"),"xp":Color("b4a5e0"),"armor":Color("a9b7c2"),"tool":Color("a6c3a6"),"air":Color("8ad5dc")}
@@ -271,26 +272,31 @@ func dial(at: Vector2,r: float,value: float,maximum: float,steps: int,tint: Colo
 	draw_circle(at,3.0,NORMAL)
 
 func draw_vehicle(vehicle: Dictionary) -> void:
-	var r: float=clampf(size.x*0.072,36.0,74.0)
+	var r: float=clampf(minf(size.x*0.10,size.y*0.15),28.0,74.0)
 	var center:=Vector2(size.x*0.5,size.y-r-26.0)
 	var small: float=r*0.73
 	var fuel_at:=center+Vector2(-r-small-12,8)
+	var rpm_at:=center+Vector2(r+small+12,8)
 	var speed: int=maxi(0,int(vehicle.get("speed",0)))
 	var fuel: float=clampf(float(vehicle.get("fuel",0.0)),0.0,100.0)
+	var rpm: float=clampf(float(vehicle.get("rpm",0.0)),0.0,TRANSMISSION.REDLINE_RPM)
 	var fuel_color: Color=CRITICAL if fuel<=10.0 else (LOW if fuel<=25.0 else NORMAL)
-	dial(center,r,float(speed),60.0,12,Color("e38b66"),true)
+	var rpm_color: Color=CRITICAL if rpm>=TRANSMISSION.REDLINE_RPM*0.90 else Color("e38b66")
+	dial(center,r,float(speed),60.0,12,Color("e38b66"),r>=46.0)
+	caption(center+Vector2(0,-r*0.24),str(vehicle.get("gear","N")),roundi(r*0.24),LOW,-1,true)
 	caption(center+Vector2(0,r*0.49),"%03d" % speed,roundi(r*0.35),NORMAL,-1,true)
 	caption(center+Vector2(0,r*0.74),"km/h",11,NORMAL,-1,true)
 	dial(fuel_at,small,fuel,100.0,8,fuel_color,false)
-	caption(fuel_at+Vector2(0,small*0.48),"%d%%" % ceili(fuel),14,fuel_color,-1,true)
+	caption(fuel_at+Vector2(0,small*0.48),"%d%%" % ceili(fuel),12,fuel_color,-1,true)
 	caption(Vector2(fuel_at.x,size.y-17),"COMBUSTÍVEL",10,NORMAL,-1,true)
-	var status_x: float=center.x+r+18.0
-	var status_width: float=maxf(0.0,size.x-status_x-8.0)
-	if status_width>50.0:
-		caption(Vector2(status_x,center.y-14),"FARÓIS",11,Color("84c895") if bool(vehicle.get("lights",false)) else NORMAL,status_width)
-		caption(Vector2(status_x,center.y+2),"Ligados" if bool(vehicle.get("lights",false)) else "Desligados",12,NORMAL,status_width)
-		var warning: String=vehicle_warning(fuel)
-		if not warning.is_empty(): caption(Vector2(status_x,center.y+22),warning,11,fuel_color,status_width)
+	dial(rpm_at,small,rpm/1000.0,TRANSMISSION.REDLINE_RPM/1000.0,12,rpm_color,small>=42.0)
+	draw_arc(rpm_at,small-3.0,dial_angle(0.90),dial_angle(1.0),12,CRITICAL,2.0,true)
+	caption(rpm_at+Vector2(0,small*0.48),"%.1f" % (rpm/1000.0),12,rpm_color,-1,true)
+	caption(Vector2(rpm_at.x,size.y-17),"RPM ×1000",10,NORMAL,-1,true)
+	var warning: String=vehicle_warning(fuel)
+	var status: String="Faróis ligados" if bool(vehicle.get("lights",false)) else "Faróis desligados"
+	if not warning.is_empty(): status+="  •  "+warning
+	caption(center+Vector2(0,-r-12),status,12,fuel_color if not warning.is_empty() else NORMAL,-1,true)
 	caption(Vector2(center.x,size.y-9),"C: "+str(vehicle.get("mode_name","Câmera"))+"  |  Botão direito: sair",10,NORMAL,-1,true)
 
 func _draw() -> void:

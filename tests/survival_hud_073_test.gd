@@ -1,6 +1,8 @@
 extends SceneTree
 const HUD = preload("res://game/survival_hud.gd")
 const PLAYER = preload("res://game/player.gd")
+const TRANSMISSION = preload("res://game/vehicle_survival.gd")
+const AUDIO = preload("res://game/vehicle_audio.gd")
 var checks: int=0
 var failures: int=0
 func check(ok: bool,label: String) -> void:
@@ -93,7 +95,24 @@ func run() -> void:
 	check(PLAYER.drive_camera_offset(2,dimensions).z<PLAYER.drive_camera_offset(0,dimensions).z,"hood further forward than driver view")
 	check(HUD.dial_angle(-1.0)==HUD.dial_angle(0.0) and HUD.dial_angle(2.0)==HUD.dial_angle(1.0),"analog needle clamped to dial")
 	check(HUD.vehicle_warning(0.0)=="Sem combustível" and HUD.vehicle_warning(10.0)=="Combustível crítico" and HUD.vehicle_warning(20.0)=="Combustível baixo" and HUD.vehicle_warning(26.0).is_empty(),"fuel warning thresholds")
-	var vehicle: Dictionary={"speed":42,"fuel":64.0,"lights":true,"mode":0,"mode_name":"Primeira pessoa"}
+	var idle: Dictionary=TRANSMISSION.transmission_step({},0.0,0.0,true,1.0)
+	check(idle.gear==0 and idle.rpm==TRANSMISSION.IDLE_RPM,"engine idle in neutral")
+	var first: Dictionary=TRANSMISSION.transmission_step(idle,3.3,1.0,true,1.0)
+	var second: Dictionary=TRANSMISSION.transmission_step(first,3.7,1.0,true,1.0)
+	check(first.gear==1 and second.gear==2 and second.rpm<first.rpm,"upshift reduces RPM")
+	var holding: Dictionary=TRANSMISSION.transmission_step(second,3.3,1.0,true,1.0)
+	check(holding.gear==2,"gear hysteresis avoids hunting")
+	var downshift: Dictionary=TRANSMISSION.transmission_step(holding,2.5,1.0,true,1.0)
+	check(downshift.gear==1,"automatic downshift")
+	var braking: Dictionary=TRANSMISSION.transmission_step(downshift,1.5,-1.0,true,1.0)
+	var reverse: Dictionary=TRANSMISSION.transmission_step(braking,0.0,-1.0,true,1.0)
+	check(braking.gear==1 and reverse.gear==-1 and TRANSMISSION.gear_label(-1)=="R","reverse engages only near stop")
+	var top: Dictionary=TRANSMISSION.transmission_step(first,13.0,1.0,true,1.0)
+	check(top.gear==4 and top.rpm<=TRANSMISSION.REDLINE_RPM,"four gears bounded RPM")
+	var empty: Dictionary=TRANSMISSION.transmission_step(top,5.0,0.0,false,1.0)
+	check(empty.gear==0 and empty.rpm==0.0,"engine stops without fuel")
+	check(AUDIO.targets(3.3,1.0,true,0,float(first.rpm)).z>AUDIO.targets(3.7,1.0,true,0,float(second.rpm)).z,"engine pitch follows shift rather than just speed")
+	var vehicle: Dictionary={"speed":42,"fuel":64.0,"lights":true,"mode":0,"mode_name":"Primeira pessoa","gear":"4","rpm":roundi(float(top.rpm))}
 	panel.update_view(state,own,Vector2(100,100),60,{"vehicle":vehicle})
 	check(panel.last_view.vehicle==vehicle and not panel.last_view.vehicle.has("cargo"),"vehicle HUD no cargo")
 	check(panel.mirror_rect().get_center().x==panel.size.x*0.5,"central mirror placement")

@@ -627,6 +627,7 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 	car.set_meta("cargo",{})
 	car.set_meta("steering",0.0)
 	car.set_meta("speed",0.0)
+	car.set_meta("transmission",VEHICLE_SURVIVAL.transmission_reset())
 	car.set_meta("size",size)
 	car.set_meta("wheel_spin",0.0)
 	var parked:=collider(car,Vector3(0,size.y/2,0),size)
@@ -2217,6 +2218,9 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	car.set_meta("speed",actor.drive_speed)
 	car.set_meta("audio_speed",Vector2(actor.global_position.x-old_pos.x,actor.global_position.z-old_pos.z).length()/maxf(dt,0.001))
 	car.set_meta("audio_throttle",throttle)
+	var running: bool=not rules.survival_mode or float(car.get_meta("fuel",0.0))>0.0
+	var transmission: Dictionary=VEHICLE_SURVIVAL.transmission_step(car.get_meta("transmission",{}),distance/maxf(dt,0.001),throttle,running,dt)
+	car.set_meta("transmission",transmission)
 
 func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float) -> void:
 	if client_mode or speed_value<RUNOVER_SPEED or rules.living(driver_id).is_empty(): return
@@ -2261,6 +2265,7 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 	car.set_meta("speed",0.0)
 	car.set_meta("audio_speed",0.0)
 	car.set_meta("audio_throttle",0.0)
+	car.set_meta("transmission",VEHICLE_SURVIVAL.transmission_reset())
 	set_vehicle_wheels(car,float(car.get_meta("wheel_spin",0.0)),0.0)
 	parked.set_deferred("collision_layer",1)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
@@ -2321,6 +2326,7 @@ func toggle_vehicle(actor, id: String) -> String:
 	chosen.set_meta("driver",id)
 	chosen.set_meta("audio_speed",0.0)
 	chosen.set_meta("audio_throttle",0.0)
+	chosen.set_meta("transmission",VEHICLE_SURVIVAL.transmission_step({},0.0,0.0,not rules.survival_mode or float(chosen.get_meta("fuel",0.0))>0.0,0.0))
 	parked.set_deferred("collision_layer",0)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
 	body.set_deferred("shape",driving_shape)
@@ -3469,7 +3475,9 @@ func refresh() -> void:
 				equipment={"name":"Mergulho" if player.aquatic.underwater else "Natação","detail":"Ctrl: descer • Espaço: subir"}
 			if player.crawling and not player.swimming: equipment={"name":"Rastejando","detail":"Z: levantar"}
 			if is_instance_valid(player.car):
-				equipment.vehicle={"speed":roundi(absf(player.drive_speed)*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":NIGHT_LIGHT.headlights_on(daylight_elapsed,true),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode]}
+				var transmission: Dictionary=player.car.get_meta("transmission",{})
+				var actual_speed: float=float(player.car.get_meta("audio_speed",absf(player.drive_speed))) if not client_mode else absf(player.drive_speed)
+				equipment.vehicle={"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":NIGHT_LIGHT.headlights_on(daylight_elapsed,true),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0)))}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming

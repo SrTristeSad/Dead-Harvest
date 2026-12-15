@@ -558,7 +558,9 @@ func run() -> void:
 		var site_door=world.survival.settlement.doors[site_door_id]
 		check(site_door.open and site_door.leaves.size()==2,"entry has two open leaves")
 		var door_open_position: Vector3=site_door.leaves[0].global_position
-		check(site_door.toggle()=="Porta fechada","free generated entry can close")
+		check(site_door.toggle()=="Fechando: Porta" and site_door.moving,"free generated entry begins closing")
+		for step in range(12): site_door.tick_motion(0.05)
+		check(not site_door.moving and not site_door.open,"generated entry completes physical closing")
 		check(not site_door.open and site_door.leaves[0].global_position.distance_to(door_open_position)>0.3,"door collision moves with leaf")
 		check(site_door.nav_rects().size()==2,"entry contributes door navigation obstacles")
 		check(site_door.hit(9) and site_door.hp==63,"partial door damage recorded before save")

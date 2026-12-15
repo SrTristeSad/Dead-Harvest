@@ -22,6 +22,7 @@ const RETICLE = preload("res://game/reticle.gd")
 var reticle
 const COMBAT_FX = preload("res://game/combat_fx.gd")
 const AMBIENT_AUDIO = preload("res://game/ambient_audio.gd")
+const FOOTSTEPS=preload("res://game/footstep_surface.gd")
 var ambient_audio
 const ZOMBIE_AUDIO = preload("res://game/zombie_audio.gd")
 var zombie_audio
@@ -760,6 +761,7 @@ func make_world() -> void:
 	terrain.generate(map_seed,false)
 	var ground := StaticBody3D.new()
 	ground.name="NaturalTerrain"
+	ground.set_meta("natural_footstep_ground",true)
 	add_child(ground)
 	var ground_mesh := MeshInstance3D.new()
 	ground_mesh.mesh=terrain.make_mesh()
@@ -856,6 +858,7 @@ func make_rural_bridge() -> void:
 	var bridge: Dictionary=terrain.bridge
 	var root := StaticBody3D.new()
 	root.name="RuralBridge"
+	root.set_meta("step_surface","wood")
 	add_child(root)
 	var deck := MeshInstance3D.new()
 	deck.mesh=RURAL_BRIDGE.deck_mesh(bridge)
@@ -1141,7 +1144,6 @@ func _process(dt: float) -> void:
 	update_interior_view(dt)
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
 		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)),indoor_shelter)
-		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
 		if is_instance_valid(survival):
 			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)
 	if is_instance_valid(vehicle_audio):
@@ -1205,6 +1207,29 @@ func handheld_light_ready() -> bool:
 	if not rules.survival_mode or not is_instance_valid(player): return false
 	var blocked: bool=is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.build_mode or furniture_placement_active()
 	return PORTABLE_LIGHT.ready(rules.living("local"),player.held_resource,blocked)
+
+# Use the actual floor contact of the last completed character motion.
+# Only natural terrain receives the water/road/authored visual floor policy.
+func footstep_surface() -> String:
+	if not is_instance_valid(player): return "dirt"
+	var feet: Vector3=player.global_position-Vector3.UP*FOOTSTEPS.FOOT_OFFSET
+	var body: Object
+	for i in range(player.get_slide_collision_count()):
+		var contact: KinematicCollision3D=player.get_slide_collision(i)
+		if contact.get_normal().dot(Vector3.UP)<0.65: continue
+		body=contact.get_collider()
+		break
+	if not is_instance_valid(body):
+		var ray:=PhysicsRayQueryParameters3D.create(feet+Vector3.UP*0.20,feet-Vector3.UP*0.28,1,[player.get_rid()])
+		var hit: Dictionary=get_world_3d().direct_space_state.intersect_ray(ray)
+		body=hit.get("collider")
+	if is_instance_valid(body) and not body.get_meta("natural_footstep_ground",false): return FOOTSTEPS.classify(body,"dirt")
+	var wet: bool=terrain.movement_factor(player.global_position,FOOTSTEPS.FOOT_OFFSET)<0.95
+	var road: bool=rural_paths.near(Vector2(feet.x,feet.z),0.0)
+	var floor_kind: String=""
+	if is_instance_valid(survival):
+		floor_kind=FOOTSTEPS.site_floor(survival.settlement.sites,survival.settlement.planned_layout,feet)
+	return FOOTSTEPS.natural_surface(wet,road,floor_kind)
 
 func update_night_lights() -> void:
 	if not is_instance_valid(player): return
@@ -2450,6 +2475,8 @@ func toggle_car() -> void:
 func _physics_process(dt: float) -> void:
 	if not started or not is_instance_valid(player): return
 	update_rain(dt)
+	if is_instance_valid(ambient_audio):
+		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor() and not player.swimming,is_instance_valid(player.car),player.sprinting,false,player.posture(),footstep_surface)
 	if client_mode:
 		update_viewmodel(dt)
 		update_minimap(dt)

@@ -4,6 +4,7 @@ extends CanvasLayer
 const UI=preload("res://game/ui_identity.gd")
 const LOOT=preload("res://game/loot.gd")
 const CARRY=preload("res://game/carry_slots.gd")
+const ITEM_PRESENTATION=preload("res://game/item_presentation.gd")
 var world
 var opened: bool=false
 var target: Node3D
@@ -68,7 +69,11 @@ func setup(w) -> void:
 	exact.custom_minimum_size.x=90
 	options.add_child(exact)
 	exact.hide()
-	amount_mode.item_selected.connect(func(index: int): exact.visible=index==3)
+	amount_mode.item_selected.connect(func(index: int):
+		exact.visible=index==3
+		update_row_amounts()
+	)
+	exact.value_changed.connect(func(_value: float): update_row_amounts())
 	scroll=ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
@@ -174,20 +179,49 @@ func refresh_rows() -> void:
 		rows.add_child(card)
 		var line:=HBoxContainer.new()
 		card.add_child(line)
-		var name: String=LOOT.describe({key:payload[key]} if key=="equipment" else {key:1}).trim_prefix("1 ")
+		card.set_meta("loot_key",key)
+		card.set_meta("loot_count",count)
+		card.set_meta("loot_fit",fit)
+		var icon:=TextureRect.new()
+		icon.name="ItemIcon"
+		icon.texture=ITEM_PRESENTATION.texture(ITEM_PRESENTATION.icon_for(key,payload))
+		icon.custom_minimum_size=Vector2(42,42)
+		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		line.add_child(icon)
+		var name: String=ITEM_PRESENTATION.name_for(key,payload)
 		var details:=VBoxContainer.new()
 		details.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		line.add_child(details)
-		make_label(details,name.capitalize()+" ×"+str(count),16)
-		var capacity:=make_label(details,"Cabe no inventário: %d" % fit,13)
-		capacity.add_theme_color_override("font_color",UI.MUTED)
+		var item_name:=make_label(details,name+" ×"+str(count),16)
+		item_name.name="ItemName"
+		var capacity:=make_label(details,"Cabe no inventário: %d" % fit if fit>0 else "Sem espaço ou item incompatível",13)
+		capacity.name="ItemCapacity"
+		capacity.add_theme_color_override("font_color",UI.MUTED if fit>0 else Color("db9e87"))
 		var button:=Button.new()
-		button.text="Recolher"
+		button.name="TakeItem"
+		button.custom_minimum_size.x=118
 		button.disabled=fit<=0
 		line.add_child(button)
 		button.pressed.connect(request.bind(str(key)))
 		can_take=can_take or fit>0
 	take_all.disabled=not can_take
+	update_row_amounts()
+
+# Update quantities in place, not the row tree, as the controls change.
+func update_row_amounts() -> void:
+	if not is_instance_valid(rows): return
+	for card in rows.get_children():
+		var count: int=int(card.get_meta("loot_count",0))
+		var fit: int=int(card.get_meta("loot_fit",0))
+		var requested: int=amount_for(count,amount_mode.selected,int(exact.value))
+		var actual: int=mini(requested,fit)
+		var button: Button=card.find_child("TakeItem",true,false)
+		if not is_instance_valid(button): continue
+		button.text="Recolher %d" % actual if actual>0 else "Sem espaço"
+		button.tooltip_text="Cabe apenas %d de %d solicitadas" % [actual,requested] if actual<requested else "Recolher a quantidade selecionada"
+		button.disabled=actual<=0
 
 func request(key: String) -> void:
 	if not opened or not pending.is_empty() or not is_instance_valid(target): return

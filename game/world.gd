@@ -3465,6 +3465,10 @@ func refresh() -> void:
 			if player.swimming:
 				equipment={"name":"Mergulho" if player.aquatic.underwater else "Natação","detail":"Ctrl: descer • Espaço: subir"}
 			if player.crawling and not player.swimming: equipment={"name":"Rastejando","detail":"Z: levantar"}
+			if is_instance_valid(player.car):
+				var car_kind: int=int(player.car.get_meta("car_index",0))
+				var cargo: Dictionary=player.car.get_meta("cargo",{})
+				equipment.vehicle={"speed":roundi(absf(player.drive_speed)*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"cargo":survival.furniture.total(cargo),"capacity":VEHICLE_SURVIVAL.capacity(car_kind),"lights":NIGHT_LIGHT.headlights_on(daylight_elapsed,true)}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming

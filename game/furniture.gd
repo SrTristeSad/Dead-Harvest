@@ -24,6 +24,8 @@ const UI = preload("res://game/ui_identity.gd")
 const STORAGE_CARD = preload("res://game/storage_card_button.gd")
 const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
+const STORAGE_FX=preload("res://game/storage_transfer_fx.gd")
+const ITEM_PRESENTATION=preload("res://game/item_presentation.gd")
 const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","furniture_rain_collector","furniture_water_station","furniture_water_tank","pipe_kit","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit"]
 const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","furniture_rain_collector":"Coletor de chuva","furniture_water_station":"Estação de tratamento","furniture_water_tank":"Reservatório de água","pipe_kit":"Kit de tubulação","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
 var survival
@@ -43,6 +45,8 @@ var capacity_bar: ProgressBar
 var deposit_resources_button: Button
 var withdraw_resources_button: Button
 var storage_notice: Label
+var storage_fx: STORAGE_FX
+var storage_target_name: String=""
 var storage_signature := ""
 var storage_session: int=0
 var selected_car: Node3D
@@ -886,6 +890,7 @@ func chest_access() -> bool:
 	return false
 
 func open_storage(vehicle: bool) -> void:
+	clear_storage_feedback()
 	storage_session+=1
 	survival.market_open=true
 	survival.active_shop="vehicle_storage" if vehicle else "storage"
@@ -911,7 +916,8 @@ func open_storage(vehicle: bool) -> void:
 	var header := HBoxContainer.new()
 	col.add_child(header)
 	var title := Label.new()
-	title.text="PORTA-MALAS" if vehicle else ("ESTANTE" if pieces[selected_chest].kind=="shelf" else "BAÚ")
+	storage_target_name="Porta-malas" if vehicle else ("Estante" if pieces[selected_chest].kind=="shelf" else "Baú")
+	title.text=storage_target_name.to_upper()
 	title.add_theme_font_size_override("font_size",24)
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -995,6 +1001,10 @@ func open_storage(vehicle: bool) -> void:
 	storage_search.text_changed.connect(func(_value: String): update_ui())
 	storage_filter.item_selected.connect(func(_index: int): update_ui())
 	storage_sort.item_selected.connect(func(_index: int): update_ui())
+	storage_fx=STORAGE_FX.new()
+	storage_fx.name="StorageTransferFeedback"
+	bg.add_child(storage_fx)
+	storage_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	storage_signature=""
 	update_ui()
 
@@ -1024,13 +1034,8 @@ func make_storage_grid(parent: Control, heading: String, deposit: bool) -> GridC
 	return grid
 
 func card_icon(card: Dictionary) -> String:
-	if card.kind=="equipment":
-		if card.item.kind=="armor": return CARRY.PROTECTION.icon(int(card.item.tier))
-		return {"axe":"axe","pick":"tool","rod":"rod","gun":"weapon","armor":"armor"}.get(card.item.kind,"tool")
-	if str(card.get("key","")) in ["cloth","bandage","medkit"]: return str(card.key)
-	if str(card.get("key",""))=="hand_lantern": return "light"
-	if str(card.get("key","")).begins_with("part_"): return "axe" if str(card.key).contains("_axe_") else "tool"
-	return {"wood":"wood","stone":"stone","raw_iron":"stone","coal":"stone","raw_copper":"stone","iron":"metal","steel":"metal","copper":"metal","fuel":"fuel","ammo":"ammo","fish":"fish","raw_meat":"eat","hide":"chest","milk":"eat","water":"dirty_water","clean_water":"water","food":"eat","eggs":"eat","greens":"farm","carrot":"farm","tomato":"farm","saplings":"farm","seed_greens":"forage","seed_carrot":"forage","seed_tomato":"forage"}.get(card.get("key",""),"chest")
+	if card.kind=="equipment": return ITEM_PRESENTATION.equipment_icon(card.item)
+	return ITEM_PRESENTATION.resource_icon(str(card.get("key","")))
 
 func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: bool) -> void:
 	for child in grid.get_children():
@@ -1057,7 +1062,7 @@ func fill_storage_grid(grid: GridContainer, cards: Array[Dictionary], deposit: b
 			if card.kind=="reserve": prefix="Reserva | "
 			button.text=description
 			button.tooltip_text=prefix+description+"\nClique ou arraste para "+("guardar" if deposit else "retirar")
-			button.icon=load("res://assets/ui/%s.svg" % card_icon(card)) as Texture2D
+			button.icon=ITEM_PRESENTATION.texture(card_icon(card))
 			button.add_theme_constant_override("icon_max_width",22)
 		grid.add_child(button)
 	if cards.is_empty():
@@ -1105,6 +1110,33 @@ func update_ui() -> void:
 func visible_stock(cards: Array[Dictionary]) -> Array[Dictionary]:
 	return STORAGE_VIEW.filter_cards(cards,LABELS,storage_filter.selected,storage_search.text,storage_sort.selected)
 
+func clear_storage_feedback() -> void:
+	if is_instance_valid(storage_fx):
+		storage_fx.clear()
+		storage_fx.hide()
+		storage_fx.queue_free()
+	storage_fx=null
+
+func show_storage_transfer(deposit: bool,moved: int,card: Dictionary={},kinds: int=0) -> void:
+	if moved<=0: return
+	var origin_name: String="Mochila" if deposit else storage_target_name
+	var destination_name: String=storage_target_name if deposit else "Mochila"
+	var direction: String=origin_name+" → "+destination_name
+	var description: String=""
+	var icon_key: String="chest"
+	if card.is_empty():
+		description="%d unidade(s) · %d tipo(s)" % [moved,kinds]
+	else:
+		icon_key=card_icon(card)
+		description="%s ×%d" % [STORAGE_VIEW.title(card,LABELS),moved]
+	storage_notice.text=direction+"  |  "+description
+	if not is_instance_valid(storage_fx): return
+	var source: GridContainer=player_grid if deposit else storage_grid
+	var destination: GridContainer=storage_grid if deposit else player_grid
+	var from: Vector2=storage_fx.point_for(source,card,deposit)
+	var to: Vector2=storage_fx.point_for(destination,{},not deposit)
+	storage_fx.show_transfer(deposit,moved,icon_key,from,to,description)
+
 func move_resources(deposit: bool) -> void:
 	if not storage_access(): return
 	var vehicle: bool=survival.active_shop=="vehicle_storage"
@@ -1116,8 +1148,12 @@ func move_resources(deposit: bool) -> void:
 		for key in KEYS: keys.append(key)
 	else: keys=STORAGE_VIEW.resource_keys(visible_stock(stock_cards(stock)))
 	var result: Dictionary=transfer_resources(pack,stock,keys,deposit,capacity)
-	storage_notice.text="%d unidades transferidas • %d restantes na origem (dos tipos escolhidos)." % [result.moved,result.remaining]
-	if int(result.moved)>0 and is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
+	if int(result.moved)>0:
+		show_storage_transfer(deposit,int(result.moved),{},int(result.kinds))
+		storage_notice.text+="  |  %d restantes na origem" % int(result.remaining)
+		if is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
+	else:
+		storage_notice.text="Nenhum recurso transferido. %d restantes na origem." % int(result.remaining)
 	update_ui()
 	survival.world.refresh()
 
@@ -1172,8 +1208,11 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 		var amount: int=card_amount(int(card.count),transfer_amount.selected,int(exact_amount.value))
 		if deposit and card.kind=="resource": moved=deposit_slot(pack,stock,int(card.index),amount,capacity)
 		else: moved=transfer(pack,stock,str(card.key),amount,deposit,capacity)
-	storage_notice.text="%d unidade(s) transferida(s)." % moved if moved>0 else "Sem espaço ou item indisponível."
-	if moved>0 and is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
+	if moved>0:
+		show_storage_transfer(deposit,moved,card)
+		if is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
+	else:
+		storage_notice.text="Sem espaço ou item indisponível."
 	update_ui()
 	survival.world.refresh()
 

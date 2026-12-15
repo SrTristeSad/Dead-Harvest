@@ -4,6 +4,8 @@ extends Node3D
 var world
 var opening_width: float=2.0
 var door_height: float=2.12
+const MAX_HP: int=72
+var hp: int=MAX_HP
 var open: bool=true
 var leaves: Array[StaticBody3D]=[]
 var leaf_size: Vector3
@@ -36,10 +38,39 @@ func leaf_transform(index: int,amount: float) -> Transform3D:
 	return Transform3D(basis,hinge+basis*Vector3(-side*leaf_size.x/2.0,0,0))
 
 func apply_open(value: bool) -> void:
-	open=value
+	open=value or hp<=0
 	for i in range(leaves.size()):
-		leaves[i].transform=leaf_transform(i,1.0 if value else 0.0)
+		leaves[i].transform=leaf_transform(i,1.0 if open else 0.0)
+		leaves[i].visible=hp>0
+		leaves[i].collision_layer=1 if hp>0 else 0
 	world.navigation_dirty=true
+
+func attackable() -> bool:
+	return hp>0 and not open
+
+func hit(amount: int) -> bool:
+	if not attackable() or amount<=0: return false
+	hp=maxi(0,hp-amount)
+	if hp==0:
+		apply_open(true)
+		world.structure_sound("break",global_position+Vector3.UP)
+	else:
+		world.queue_environment_noise(global_position+Vector3.UP,8.0)
+	return true
+
+# Keep the legacy boolean representation for intact doors.
+func record() -> Variant:
+	return open if hp==MAX_HP else {"open":open,"hp":hp}
+
+static func valid_record(value: Variant) -> bool:
+	if value is bool: return true
+	if not value is Dictionary or not value.get("open") is bool or not value.get("hp") is int: return false
+	return value.hp>=0 and value.hp<=MAX_HP and (value.hp>0 or value.open)
+
+func restore(value: Variant) -> void:
+	if not valid_record(value): value=true
+	hp=int(value.hp) if value is Dictionary else MAX_HP
+	apply_open(bool(value.open) if value is Dictionary else bool(value))
 
 func sweep_clear() -> bool:
 	var shape := BoxShape3D.new()
@@ -61,6 +92,7 @@ func sweep_clear() -> bool:
 	return true
 
 func toggle() -> String:
+	if hp<=0: return "Porta destruída"
 	if not sweep_clear(): return "Porta bloqueada. Libere o espaço."
 	apply_open(not open)
 	world.structure_sound("gate_open" if open else "gate_close",global_position+Vector3.UP)
@@ -68,6 +100,7 @@ func toggle() -> String:
 
 func nav_rects() -> Array:
 	var result: Array=[]
+	if hp<=0: return result
 	for i in range(leaves.size()):
 		var transform: Transform3D=global_transform*leaf_transform(i,1.0 if open else 0.0)
 		var bounds: AABB=transform*AABB(-leaf_size/2.0,leaf_size)

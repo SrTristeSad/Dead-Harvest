@@ -483,6 +483,38 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	check(world.player.set_crawling(false) and world.player.posture()=="stand" and crawl_body.shape==world.walking_shape,"standing restored outside furniture")
+	# Raised beds use the original art but have a real unobstructed lower volume.
+	var bedroom:=Node3D.new()
+	world.add_child(bedroom)
+	bedroom.position=Vector3(-28,0,-22)
+	interiors.render_items(world,bedroom,[interiors.entry("bedSingle.glb",0.0,0.0,Vector3(1.35,0.8,2.15))])
+	var bed: StaticBody3D=bedroom.get_node("SiteFixture_0")
+	check(bed.get_meta("crawl_cover",false) and is_equal_approx(float(bed.get_meta("crawl_clearance",0.0)),interiors.BED_CLEARANCE),"raised original bed declares physical clearance")
+	check(bed.find_children("*","CollisionShape3D",false,false).size()==6,"bed deck, headboard and four supports are physical")
+	world.player.position=Vector3(-28,0.9,-22)
+	world.player.restore_posture("crawl")
+	await physics_frame
+	await physics_frame
+	low_query.transform=Transform3D(Basis.IDENTITY,world.player.global_position+Vector3(0,crawl_body.position.y+0.035,0))
+	check(world.get_world_3d().direct_space_state.intersect_shape(low_query,1).is_empty(),"crawl capsule fits beneath raised bed")
+	check(not world.player.set_crawling(false),"bed deck blocks standing")
+	var shape_before: Shape3D=crawl_body.shape
+	var camera_before: Vector3=world.player.camera.position
+	var position_before: Vector3=world.player.position
+	world.player.update_crawl_visual(0.25,0.0)
+	check(is_instance_valid(world.player.crawl_rig) and world.player.crawl_rig.visible,"crawl arms visible during low posture")
+	var phase_before: float=world.player.crawl_phase
+	var hand_before: Vector3=world.player.crawl_rig.right_hand.position
+	world.player.update_crawl_visual(0.25,1.0)
+	check(world.player.crawl_phase!=phase_before and world.player.crawl_rig.right_hand.position!=hand_before,"measured movement animates crawl hands")
+	phase_before=world.player.crawl_phase
+	world.player.update_crawl_visual(0.25,0.0)
+	check(world.player.crawl_phase==phase_before and world.player.crawl_effort==0.0,"stationary crawl animation stops advancing")
+	check(crawl_body.shape==shape_before and world.player.camera.position==camera_before and world.player.position==position_before,"cosmetic crawl pose does not alter physics or camera")
+	world.player.position=Vector3(-26,0.9,-22)
+	await physics_frame
+	await physics_frame
+	check(world.player.set_crawling(false) and not world.player.crawl_rig.visible,"standing outside bed hides crawl arms")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

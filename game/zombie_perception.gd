@@ -21,6 +21,10 @@ const ENVIRONMENT_NOISE := {
 	"rest_sit":1.5,"rest_stand":1.5,"light_click":1.0,"torch_ignite":2.0,"torch_extinguish":1.0,"refuel":3.0
 }
 const IMPACT_NOISE := {"wood":9.0,"stone":12.0,"ore":12.0,"coal":12.0,"copper":12.0,"vehicle":15.0,"flesh":4.0,"generic":6.0}
+const MACHINE_INTERVAL: float=0.8
+const GENERATOR_NOISE: float=14.0
+const VEHICLE_IDLE_NOISE: float=8.0
+const VEHICLE_MAX_NOISE: float=20.0
 const MAX_PENDING_NOISE := 24
 const NOISE_MERGE_DISTANCE := 0.65
 const HALF_FOV := {"common":65.0,"runner":65.0,"brute":55.0,"hunter":85.0,"boss":180.0}
@@ -91,3 +95,28 @@ static func enqueue_noise(inbox: Array[Dictionary],point: Vector3,radius: float)
 	if radius<=float(inbox[weakest].radius): return false
 	inbox[weakest]={"point":point,"radius":radius}
 	return true
+
+# Use the simulation's actual fuel and vehicle movement, never playback state.
+static func vehicle_noise(occupied: bool,fuel: float,speed: float,throttle: float) -> float:
+	if not occupied or not is_finite(fuel) or fuel<=0.0 or not is_finite(speed) or not is_finite(throttle): return 0.0
+	var load_factor: float=maxf(clampf(absf(speed)/13.0,0.0,1.0),clampf(absf(throttle),0.0,1.0)*0.65)
+	return lerpf(VEHICLE_IDLE_NOISE,VEHICLE_MAX_NOISE,load_factor)
+
+static func generator_noise(item: Dictionary) -> float:
+	if item.get("kind","")!="generator": return 0.0
+	var remaining: float=float(item.get("fuel_left",0.0))
+	return GENERATOR_NOISE if is_finite(remaining) and remaining>0.0 else 0.0
+
+# Sample active sources at bounded cadence. Emit above the machine's own
+# collider, leaving walls and doors to the existing hearing raycast.
+static func collect_machine_noise(inbox: Array[Dictionary],cars: Array,pieces: Array) -> void:
+	for car in cars:
+		if not is_instance_valid(car) or not car is Node3D or car.is_queued_for_deletion(): continue
+		var radius: float=vehicle_noise(not str(car.get_meta("driver","")).is_empty(),float(car.get_meta("fuel",0.0)),float(car.get_meta("audio_speed",0.0)),float(car.get_meta("audio_throttle",0.0)))
+		if radius>0.0:
+			var dimensions: Vector3=car.get_meta("size",Vector3(2.0,1.5,4.0))
+			enqueue_noise(inbox,car.global_position+Vector3.UP*maxf(0.5,dimensions.y),radius)
+	for item in pieces:
+		if not item is Dictionary: continue
+		var radius: float=generator_noise(item)
+		if radius>0.0: enqueue_noise(inbox,Vector3(item.get("at",Vector3.INF))+Vector3.UP*0.9,radius)

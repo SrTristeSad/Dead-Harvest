@@ -10,6 +10,10 @@ const COYOTE_TIME := 0.10
 const BUFFER_TIME := 0.12
 const SPRINT_MULTIPLIER := 1.35
 const AIM_MULTIPLIER := 0.72
+const CROUCH_MULTIPLIER := 0.48
+const STANDING_HEIGHT := 1.8
+const CROUCH_HEIGHT := 1.2
+const CROUCH_OFFSET := (CROUCH_HEIGHT-STANDING_HEIGHT)*0.5
 
 var jump_held: bool = false
 var buffer_left: float = 0.0
@@ -29,7 +33,8 @@ static func horizontal(current: Vector2, direction: Vector2, speed: float, groun
 		rate = GROUND_BRAKE if target.is_zero_approx() or current.dot(target) < 0.0 else GROUND_ACCEL
 	return current.move_toward(target, rate * maxf(dt, 0.0))
 
-static func pace(base: float, aim: float, sprint: bool) -> float:
+static func pace(base: float, aim: float, sprint: bool, crouching: bool=false) -> float:
+	if crouching: return base*CROUCH_MULTIPLIER*lerpf(1.0,AIM_MULTIPLIER,clampf(aim,0.0,1.0))
 	return base * (SPRINT_MULTIPLIER if sprint else lerpf(1.0, AIM_MULTIPLIER, clampf(aim, 0.0, 1.0)))
 
 func jump_requested(held: bool, grounded: bool, enabled: bool, dt: float) -> bool:

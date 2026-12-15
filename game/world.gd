@@ -2261,7 +2261,7 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		else: toggle_car()
 		return true
 	if kind=="site_door":
-		if float(target.distance)>BUILD.MAINTENANCE_REACH: message("Aproxime-se da porta")
+		if float(target.distance)>BUILD.MAINTENANCE_REACH: message("Aproxime-se: "+str(target.node.label))
 		else:
 			message(target.node.toggle())
 			refresh()
@@ -2563,7 +2563,7 @@ func refresh_interaction_hint() -> void:
 	if target.get("kind")=="site_door":
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:
 			highlight_candidate=target.node
-			interaction_hint.text="Porta | Botão direito: "+("fechar" if target.node.open else "abrir")
+			interaction_hint.text=str(target.node.label)+" | Botão direito: "+("fechar" if target.node.open else "abrir")
 			if target.node.hp<target.node.MAX_HP: interaction_hint.text+=" • Integridade %d%%" % ceili(float(target.node.hp)*100.0/float(target.node.MAX_HP))
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):

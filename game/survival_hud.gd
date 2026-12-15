@@ -51,6 +51,7 @@ func update_rearview(driver,dt: float) -> void:
 		mirror_camera.current=true
 		mirror_image=TextureRect.new()
 		mirror_image.name="RearviewGlass"
+		mirror_image.top_level=true # Ignore VBoxContainer layout; follow the HUD rectangle.
 		mirror_image.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		mirror_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		mirror_image.stretch_mode=TextureRect.STRETCH_SCALE
@@ -60,7 +61,7 @@ func update_rearview(driver,dt: float) -> void:
 	if mirror_viewport.world_3d!=driver.get_world_3d():
 		mirror_viewport.world_3d=driver.get_world_3d()
 	var rect: Rect2=mirror_rect()
-	mirror_image.position=rect.position
+	mirror_image.global_position=get_global_transform()*rect.position
 	mirror_image.size=rect.size
 	if not mirror_image.visible:
 		mirror_elapsed=1.0

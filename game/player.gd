@@ -88,10 +88,12 @@ static func next_drive_camera(mode: int) -> int:
 static func drive_camera_offset(mode: int,dimensions: Vector3) -> Vector3:
 	# Existing exterior models have no modeled cabin; put the eyes just above
 	# the opaque body and keep the analog instrumentation in the HUD.
-	match mode:
-		0: return Vector3(-dimensions.x*0.16,dimensions.y*0.5+0.12,-dimensions.z*0.16)
-		2: return Vector3(0,dimensions.y*0.5+0.06,-dimensions.z*0.46)
-		_: return Vector3(0,maxf(2.5,dimensions.y*1.5),maxf(5.3,dimensions.z*1.28))
+	if mode==0:
+		return Vector3(-dimensions.x*0.16,dimensions.y*0.5+0.12,-dimensions.z*0.16)
+	if mode==2:
+		return Vector3(0,dimensions.y*0.5+0.06,-dimensions.z*0.46)
+	return Vector3(0,maxf(2.5,dimensions.y*1.5),maxf(5.3,dimensions.z*1.28))
+
 var weapon_tween: Tween
 var vehicle_transition := false
 var pose_epoch := 0
@@ -402,15 +404,15 @@ func reset_driving_camera() -> void:
 
 func drive_camera(dt: float) -> void:
 	var dimensions: Vector3=car.get_meta("size",Vector3(1.9,1.5,4.0))
-	var offset: Vector3=drive_camera_offset(drive_camera_mode,dimensions)
+	var camera_offset: Vector3=drive_camera_offset(drive_camera_mode,dimensions)
 	if drive_camera_mode!=1:
-		camera.position=offset
+		camera.position=camera_offset
 		camera.rotation=Vector3.ZERO
 		drive_camera_snap=false
 		return
 	# Follow the vehicle from outside, retract against walls to avoid looking through them.
 	var focus := global_position+Vector3(0,0.95,0)
-	var desired := to_global(offset)
+	var desired := to_global(camera_offset)
 	var query := PhysicsRayQueryParameters3D.create(focus,desired,1,[get_rid()])
 	var parked: StaticBody3D=car.get_meta("parked_body")
 	query.exclude=[get_rid(),parked.get_rid()]

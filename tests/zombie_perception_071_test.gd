@@ -515,6 +515,55 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	check(world.player.set_crawling(false) and not world.player.crawl_rig.visible,"standing outside bed hides crawl arms")
+	# Walk-in wardrobes use real shell, overlapping leaves and ordinary collision.
+	var wardrobe=preload("res://game/site_wardrobe.gd")
+	var cabinet: Node3D=wardrobe.attach(world,Vector3(-32,0,-22))
+	var cabinet_center: Vector3=cabinet.get_parent().global_position
+	world.player.position=cabinet_center+Vector3(0,0.9,2.4)
+	mob.position=cabinet_center+Vector3(0,0.9,5)
+	mob.home=mob.position
+	await physics_frame
+	await physics_frame
+	check(not cabinet.open and cabinet.label=="Armário","new wardrobe starts closed with contextual identity")
+	check(cabinet.toggle()=="Armário aberto","wardrobe opens from outside")
+	await physics_frame
+	await physics_frame
+	var inside: Vector3=cabinet_center+Vector3(0,0.9,0)
+	var clearance:=PhysicsShapeQueryParameters3D.new()
+	clearance.shape=world.walking_shape
+	clearance.transform=Transform3D(Basis.IDENTITY,inside+Vector3.UP*0.035)
+	clearance.collision_mask=1
+	clearance.exclude=[world.player.get_rid()]
+	check(world.get_world_3d().direct_space_state.intersect_shape(clearance,1).is_empty(),"standing body fits inside wardrobe")
+	var walking_motion:=PhysicsShapeQueryParameters3D.new()
+	walking_motion.shape=world.walking_shape
+	walking_motion.transform=Transform3D(Basis.IDENTITY,cabinet_center+Vector3(0,0.935,2.0))
+	walking_motion.motion=Vector3(0,0,-2.0)
+	walking_motion.collision_mask=1
+	walking_motion.exclude=[world.player.get_rid()]
+	var fraction: PackedFloat32Array=world.get_world_3d().direct_space_state.cast_motion(walking_motion)
+	check(fraction.size()==2 and fraction[0]>0.99,"open wardrobe has a clear walk-in route")
+	world.player.position=inside
+	await physics_frame
+	await physics_frame
+	check(cabinet.toggle()=="Armário fechado","survivor can close the door from inside")
+	mob.position=cabinet_center+Vector3(0,0.9,1.55)
+	mob.home=mob.position
+	mob.rotation.y=PI
+	await physics_frame
+	await physics_frame
+	check(not world.clear_shot(mob,world.player,true),"closed overlapping wardrobe leaves block center sight")
+	check(not world.clear_shot(mob,world.player),"closed wardrobe blocks direct contact ray")
+	var cabinet_leaf: Node3D=world.pursuit_barrier(mob,inside,1.65)
+	check(is_instance_valid(cabinet_leaf) and cabinet_leaf.get_meta("site_door")==cabinet,"remembered target can lead infected to wardrobe front")
+	check(world.strike_barrier(mob,cabinet_leaf,2.0,27) and cabinet.hp==45,"wardrobe uses same physical barrier damage")
+	check(cabinet.record()=={"open":false,"hp":45},"wardrobe condition can be saved")
+	check(world.strike_barrier(mob,cabinet_leaf,2.0,45) and cabinet.hp==0,"infected can destroy hiding door")
+	await physics_frame
+	await physics_frame
+	check(world.clear_shot(mob,world.player,true),"destroyed wardrobe no longer conceals player")
+	cabinet.restore(false)
+	check(cabinet.hp==cabinet.MAX_HP and not cabinet.open,"legacy or missing wardrobe state restores intact closed door")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

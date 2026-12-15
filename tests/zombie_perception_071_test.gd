@@ -25,6 +25,13 @@ func run() -> void:
 	check(not PERCEPTION.within_sight(Vector3.ZERO,Vector3(10,0,2),0,18,"common"),"common narrower vision")
 	check(PERCEPTION.within_hearing(Vector3.ZERO,Vector3(0,0,9),8,"hunter"),"hunter better hearing")
 	check(not PERCEPTION.within_hearing(Vector3.ZERO,Vector3(0,0,9),8,"brute"),"brute shorter hearing")
+	check(PERCEPTION.movement_noise(Vector3.ZERO,true,true)==0.0,"standing still emits no footsteps")
+	check(PERCEPTION.movement_noise(Vector3(0,0,2),false,true)==0.0,"airborne motion emits no footsteps")
+	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,false)==PERCEPTION.WALK_NOISE,"ordinary walking noise")
+	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,true)==PERCEPTION.SPRINT_NOISE,"running louder than walking")
+	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,false,1.0)==PERCEPTION.AIM_NOISE,"aimed movement quieter")
+	check(PERCEPTION.movement_noise(Vector3(0,0,0.5),true,false)<PERCEPTION.WALK_NOISE,"slow movement reduces noise")
+	check(is_equal_approx(PERCEPTION.audible_radius(8.0,true),3.6) and PERCEPTION.audible_radius(8.0,false)==8.0,"wall dampens noise")
 	var nav := NAV.new()
 	nav.configure([Rect2(-2,-0.2,4,0.4)])
 	check(not nav.segment_clear(Vector3(0,1,-4),Vector3(0,1,4)),"solid window sill blocks straight movement")
@@ -65,6 +72,10 @@ func run() -> void:
 	check(not mob.seen_now and not is_instance_valid(mob.prey),"wall breaks sight")
 	check(mob.last_seen==known and mob.memory>0.0,"hidden player does not update known position")
 	check(not mob.attack_contact(world.player,20.0),"actual ray prevents contact through wall")
+	mob.memory=0.0
+	mob.chase_elapsed=0.0
+	check(not mob.hear_noise(Vector3(0,0.9,7),PERCEPTION.SPRINT_NOISE) and mob.memory==0.0,"solid wall muffles footsteps beyond reduced hearing radius")
+	check(mob.hear_noise(Vector3(0,0.9,3),PERCEPTION.WALK_NOISE),"unobstructed walking sound is heard")
 	mob.memory=0.0
 	mob.chase_elapsed=0.0
 	world.alert_zombies(Vector3(0,0.9,8),PERCEPTION.SHOT_NOISE)

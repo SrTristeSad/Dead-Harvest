@@ -17,7 +17,17 @@ func _initialize() -> void:
 	ranks=[1,0,1]
 	check(AUDIO.choose_voice(busy,ranks,2)==1,"break preempts chest")
 	check(AUDIO.choose_voice(busy,ranks,0)==-1,"chest cannot preempt")
-	check(AUDIO.STREAMS.size()==17 and AUDIO.STREAMS.has("stone_impact") and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
+	check(AUDIO.STREAMS.size()==23 and AUDIO.STREAMS.has("stone_impact") and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
+	for material in ["wood","stone","metal"]:
+		var strike: String=AUDIO.structural_event(material,false)
+		var collapse: String=AUDIO.structural_event(material,true)
+		check(strike==material+"_strike" and collapse==material+"_collapse","select correct material and phase: "+material)
+		check(AUDIO.STREAMS.has(strike) and AUDIO.STREAMS.has(collapse),"registered structural cues: "+material)
+		check(AUDIO.PRIORITY[collapse]>AUDIO.PRIORITY[strike] and AUDIO.RANGES[collapse]>AUDIO.RANGES[strike],"collapse takes precedence over small impacts: "+material)
+		check(AUDIO.PITCH[strike]!=AUDIO.PITCH[collapse],"phase-specific playback pitch: "+material)
+	check(AUDIO.PITCH.wood_strike!=AUDIO.PITCH.stone_strike and AUDIO.PITCH.stone_strike!=AUDIO.PITCH.metal_strike,"distinct strike pitch by material")
+	check(AUDIO.PITCH.wood_collapse!=AUDIO.PITCH.stone_collapse and AUDIO.PITCH.stone_collapse!=AUDIO.PITCH.metal_collapse,"distinct collapse pitch by material")
+	check(AUDIO.structural_event("unknown",false)=="repair" and AUDIO.structural_event("unknown",true)=="break","unknown material falls back to legacy cues")
 	check(AUDIO.craft_contact({"wood":4,"part_handle":1})=="craft_wood","woodwork contact sound")
 	check(AUDIO.craft_contact({"part_axe_steel":1,"part_handle_heavy":1})=="craft_metal","metal assembly contact sound")
 	for event in AUDIO.STREAMS:

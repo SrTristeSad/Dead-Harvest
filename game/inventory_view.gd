@@ -1,7 +1,6 @@
 extends CanvasLayer
 ## Local presentation only. All amounts come from the match snapshot.
 const UI = preload("res://game/ui_identity.gd")
-const SURVIVAL_STATUS = preload("res://game/survival_hud.gd")
 const RULES = preload("res://game/rules.gd")
 const BUILD = preload("res://game/build_layout.gd")
 const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
@@ -762,6 +761,8 @@ func update_view() -> void:
 	v.carry_selected=int(own.carry_selected)
 	v.backpack=bool(own.backpack)
 	v.backpack_tier=CARRY.pack_tier(own)
+	if opened and v.survival and is_instance_valid(world.survival) and is_instance_valid(world.survival_hud):
+		v.condition_status=str(world.survival_hud.last_view.get("warning",""))
 	if opened:
 		refresh_survivor_equipment(own)
 		if is_instance_valid(inventory_craft): inventory_craft.refresh()
@@ -794,10 +795,8 @@ func update_view() -> void:
 		details[key].text=str(amount)
 		resource_cards[key].modulate=Color.WHITE if amount>0 else Color(0.65,0.70,0.76)
 	details.equipment.text=v.equipment_status if v.survival else ""
-	if v.survival and is_instance_valid(world.survival) and is_instance_valid(world.survival_hud):
-		var status: Dictionary=world.survival_hud.last_view
-		var conditions: String=str(status.get("warning",""))
-		if not conditions.is_empty(): details.equipment.text+=("\n" if not details.equipment.text.is_empty() else "")+conditions
+	var conditions: String=str(v.get("condition_status",""))
+	if not conditions.is_empty(): details.equipment.text+=("\n" if not details.equipment.text.is_empty() else "")+conditions
 	details.hp.text="Vida %d/%d  |  Fome %d%%  |  Sede %d%%  |  Nível %d  |  XP %d" % [v.hp,v.max_hp,int(v.get("hunger",100)),int(v.get("thirst",100)),int(own.get("level",1)),int(own.get("xp",0))]
 	details.weapon.text=str(v.weapon)
 	details.ammo_status.text="Carregador %d/%d  |  Reserva %s%s" % [v.clip,v.capacity,"infinita" if v.legend else str(v.ammo),"  |  Recarga %d%%" % v.reload_pct if v.loading else ""]

@@ -17,7 +17,7 @@ func _initialize() -> void:
 	ranks=[1,0,1]
 	check(AUDIO.choose_voice(busy,ranks,2)==1,"break preempts chest")
 	check(AUDIO.choose_voice(busy,ranks,0)==-1,"chest cannot preempt")
-	check(AUDIO.STREAMS.size()==23 and AUDIO.STREAMS.has("stone_impact") and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
+	check(AUDIO.STREAMS.size()==29 and AUDIO.STREAMS.has("stone_impact") and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
 	for material in ["wood","stone","metal"]:
 		var strike: String=AUDIO.structural_event(material,false)
 		var collapse: String=AUDIO.structural_event(material,true)
@@ -28,6 +28,13 @@ func _initialize() -> void:
 	check(AUDIO.PITCH.wood_strike!=AUDIO.PITCH.stone_strike and AUDIO.PITCH.stone_strike!=AUDIO.PITCH.metal_strike,"distinct strike pitch by material")
 	check(AUDIO.PITCH.wood_collapse!=AUDIO.PITCH.stone_collapse and AUDIO.PITCH.stone_collapse!=AUDIO.PITCH.metal_collapse,"distinct collapse pitch by material")
 	check(AUDIO.structural_event("unknown",false)=="repair" and AUDIO.structural_event("unknown",true)=="break","unknown material falls back to legacy cues")
+	for asset in ["desk.glb","kitchenCabinet.glb","kitchenFridge.glb"]:
+		var opening: String=AUDIO.fixture_event(asset,true)
+		var closing: String=AUDIO.fixture_event(asset,false)
+		check(opening.ends_with("_open") and closing.ends_with("_close"),"fixture cue follows opening phase")
+		check(AUDIO.STREAMS.has(opening) and AUDIO.STREAMS.has(closing),"both fixture cues registered")
+		check(AUDIO.PRIORITY[opening]==0 and AUDIO.PRIORITY[closing]==0 and AUDIO.RANGES[opening]<=10.0,"quiet fixture audio shares low-priority bounded pool")
+	check(AUDIO.fixture_event("table.glb",true)=="" and AUDIO.fixture_event("unknown",false)=="","non-articulated furniture has no invented hinge sound")
 	check(AUDIO.craft_contact({"wood":4,"part_handle":1})=="craft_wood","woodwork contact sound")
 	check(AUDIO.craft_contact({"part_axe_steel":1,"part_handle_heavy":1})=="craft_metal","metal assembly contact sound")
 	for event in AUDIO.STREAMS:

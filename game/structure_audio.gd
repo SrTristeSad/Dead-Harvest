@@ -18,12 +18,13 @@ const STREAMS := {
 	"torch_ignite": preload("res://assets/sounds/structure_repair.wav"),
 	"torch_extinguish": preload("res://assets/sounds/structure_chest.wav"),
 	"refuel": preload("res://assets/sounds/structure_place.wav"),
+	"stone_impact": preload("res://assets/sounds/mine.wav"),
 }
-const PRIORITY := {"gate_open":1,"gate_close":1,"place":1,"repair":1,"break":2,"chest":0,"craft_prepare":0,"craft_wood":0,"craft_metal":0,"craft_finish":1,"rest_sit":0,"rest_stand":0,"light_click":0,"torch_ignite":0,"torch_extinguish":0,"refuel":0}
-const RANGES := {"gate_open":20.0,"gate_close":20.0,"place":22.0,"repair":15.0,"break":28.0,"chest":10.0,"craft_prepare":9.0,"craft_wood":13.0,"craft_metal":13.0,"craft_finish":12.0,"rest_sit":7.0,"rest_stand":7.0,"light_click":7.0,"torch_ignite":8.0,"torch_extinguish":8.0,"refuel":9.0}
-const VOLUME := {"gate_open":-12.0,"gate_close":-10.0,"place":-11.0,"repair":-13.0,"break":-8.0,"chest":-16.0,"craft_prepare":-19.0,"craft_wood":-16.0,"craft_metal":-18.0,"craft_finish":-16.0,"rest_sit":-24.0,"rest_stand":-24.0,"light_click":-22.0,"torch_ignite":-23.0,"torch_extinguish":-24.0,"refuel":-20.0}
+const PRIORITY := {"gate_open":1,"gate_close":1,"place":1,"repair":1,"break":2,"chest":0,"craft_prepare":0,"craft_wood":0,"craft_metal":0,"craft_finish":1,"rest_sit":0,"rest_stand":0,"light_click":0,"torch_ignite":0,"torch_extinguish":0,"refuel":0,"stone_impact":1}
+const RANGES := {"gate_open":20.0,"gate_close":20.0,"place":22.0,"repair":15.0,"break":28.0,"chest":10.0,"craft_prepare":9.0,"craft_wood":13.0,"craft_metal":13.0,"craft_finish":12.0,"rest_sit":7.0,"rest_stand":7.0,"light_click":7.0,"torch_ignite":8.0,"torch_extinguish":8.0,"refuel":9.0,"stone_impact":15.0}
+const VOLUME := {"gate_open":-12.0,"gate_close":-10.0,"place":-11.0,"repair":-13.0,"break":-8.0,"chest":-16.0,"craft_prepare":-19.0,"craft_wood":-16.0,"craft_metal":-18.0,"craft_finish":-16.0,"rest_sit":-24.0,"rest_stand":-24.0,"light_click":-22.0,"torch_ignite":-23.0,"torch_extinguish":-24.0,"refuel":-20.0,"stone_impact":-15.0}
 # Reuse licensed existing recordings with restrained pitch variants.
-const PITCH := {"craft_prepare":0.9,"craft_wood":1.15,"craft_metal":1.2,"craft_finish":1.18,"rest_sit":0.73,"rest_stand":0.78,"light_click":1.4,"torch_ignite":1.4,"torch_extinguish":0.78,"refuel":0.88}
+const PITCH := {"craft_prepare":0.9,"craft_wood":1.15,"craft_metal":1.2,"craft_finish":1.18,"rest_sit":0.73,"rest_stand":0.78,"light_click":1.4,"torch_ignite":1.4,"torch_extinguish":0.78,"refuel":0.88,"stone_impact":1.32}
 var voices: Array[AudioStreamPlayer3D] = []
 var priorities: Array[int] = []
 var rng := RandomNumberGenerator.new()

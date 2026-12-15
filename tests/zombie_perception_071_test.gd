@@ -400,20 +400,20 @@ func run() -> void:
 	check(VISIBILITY.furniture_exposure(sample_target,torches,world.get_world_3d().direct_space_state)>0.5,"burning torch lights survivor")
 	torches[0].fuel_left=0.0
 	check(VISIBILITY.furniture_exposure(sample_target,torches,world.get_world_3d().direct_space_state)==0.0,"exhausted torch stops affecting exposure")
-	# A controlled room uses real collision rays, not a rendering quality flag.
+	# A controlled light_room uses real collision rays, not a rendering quality flag.
 	var chamber:=Node3D.new()
 	world.add_child(chamber)
 	chamber.position=Vector3(30,0,30)
 	var chamber_sites: Array=[{"id":0,"at":chamber.global_position}]
 	var eye: Vector3=chamber.global_position+Vector3(0.35,1.55,0)
-	var room: Dictionary=INTERIOR_LIGHT.room_at(chamber_sites,8,eye)
-	check(not room.is_empty() and INTERIOR_LIGHT.room_at(chamber_sites,8,eye+Vector3.UP*3).is_empty(),"only eyes inside the authored room qualify")
+	var light_room: Dictionary=INTERIOR_LIGHT.room_at(chamber_sites,8,eye)
+	check(not light_room.is_empty() and INTERIOR_LIGHT.room_at(chamber_sites,8,eye+Vector3.UP*3).is_empty(),"only eyes inside the authored light_room qualify")
 	check(INTERIOR_LIGHT.room_at(chamber_sites,8,eye+Vector3(0,0,8)).is_empty(),"outdoor camera never qualifies as indoors")
-	check(INTERIOR_LIGHT.sample(room,eye,world.get_world_3d().direct_space_state)==0.0,"unroofed space receives full ambient exposure")
+	check(INTERIOR_LIGHT.sample(light_room,eye,world.get_world_3d().direct_space_state)==0.0,"unroofed space receives full ambient exposure")
 	world.collider(chamber,Vector3(0,2.92,0),Vector3(6.4,0.24,5.4))
 	await physics_frame
 	await physics_frame
-	var canopy: float=INTERIOR_LIGHT.sample(room,eye,world.get_world_3d().direct_space_state)
+	var canopy: float=INTERIOR_LIGHT.sample(light_room,eye,world.get_world_3d().direct_space_state)
 	check(is_equal_approx(canopy,0.2),"roof alone provides mild shade")
 	world.collider(chamber,Vector3(0,1.4,-2.5),Vector3(6,2.8,0.22))
 	for side in [-1.0,1.0]:
@@ -422,15 +422,15 @@ func run() -> void:
 	var aperture: StaticBody3D=world.collider(chamber,Vector3(0,1.06,2.5),Vector3(2.4,2.12,0.12))
 	await physics_frame
 	await physics_frame
-	var closed_shelter: float=INTERIOR_LIGHT.sample(room,eye,world.get_world_3d().direct_space_state)
-	check(closed_shelter>canopy and closed_shelter<=1.0,"enclosed roofed room is darker than canopy")
+	var closed_shelter: float=INTERIOR_LIGHT.sample(light_room,eye,world.get_world_3d().direct_space_state)
+	check(closed_shelter>canopy and closed_shelter<=1.0,"enclosed roofed light_room is darker than canopy")
 	aperture.collision_layer=0
 	await physics_frame
 	await physics_frame
-	var open_shelter: float=INTERIOR_LIGHT.sample(room,eye,world.get_world_3d().direct_space_state)
+	var open_shelter: float=INTERIOR_LIGHT.sample(light_room,eye,world.get_world_3d().direct_space_state)
 	check(open_shelter<closed_shelter,"actual opened entrance increases ambient access")
 	check(INTERIOR_LIGHT.ambient_factor(closed_shelter,0.0)<INTERIOR_LIGHT.ambient_factor(open_shelter,0.0),"night interior responds to opening")
-	check(INTERIOR_LIGHT.ambient_factor(1.0,0.0)<INTERIOR_LIGHT.ambient_factor(1.0,1.12),"same enclosed room darker at night")
+	check(INTERIOR_LIGHT.ambient_factor(1.0,0.0)<INTERIOR_LIGHT.ambient_factor(1.0,1.12),"same enclosed light_room darker at night")
 	check(INTERIOR_LIGHT.ambient_factor(0.0,0.0)==1.0 and INTERIOR_LIGHT.sight_factor(0.0)==1.0,"outdoor ambient and acquisition unchanged")
 	check(INTERIOR_LIGHT.sight_factor(closed_shelter)<INTERIOR_LIGHT.sight_factor(open_shelter),"physical shelter also reduces daytime exposure")
 	var middle: float=INTERIOR_LIGHT.blend(0.0,1.0,0.1)

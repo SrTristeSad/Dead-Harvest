@@ -887,6 +887,24 @@ func run() -> void:
 			world.collect_loot(world.player,"local")
 			world.tick_fixture_search(world.search_duration,true)
 			check(world.loot_results_open() and world.loot_menu.rows.get_child_count()==2,"mixed fixture reveals individual resource rows")
+			var wood_row: PanelContainer
+			var food_row: PanelContainer
+			for row in world.loot_menu.rows.get_children():
+				if row.get_meta("loot_key","")=="wood": wood_row=row
+				elif row.get_meta("loot_key","")=="food": food_row=row
+			check(is_instance_valid(wood_row) and is_instance_valid(food_row),"visible loot rows retain their resource identity")
+			var wood_icon: TextureRect=wood_row.find_child("ItemIcon",true,false)
+			var food_icon: TextureRect=food_row.find_child("ItemIcon",true,false)
+			check(wood_icon.texture==world.inventory.item_texture("wood") and food_icon.texture==world.inventory.item_texture("eat"),"loot rows reuse the original inventory textures")
+			check(wood_row.find_child("ItemName",true,false).text=="Madeira ×3" and food_row.find_child("ItemName",true,false).text=="Refeições ×2","loot labels match inventory catalog")
+			var wood_button: Button=wood_row.find_child("TakeItem",true,false)
+			world.loot_menu.amount_mode.select(1)
+			world.loot_menu.update_row_amounts()
+			check(wood_button.text=="Recolher 2","half mode previews rounded transfer amount")
+			world.loot_menu.amount_mode.select(3)
+			world.loot_menu.exact.value=99
+			world.loot_menu.update_row_amounts()
+			check(wood_button.text=="Recolher 3" and world.loot_menu.rows.get_child_count()==2,"exact mode previews clamped quantity without rebuilding rows")
 			world.loot_menu.amount_mode.select(0)
 			world.loot_menu.request("wood")
 			world.loot_menu.tick()

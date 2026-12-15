@@ -42,6 +42,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	turn=r
 	level=floor_level
 	material_kind=LAYOUT.normalize_material(kind,material)
+	set_meta("step_surface","metal" if kind in [7,8,LAYOUT.REINFORCED_DOOR] else ["wood","stone","metal"][material_kind])
 	palette.assign(WOOD_COLORS if material_kind==0 else ([Color("a8a39a"),Color("b7b1a4"),Color("88867f")] if material_kind==1 else [Color("73818a"),Color("86949a"),Color("5b696e")]))
 	builder_id=id
 	preview=ghost

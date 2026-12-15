@@ -78,6 +78,20 @@ const RULES = preload("res://game/rules.gd")
 var car: Node3D
 var steer := 0.0
 var drive_speed := 0.0
+const DRIVE_CAMERA_NAMES := ["Primeira pessoa","Terceira pessoa","Capô"]
+var drive_camera_mode: int=0
+var drive_camera_snap: bool=true
+
+static func next_drive_camera(mode: int) -> int:
+	return posmod(mode+1,DRIVE_CAMERA_NAMES.size())
+
+static func drive_camera_offset(mode: int,dimensions: Vector3) -> Vector3:
+	# Existing exterior models have no modeled cabin; put the eyes just above
+	# the opaque body and keep the analog instrumentation in the HUD.
+	match mode:
+		0: return Vector3(-dimensions.x*0.16,dimensions.y*0.5+0.12,-dimensions.z*0.16)
+		2: return Vector3(0,dimensions.y*0.5+0.06,-dimensions.z*0.46)
+		_: return Vector3(0,maxf(2.5,dimensions.y*1.5),maxf(5.3,dimensions.z*1.28))
 var weapon_tween: Tween
 var vehicle_transition := false
 var pose_epoch := 0
@@ -184,6 +198,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				if is_instance_valid(world.survival): world.survival.request("save")
 			KEY_T: world.submit_loot()
 			KEY_C:
+				if is_instance_valid(car):
+					drive_camera_mode=next_drive_camera(drive_camera_mode)
+					drive_camera_snap=true
+					get_viewport().set_input_as_handled()
+					return
 				if not world.rules.survival_mode: world.action("craft")
 				else: world.message("Munição: use a bancada de trabalho (botão direito)")
 			KEY_R: world.action("reload")
@@ -369,6 +388,7 @@ func reset_driving_camera() -> void:
 	vehicle_transition=true
 	drive_speed=0.0
 	steer=0.0
+	drive_camera_snap=true
 	camera.position=WALK_CAMERA
 	camera.rotation=Vector3.ZERO
 	camera_kick=0.0
@@ -381,9 +401,16 @@ func reset_driving_camera() -> void:
 	viewmodel.show()
 
 func drive_camera(dt: float) -> void:
+	var dimensions: Vector3=car.get_meta("size",Vector3(1.9,1.5,4.0))
+	var offset: Vector3=drive_camera_offset(drive_camera_mode,dimensions)
+	if drive_camera_mode!=1:
+		camera.position=offset
+		camera.rotation=Vector3.ZERO
+		drive_camera_snap=false
+		return
 	# Follow the vehicle from outside, retract against walls to avoid looking through them.
 	var focus := global_position+Vector3(0,0.95,0)
-	var desired := to_global(Vector3(0,2.5,5.3))
+	var desired := to_global(offset)
 	var query := PhysicsRayQueryParameters3D.create(focus,desired,1,[get_rid()])
 	var parked: StaticBody3D=car.get_meta("parked_body")
 	query.exclude=[get_rid(),parked.get_rid()]
@@ -393,10 +420,11 @@ func drive_camera(dt: float) -> void:
 		desired=focus+offset.normalized()*maxf(0.15,offset.length()-0.3)
 	# Move inward immediately; extend smoothly once clear.
 	var local_target := to_local(desired)
-	if camera.position.distance_to(to_local(focus))>local_target.distance_to(to_local(focus)):
+	if drive_camera_snap or camera.position.distance_to(to_local(focus))>local_target.distance_to(to_local(focus)):
 		camera.position=local_target
 	else:
 		camera.position=camera.position.lerp(local_target,minf(dt*9,1.0))
+	drive_camera_snap=false
 	if camera.global_position.distance_to(focus)>0.05: camera.look_at(focus)
 
 func update_aim(dt: float) -> void:

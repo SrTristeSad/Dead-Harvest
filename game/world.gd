@@ -1136,6 +1136,8 @@ func _process(dt: float) -> void:
 	if not started or not is_instance_valid(daylight_sun): return
 	if is_instance_valid(survival_hud) and survival_hud.visible and is_instance_valid(player) and is_instance_valid(player.camera):
 		survival_hud.update_heading(-player.camera.global_transform.basis.z,not evolution_panel.visible,daylight_clock.text)
+	if is_instance_valid(survival_hud):
+		survival_hud.update_rearview(player,dt)
 	var age: float=network.last_packet_age if client_mode else 0.0
 	daylight_elapsed=DAY_CYCLE.visual_time(rules.time,age,daylight_elapsed)
 	# Sky and lighting change slowly; do not rebuild them at render frame rate.
@@ -2332,12 +2334,13 @@ func toggle_vehicle(actor, id: String) -> String:
 	actor.drive_speed=0.0
 	actor.steer=0.0
 	if actor==player:
-		actor.camera.rotation.x=-0.18
+		actor.drive_camera_snap=true
+		actor.camera.rotation.x=0.0
 	else:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
 		actor.hide()
-	return "WASD dirige | Botão direito sai | Shift+botão direito: carga (a pé)" if rules.survival_mode else "WASD dirige | Botão direito sai"
+	return "WASD dirige | C câmera | Botão direito sai" if rules.survival_mode else "WASD dirige | Botão direito sai"
 
 # E is resolved on the physics tick using the same occlusion-aware aim query as hints.
 func submit_interaction(alternate: bool=false) -> void:
@@ -3466,9 +3469,7 @@ func refresh() -> void:
 				equipment={"name":"Mergulho" if player.aquatic.underwater else "Natação","detail":"Ctrl: descer • Espaço: subir"}
 			if player.crawling and not player.swimming: equipment={"name":"Rastejando","detail":"Z: levantar"}
 			if is_instance_valid(player.car):
-				var car_kind: int=int(player.car.get_meta("car_index",0))
-				var cargo: Dictionary=player.car.get_meta("cargo",{})
-				equipment.vehicle={"speed":roundi(absf(player.drive_speed)*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"cargo":survival.furniture.total(cargo),"capacity":VEHICLE_SURVIVAL.capacity(car_kind),"lights":NIGHT_LIGHT.headlights_on(daylight_elapsed,true)}
+				equipment.vehicle={"speed":roundi(absf(player.drive_speed)*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":NIGHT_LIGHT.headlights_on(daylight_elapsed,true),"mode":player.drive_camera_mode,"mode_name":player.DRIVE_CAMERA_NAMES[player.drive_camera_mode]}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming

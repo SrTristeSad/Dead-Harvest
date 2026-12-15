@@ -1,5 +1,6 @@
 extends SceneTree
 const HUD = preload("res://game/survival_hud.gd")
+const PLAYER = preload("res://game/player.gd")
 var checks: int=0
 var failures: int=0
 func check(ok: bool,label: String) -> void:
@@ -86,6 +87,21 @@ func run() -> void:
 	own.erase("wounds")
 	panel.update_view({"hp":150,"max_hp":150,"level":4},own,Vector2(100,100),60,{"name":"Mãos livres"})
 	check(panel.last_view.warning.is_empty() and panel.last_view.rings.size()==3,"recovery removes condition icons")
+	check(PLAYER.next_drive_camera(0)==1 and PLAYER.next_drive_camera(1)==2 and PLAYER.next_drive_camera(2)==0,"camera cycles through all three views")
+	var dimensions:=Vector3(1.9,1.5,4.0)
+	check(PLAYER.drive_camera_offset(0,dimensions).z<0.0 and PLAYER.drive_camera_offset(1,dimensions).z>0.0,"first person and chase face different positions")
+	check(PLAYER.drive_camera_offset(2,dimensions).z<PLAYER.drive_camera_offset(0,dimensions).z,"hood further forward than driver view")
+	check(HUD.dial_angle(-1.0)==HUD.dial_angle(0.0) and HUD.dial_angle(2.0)==HUD.dial_angle(1.0),"analog needle clamped to dial")
+	check(HUD.vehicle_warning(0.0)=="Sem combustível" and HUD.vehicle_warning(10.0)=="Combustível crítico" and HUD.vehicle_warning(20.0)=="Combustível baixo" and HUD.vehicle_warning(26.0).is_empty(),"fuel warning thresholds")
+	var vehicle: Dictionary={"speed":42,"fuel":64.0,"lights":true,"mode":0,"mode_name":"Primeira pessoa"}
+	panel.update_view(state,own,Vector2(100,100),60,{"vehicle":vehicle})
+	check(panel.last_view.vehicle==vehicle and not panel.last_view.vehicle.has("cargo"),"vehicle HUD no cargo")
+	check(panel.mirror_rect().get_center().x==panel.size.x*0.5,"central mirror placement")
+	panel.update_rearview(null,0.1)
+	check(not is_instance_valid(panel.mirror_viewport),"no rear camera while on foot")
+	await process_frame
+	panel.update_view(state,own,Vector2(100,100),60,{})
+	check(panel.last_view.vehicle.is_empty(),"normal HUD restored on exit")
 	panel.free()
 	print("Hardcore HUD and compass checks: ",checks,"; failures: ",failures)
 	quit(1 if failures else 0)

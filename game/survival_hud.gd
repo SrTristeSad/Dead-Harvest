@@ -16,6 +16,63 @@ var last_view: Dictionary={}
 var bearing: float=0.0
 var compass_visible: bool=true
 var clock_text: String=""
+var mirror_viewport: SubViewport
+var mirror_camera: Camera3D
+var mirror_image: TextureRect
+var mirror_elapsed: float=0.0
+
+func mirror_rect() -> Rect2:
+	var w: float=minf(280.0,size.x*0.42)
+	return Rect2(Vector2((size.x-w)*0.5,12),Vector2(w,w*0.34))
+
+# One low-resolution rear-facing view, only while the driver is in first person.
+# It shares the existing world, has no gameplay or audio authority, and never
+# renders while on foot or in a menu.
+func update_rearview(driver,dt: float) -> void:
+	var active: bool=visible and is_instance_valid(driver) and is_instance_valid(driver.car) and driver.drive_camera_mode==0 and DisplayServer.get_name()!="headless"
+	if not active:
+		if is_instance_valid(mirror_viewport):
+			mirror_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			if mirror_image.visible:
+				mirror_image.hide()
+				queue_redraw()
+		mirror_elapsed=0.0
+		return
+	if not is_instance_valid(mirror_viewport):
+		mirror_viewport=SubViewport.new()
+		mirror_viewport.name="RearviewViewport"
+		mirror_viewport.size=Vector2i(256,88)
+		mirror_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		add_child(mirror_viewport)
+		mirror_camera=Camera3D.new()
+		mirror_camera.fov=65.0
+		mirror_camera.far=100.0
+		mirror_viewport.add_child(mirror_camera)
+		mirror_camera.current=true
+		mirror_image=TextureRect.new()
+		mirror_image.name="RearviewGlass"
+		mirror_image.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		mirror_image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		mirror_image.stretch_mode=TextureRect.STRETCH_SCALE
+		mirror_image.flip_h=true
+		add_child(mirror_image)
+		mirror_image.texture=mirror_viewport.get_texture()
+	if mirror_viewport.world_3d!=driver.get_world_3d():
+		mirror_viewport.world_3d=driver.get_world_3d()
+	var rect: Rect2=mirror_rect()
+	mirror_image.position=rect.position
+	mirror_image.size=rect.size
+	if not mirror_image.visible:
+		mirror_elapsed=1.0
+		mirror_image.show()
+		queue_redraw()
+	mirror_elapsed+=maxf(dt,0.0)
+	if mirror_elapsed<1.0/15.0: return
+	mirror_elapsed=0.0
+	var dimensions: Vector3=driver.car.get_meta("size",Vector3(1.9,1.5,4.0))
+	mirror_camera.global_transform=driver.global_transform*Transform3D(Basis(Vector3.UP,PI),Vector3(0,dimensions.y*0.5+0.12,dimensions.z*0.5+0.22))
+	mirror_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
 
 static func meter_value(value: float,maximum: float) -> float:
 	return clampf(value/maxf(maximum,0.001)*100.0,0.0,100.0) if is_finite(value) and is_finite(maximum) and maximum>0.0 else 0.0
@@ -187,34 +244,82 @@ func draw_ring(item: Dictionary,at: Vector2) -> void:
 	if pct>0.0: draw_arc(at,17.0,-PI*0.5,-PI*0.5+TAU*pct/100.0,40,color,2.0,true)
 	draw_symbol(str(item.id),at,color)
 
+static func dial_angle(ratio: float) -> float:
+	return deg_to_rad(135.0+270.0*clampf(ratio,0.0,1.0))
+
+static func vehicle_warning(fuel: float) -> String:
+	if fuel<=0.0: return "Sem combustível"
+	if fuel<=10.0: return "Combustível crítico"
+	if fuel<=25.0: return "Combustível baixo"
+	return ""
+
+func dial(at: Vector2,r: float,value: float,maximum: float,steps: int,tint: Color,numbered: bool) -> void:
+	draw_circle(at,r+3.0,Color(0.12,0.16,0.13,0.93))
+	draw_circle(at,r,Color(0.045,0.065,0.05,0.95))
+	draw_arc(at,r-1.0,0.0,TAU,64,Color("657567"),1.5,true)
+	for i in range(steps+1):
+		var ratio: float=float(i)/float(steps)
+		var angle: float=dial_angle(ratio)
+		var direction:=Vector2(cos(angle),sin(angle))
+		var major: bool=i%2==0
+		draw_line(at+direction*(r-5),at+direction*(r-(12 if major else 8)),NORMAL,1.4,true)
+		if numbered and major:
+			caption(at+direction*(r-22)+Vector2(0,3),str(roundi(maximum*ratio)),10,NORMAL,-1,true)
+	var needle_angle: float=dial_angle(value/maxf(maximum,0.001))
+	draw_line(at,at+Vector2(cos(needle_angle),sin(needle_angle))*(r-12),tint,2.5,true)
+	draw_circle(at,3.0,NORMAL)
+
 func draw_vehicle(vehicle: Dictionary) -> void:
-	var at:=Vector2(20,size.y-132)
-	var w: float=minf(230.0,maxf(130.0,size.x-220.0))
-	draw_rect(Rect2(at,Vector2(w,112)),INK)
-	caption(at+Vector2(12,19),"VEÍCULO",11,NORMAL)
-	caption(at+Vector2(12,49),"%d km/h" % int(vehicle.speed),25,NORMAL)
-	var fuel: float=clampf(float(vehicle.fuel),0.0,100.0)
+	var r: float=clampf(size.x*0.072,36.0,74.0)
+	var center:=Vector2(size.x*0.5,size.y-r-26.0)
+	var small: float=r*0.73
+	var fuel_at:=center+Vector2(-r-small-12,8)
+	var speed: int=maxi(0,int(vehicle.get("speed",0)))
+	var fuel: float=clampf(float(vehicle.get("fuel",0.0)),0.0,100.0)
 	var fuel_color: Color=CRITICAL if fuel<=10.0 else (LOW if fuel<=25.0 else NORMAL)
-	caption(at+Vector2(12,69),"Tanque %d%%" % ceili(fuel),12,fuel_color)
-	draw_rect(Rect2(at+Vector2(12,76),Vector2(w-24,4)),Color(0.78,0.82,0.78,0.25))
-	draw_rect(Rect2(at+Vector2(12,76),Vector2((w-24)*fuel/100.0,4)),fuel_color)
-	caption(at+Vector2(12,97),"Carga %d/%d" % [vehicle.cargo,vehicle.capacity],12,LOW if int(vehicle.cargo)>=int(vehicle.capacity) else NORMAL)
-	if bool(vehicle.lights): caption(at+Vector2(w-60,19),"FARÓIS",10,NORMAL)
+	dial(center,r,float(speed),60.0,12,Color("e38b66"),true)
+	caption(center+Vector2(0,r*0.49),"%03d" % speed,roundi(r*0.35),NORMAL,-1,true)
+	caption(center+Vector2(0,r*0.74),"km/h",11,NORMAL,-1,true)
+	dial(fuel_at,small,fuel,100.0,8,fuel_color,false)
+	caption(fuel_at+Vector2(0,small*0.48),"%d%%" % ceili(fuel),14,fuel_color,-1,true)
+	caption(Vector2(fuel_at.x,size.y-17),"COMBUSTÍVEL",10,NORMAL,-1,true)
+	var status_x: float=center.x+r+18.0
+	var status_width: float=maxf(0.0,size.x-status_x-8.0)
+	if status_width>50.0:
+		caption(Vector2(status_x,center.y-14),"FARÓIS",11,Color("84c895") if bool(vehicle.get("lights",false)) else NORMAL,status_width)
+		caption(Vector2(status_x,center.y+2),"Ligados" if bool(vehicle.get("lights",false)) else "Desligados",12,NORMAL,status_width)
+		var warning: String=vehicle_warning(fuel)
+		if not warning.is_empty(): caption(Vector2(status_x,center.y+22),warning,11,fuel_color,status_width)
+	caption(Vector2(center.x,size.y-9),"C: "+str(vehicle.get("mode_name","Câmera"))+"  |  Botão direito: sair",10,NORMAL,-1,true)
 
 func _draw() -> void:
 	if last_view.is_empty(): return
-	if compass_visible: draw_compass()
+	var vehicle: Dictionary=last_view.get("vehicle",{})
+	var has_mirror: bool=not vehicle.is_empty() and is_instance_valid(mirror_image) and mirror_image.visible
+	if has_mirror:
+		var rect: Rect2=mirror_rect()
+		draw_rect(rect.grow(5.0),Color("1b241e"))
+		draw_rect(rect.grow(5.0),Color("657567"),false,2.0)
+	if compass_visible:
+		if has_mirror: draw_set_transform(Vector2(0,mirror_rect().end.y+6.0))
+		draw_compass()
+		draw_set_transform(Vector2.ZERO)
 	if not clock_text.is_empty(): caption(Vector2(20,26),clock_text,12)
 	var rings: Array=last_view.rings
+	if not vehicle.is_empty():
+		draw_vehicle(vehicle)
+		# Only warnings about the driver, not inventory or held equipment.
+		var index: int=0
+		for ring in rings:
+			if str(ring.id) not in ["health","food","water","air","wound","ill_food","ill_water"] or float(ring.tone)>LOW_THRESHOLD: continue
+			draw_ring(ring,Vector2(size.x-27.0,94.0+float(index)*40.0))
+			index+=1
+			if 94.0+float(index)*40.0>size.y-175.0: break
+		return
 	for i in range(rings.size()):
 		var col: int=i%4
 		var row: int=floori(float(i)/4.0)
 		draw_ring(rings[i],Vector2(size.x-20.0-(3-col)*42.0-18.0,size.y-24.0-row*42.0-18.0))
-	var vehicle: Dictionary=last_view.get("vehicle",{})
-	if not vehicle.is_empty():
-		draw_vehicle(vehicle)
-		caption(Vector2(20,size.y-8),"Botão direito: sair",11,NORMAL)
-		return
 	var equipment: String=str(last_view.equipment)
 	var detail: String=str(last_view.detail)
 	var width: float=minf(350.0,maxf(100.0,size.x*0.5-230.0))

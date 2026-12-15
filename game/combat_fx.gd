@@ -104,6 +104,54 @@ func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, 
 			chip_velocities.append((outward*cosmetic_rng.randf_range(0.7,1.7)+scatter)*float(profile.speed))
 		spawn_dust(surface,endpoint,outward,profile.tint,quality)
 
+# Collapse fragments originate from the current physical parts, including
+# raised gates, rotated leaves and roof slopes, before the structure vanishes.
+static func structure_parts(bodies: Array) -> Array[Dictionary]:
+	var parts: Array[Dictionary]=[]
+	for body in bodies:
+		if not is_instance_valid(body) or not body is CollisionObject3D: continue
+		for child in body.get_children():
+			if child is CollisionShape3D and not child.disabled and child.shape is BoxShape3D:
+				parts.append({"pose":child.global_transform,"size":child.shape.size})
+	return parts
+
+static func structure_budget(collapse: bool,quality: int) -> int:
+	return ([6,12,18] if collapse else [3,5,7])[clampi(quality,0,2)]
+
+# Reuse the existing chip/dust lifetime and gravity update without adding
+# another sound, combat tracer, collider or persistent gameplay entity.
+func configure_structure(parts: Array[Dictionary],material: String,collapse: bool,quality: int,contact: Vector3=Vector3.INF,normal: Vector3=Vector3.UP) -> void:
+	if parts.is_empty() and not contact.is_finite(): return
+	var profile: Dictionary=MATERIALS.for_material(material)
+	chip_lifetime=0.95 if collapse else float(profile.life)
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3(profile.size)*(2.4 if collapse else 1.0)
+	var chip_mat:=StandardMaterial3D.new()
+	chip_mat.albedo_color=profile.tint
+	chip_mat.roughness=0.90
+	chip_mat.metallic=0.5 if material=="metal" else 0.0
+	var outward: Vector3=normal.normalized() if normal.is_finite() and normal.length_squared()>0.001 else Vector3.UP
+	for i in range(structure_budget(collapse,quality)):
+		var at: Vector3=contact+outward*0.06 if contact.is_finite() else Vector3.ZERO
+		if collapse and not parts.is_empty():
+			var part: Dictionary=parts[i%parts.size()]
+			var size: Vector3=part.size
+			var local:=Vector3(cosmetic_rng.randf_range(-0.45,0.45)*size.x,cosmetic_rng.randf_range(-0.45,0.45)*size.y,cosmetic_rng.randf_range(-0.45,0.45)*size.z)
+			var pose: Transform3D=part.pose
+			at=pose*local
+		var chip:=add_mesh(mesh,profile.tint,at,chip_lifetime,chip_mat)
+		var scale_factor: float=cosmetic_rng.randf_range(0.65,1.35)
+		chip_scales.append(scale_factor)
+		chip.scale=Vector3.ONE*scale_factor
+		chip.rotation=Vector3(cosmetic_rng.randf()*TAU,cosmetic_rng.randf()*TAU,cosmetic_rng.randf()*TAU)
+		chips.append(chip)
+		var scatter:=Vector3(cosmetic_rng.randf_range(-1.2,1.2),cosmetic_rng.randf_range(0.4,1.6),cosmetic_rng.randf_range(-1.2,1.2))
+		if not collapse: scatter-=outward*minf(0.0,scatter.dot(outward))
+		chip_velocities.append(scatter*(1.45 if collapse else float(profile.speed))+(Vector3.UP if collapse else outward))
+	if not chips.is_empty():
+		var dust_at: Vector3=contact if contact.is_finite() else chips[0].position
+		spawn_dust(material,dust_at,outward,profile.tint,quality)
+
 static func chip_budget(count: int, quality: int) -> int:
 	if quality<=0: return mini(count,3)
 	if quality>=2: return mini(count+2,9)

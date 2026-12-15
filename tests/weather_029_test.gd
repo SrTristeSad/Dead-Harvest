@@ -4,6 +4,7 @@ const WEATHER = preload("res://game/weather.gd")
 const GRAPHICS = preload("res://game/graphics_quality.gd")
 const DAY_CYCLE = preload("res://game/day_cycle.gd")
 const AMBIENT=preload("res://game/ambient_audio.gd")
+const STEPS=preload("res://game/footstep_surface.gd")
 var failures := 0
 
 func check(condition: bool, description: String) -> void:
@@ -90,6 +91,42 @@ func run() -> void:
 	check(audio.acoustic_mix==0.0 and audio.roof_level==0.0 and audio.levels.is_equal_approx(base),"leaving room restores original outdoor mix")
 	check(not AudioServer.is_bus_effect_enabled(outdoor_index,0) and not AudioServer.is_bus_effect_enabled(foot_index,0),"outdoors bypasses processing again")
 	check(AudioServer.get_bus_volume_db(0)==master_volume,"master volume remains unchanged")
+	# Generated surface variants are finite, distinct, cached PCM, with no
+	# extra audio players and no gameplay noise side effects.
+	check(STEPS.natural_surface(true,true,"wood")=="water" and STEPS.natural_surface(false,true,"wood")=="wood","water and authored floor take precedence on natural ground")
+	check(STEPS.natural_surface(false,true,"")=="gravel" and STEPS.natural_surface(false,false,"")=="dirt","path versus bare ground")
+	check(STEPS.site_floor([{"id":9,"at":Vector3.ZERO}],8,Vector3(0,0.1,0))=="wood","residential floor is timber")
+	check(STEPS.site_floor([{"id":11,"at":Vector3.ZERO}],8,Vector3(0,0.1,0))=="stone","fuel station concrete floor")
+	check(STEPS.site_floor([{"id":6,"at":Vector3.ZERO}],8,Vector3.ZERO).is_empty(),"bare farm shed does not invent hard flooring")
+	check(STEPS.site_floor([{"id":9,"at":Vector3.ZERO}],8,Vector3(0,3,0)).is_empty(),"upper floor does not inherit ground material")
+	check(STEPS.posture_stride("crawl",true)<STEPS.posture_stride("crouch",false) and STEPS.posture_stride("crouch",false)<AMBIENT.stride(false),"shorter grounded contacts at low posture")
+	check(STEPS.posture_volume("crawl",true)<STEPS.posture_volume("crouch",true) and STEPS.posture_volume("crouch",true)<STEPS.posture_volume("stand",false),"low posture is quieter even with sprint flag")
+	check(STEPS.cached.size()==4*STEPS.VARIANTS,"fixed bank of synthesized surfaces")
+	var unique_waveforms: Array[PackedByteArray]=[]
+	for surface in STEPS.PROFILE:
+		for index in range(STEPS.VARIANTS):
+			var sample: AudioStreamWAV=STEPS.variant(surface,index)
+			check(sample!=null and sample.get_length()>0.10 and sample.get_length()<0.26 and sample.mix_rate==STEPS.RATE,"valid short mono PCM for "+surface)
+			check(sample==STEPS.variant(surface,index) and sample.data not in unique_waveforms,"distinct cached surface variation")
+			check(sample.data.decode_s16(0)==0 and sample.data.size()<12000,"bounded PCM with soft onset")
+			unique_waveforms.append(sample.data)
+	var calls: Array[int]=[0]
+	var surface_query:=func() -> String:
+		calls[0]+=1
+		return "metal"
+	audio.update_steps(Vector3.ZERO,1,true,false,false,false,"stand",surface_query)
+	audio.update_steps(Vector3(0.4,0,0),1,true,false,false,false,"stand",surface_query)
+	check(calls[0]==0,"no contact lookup until actual stride")
+	audio.update_steps(Vector3(1.2,0,0),1,true,false,false,false,"stand",surface_query)
+	check(calls[0]==1 and audio.last_step_surface=="metal" and audio.step_player.stream in [STEPS.variant("metal",0),STEPS.variant("metal",1),STEPS.variant("metal",2)],"physical stride selects cached metal sample")
+	audio.update_steps(Vector3(9,0,0),1,true,false,false,false,"stand",surface_query)
+	audio.update_steps(Vector3(10.5,0,0),2,true,false,false,false,"stand",surface_query)
+	audio.update_steps(Vector3(12,0,0),2,false,false,false,false,"stand",surface_query)
+	audio.update_steps(Vector3(13.5,0,0),2,true,true,false,false,"stand",surface_query)
+	check(calls[0]==1,"teleport, pose reset, air and vehicles never trigger steps")
+	audio.update_steps(Vector3(13.5,0,0),2,true,false,true,false,"crawl",surface_query)
+	audio.update_steps(Vector3(14.2,0,0),2,true,false,true,false,"crawl",surface_query)
+	check(calls[0]==2 and audio.step_player.volume_db==STEPS.posture_volume("crawl",true)+STEPS.gain("metal"),"crawl uses quiet material-specific contacts")
 	var second_audio=AMBIENT.new()
 	root.add_child(second_audio)
 	var second_bus: StringName=second_audio.outside_bus

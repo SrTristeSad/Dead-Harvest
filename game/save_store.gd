@@ -99,6 +99,7 @@ static func valid_record(record: Variant) -> bool:
 			if int(item[7])>=0 and (not item[3] or not item[4] is int or int(item[4])<0 or item[6]==""): return false
 	for item in record.get("traps",[]):
 		if not item is Array or item.size()<2 or not point(item[0]): return false
+	if record.get("posture","stand") not in ["stand","crouch","crawl"]: return false
 	for value in record.get("site_doors",{}).values():
 		if not SITE_DOOR.valid_record(value): return false
 	var furniture: Dictionary=record.get("furniture",{})

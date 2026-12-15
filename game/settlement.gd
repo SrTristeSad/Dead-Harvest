@@ -15,6 +15,7 @@ const SITE_DOOR = preload("res://game/site_door.gd")
 const SITE_WARDROBE = preload("res://game/site_wardrobe.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
+const SITE_NOTES = preload("res://game/site_notes.gd")
 const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada","Casa rural abandonada","Residencia da fazenda","Posto de combustivel abandonado","Escola rural abandonada"]
 const SITE_LOOT := [{"iron":24,"wood":12,"food":1},{"iron":16,"wood":30,"food":2},{"iron":8,"wood":12,"food":4},{"food":6,"wood":6},{"stone":24,"raw_iron":15,"coal":8},{"raw_copper":15,"copper":4,"coal":6},{"wood":12,"seed_greens":4,"seed_carrot":3,"seed_tomato":3},{"iron":10,"wood":8,"fuel":2},{"food":8,"seed_greens":2,"wood":6},{"food":4,"wood":4,"seed_carrot":2},{"food":3,"seed_greens":3,"seed_tomato":2,"wood":4},{"fuel":8,"iron":8,"food":2},{"wood":10,"food":4,"seed_greens":2}]
 const SITE_XP := [25,25,25,30,35,40,30,35,30,25,25,35,30]
@@ -43,6 +44,8 @@ static func xp_for(id: int) -> int:
 var sites: Array[Dictionary]=[]
 var doors: Dictionary={}
 var wardrobes: Dictionary={}
+var notes: Dictionary={}
+var read_notes: Array[int]=[]
 var planned_layout: int=LEGACY_LAYOUT
 var world
 
@@ -166,6 +169,21 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 		add_site_door(node,int(site.id),layout_version)
 		if layout_version>=RESIDENTIAL_LAYOUT and int(site.id) in HOUSES.IDS:
 			wardrobes[int(site.id)]=SITE_WARDROBE.attach(world,node)
+		var note: Dictionary=SITE_NOTES.plan(int(site.id),layout_version)
+		if not note.is_empty(): notes[int(site.id)]=SITE_NOTES.render(world,node,note)
+
+func read_note(note: Node3D) -> String:
+	if not is_instance_valid(note) or note.is_queued_for_deletion(): return ""
+	var id: int=int(note.get_meta("note_id",-1))
+	if notes.get(id)!=note: return ""
+	if id not in read_notes: read_notes.append(id)
+	return str(note.get_meta("note_title"))+"\n"+str(note.get_meta("note_text"))
+
+func restore_notes(raw: Variant) -> void:
+	read_notes.clear()
+	if not SITE_NOTES.valid_record(raw): return
+	for id in raw:
+		if notes.has(id): read_notes.append(id)
 
 func add_site_door(parent: Node3D,id: int,layout_version: int) -> void:
 	var width: float=0.0

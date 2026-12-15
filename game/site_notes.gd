@@ -50,7 +50,7 @@ static func aimed(notes: Dictionary,origin: Vector3,direction: Vector3,player_at
 	var best: float=maximum
 	var chosen: Node3D
 	for note in notes.values():
-		if not is_instance_valid(note) or note.is_queued_for_deletion(): continue
+		if not is_instance_valid(note) or not note.is_inside_tree() or note.is_queued_for_deletion(): continue
 		if player_at.distance_to(note.global_position)>REACH: continue
 		var bounds:=AABB(note.global_position-SIZE*0.5,SIZE)
 		var distance: float=float(segment.call(bounds,origin,direction,maximum))

@@ -61,13 +61,13 @@ func closest_cell(p: Vector3) -> Vector2i:
 				best = candidate
 	return best
 
-func route(origin: Vector3, destination: Vector3) -> PackedVector3Array:
+func route(origin: Vector3, destination: Vector3, allow_partial: bool=false) -> PackedVector3Array:
 	var start := closest_cell(origin)
 	var finish := closest_cell(destination)
 	var result := PackedVector3Array()
 	if grid.is_point_solid(start) or grid.is_point_solid(finish):
 		return result
-	var points := grid.get_point_path(start, finish)
+	var points := grid.get_point_path(start, finish, allow_partial)
 	for i in range(points.size()):
 		var p := points[i]
 		var next := Vector3(p.x, origin.y, p.y)

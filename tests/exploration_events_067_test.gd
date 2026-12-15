@@ -1,6 +1,8 @@
 extends SceneTree
 const EVENTS = preload("res://game/exploration_events.gd")
 const LOOT = preload("res://game/loot.gd")
+const NOTES=preload("res://game/site_notes.gd")
+const AIM=preload("res://game/interaction_target.gd")
 
 func _initialize() -> void:
 	var sites: Array[Dictionary]=[]
@@ -47,5 +49,26 @@ func _initialize() -> void:
 	assert(controller.pending_guards.size()==1 and int(controller.pending_guards[0].hp)==30)
 	controller.restore_state({},200.0)
 	assert(controller.activated.is_empty() and controller.pending_guards.is_empty() and controller.next_at==200.0)
-	print("Exploration events 0.67 checks passed")
+	# Discoveries are separate from the finite encounter and reward budgets.
+	var count: int=0
+	for id in range(13):
+		var note: Dictionary=NOTES.plan(id,8)
+		if note.is_empty(): continue
+		count+=1
+		assert(note.id==id and note.at.is_finite() and not note.title.is_empty() and not note.text.is_empty())
+		assert(NOTES.plan(id,1).is_empty())
+	assert(count==9 and NOTES.plan(9,6).is_empty() and NOTES.plan(12,7).is_empty())
+	assert(NOTES.valid_record([]) and NOTES.valid_record([0,3,12]))
+	assert(not NOTES.valid_record([0,0]) and not NOTES.valid_record([4]) and not NOTES.valid_record(["0"]) and not NOTES.valid_record({}))
+	var wall_note:=Node3D.new()
+	root.add_child(wall_note)
+	wall_note.position=Vector3(0,1.56,-2.36)
+	var eye:=Vector3(0,1.56,-1.0)
+	var mapped: Dictionary={0:wall_note}
+	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye,3.0,AIM.segment_distance).node==wall_note)
+	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye,1.0,AIM.segment_distance).is_empty())
+	assert(NOTES.aimed(mapped,eye,Vector3.BACK,eye,3.0,AIM.segment_distance).is_empty())
+	assert(NOTES.aimed(mapped,eye,Vector3.FORWARD,eye+Vector3(0,0,5),3.0,AIM.segment_distance).is_empty())
+	wall_note.free()
+	print("Exploration events and nine environmental note plans checks passed")
 	quit()

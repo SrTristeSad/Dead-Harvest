@@ -12,6 +12,7 @@ const FINISH = preload("res://game/site_finish.gd")
 const COMMUNITY = preload("res://game/community_sites.gd")
 const HOUSES = preload("res://game/rural_houses.gd")
 const SITE_DOOR = preload("res://game/site_door.gd")
+const SITE_WARDROBE = preload("res://game/site_wardrobe.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const SITE_NAMES := ["Oficina abandonada","Deposito abandonado","Acampamento abandonado","Posto de socorro","Pedreira abandonada","Estacao eletrica","Galpao agricola","Posto de vigilancia","Mercearia saqueada","Casa rural abandonada","Residencia da fazenda","Posto de combustivel abandonado","Escola rural abandonada"]
@@ -41,6 +42,7 @@ static func xp_for(id: int) -> int:
 	return int(SITE_XP[id]) if id>=0 and id<SITE_XP.size() else 0
 var sites: Array[Dictionary]=[]
 var doors: Dictionary={}
+var wardrobes: Dictionary={}
 var planned_layout: int=LEGACY_LAYOUT
 var world
 
@@ -162,6 +164,8 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 		node.position=site.at
 		render_site(node,int(site.id),layout_version)
 		add_site_door(node,int(site.id),layout_version)
+		if layout_version>=RESIDENTIAL_LAYOUT and int(site.id) in HOUSES.IDS:
+			wardrobes[int(site.id)]=SITE_WARDROBE.attach(world,node)
 
 func add_site_door(parent: Node3D,id: int,layout_version: int) -> void:
 	var width: float=0.0
@@ -187,15 +191,21 @@ func door_record() -> Dictionary:
 	var result: Dictionary={}
 	for id in doors:
 		if is_instance_valid(doors[id]): result[str(id)]=doors[id].record()
+	for id in wardrobes:
+		if is_instance_valid(wardrobes[id]): result["wardrobe_"+str(id)]=wardrobes[id].record()
 	return result
 
 func restore_doors(record: Dictionary) -> void:
 	for id in doors:
 		doors[id].restore(record.get(str(id),true))
+	for id in wardrobes:
+		wardrobes[id].restore(record.get("wardrobe_"+str(id),false))
 
 func door_bounds() -> Array:
 	var result: Array=[]
 	for door in doors.values():
+		if is_instance_valid(door): result.append_array(door.nav_rects())
+	for door in wardrobes.values():
 		if is_instance_valid(door): result.append_array(door.nav_rects())
 	return result
 

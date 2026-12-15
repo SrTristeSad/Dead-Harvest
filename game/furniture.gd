@@ -55,6 +55,11 @@ var component_status: Label
 var repair_component_choice: OptionButton
 var repair_component_button: Button
 var replace_component_button: Button
+var module_slot_choice: OptionButton
+var module_item_choice: OptionButton
+var module_install_button: Button
+var module_remove_button: Button
+var module_status: Label
 var repair_component_detail: Label
 var summary: Label
 var furnace_panel_status: Label
@@ -1021,7 +1026,33 @@ func open_storage(vehicle: bool) -> void:
 		replace_component_button.pressed.connect(replace_selected_component)
 		maintenance.add_child(replace_component_button)
 		repair_component_choice.item_selected.connect(func(_index: int): update_ui())
+		if int(selected_car.get_meta("car_index",0))==2:
+			var modular := HBoxContainer.new()
+			col.add_child(modular)
+			module_status=Label.new()
+			module_status.add_theme_font_size_override("font_size",12)
+			module_status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			modular.add_child(module_status)
+			module_slot_choice=OptionButton.new()
+			module_slot_choice.add_item("Encaixe dianteiro")
+			module_slot_choice.add_item("Encaixe traseiro")
+			modular.add_child(module_slot_choice)
+			module_item_choice=OptionButton.new()
+			for module in VEHICLES.MODULE_KINDS: module_item_choice.add_item(str(VEHICLES.MODULE_LABELS[module]))
+			modular.add_child(module_item_choice)
+			module_install_button=Button.new()
+			module_install_button.text="Instalar"
+			module_install_button.pressed.connect(install_vehicle_module)
+			modular.add_child(module_install_button)
+			module_remove_button=Button.new()
+			module_remove_button.text="Retirar"
+			module_remove_button.pressed.connect(remove_vehicle_module)
+			modular.add_child(module_remove_button)
+			module_slot_choice.item_selected.connect(func(_index: int): update_ui())
+			module_item_choice.item_selected.connect(func(_index: int): update_ui())
+		else: clear_module_controls()
 	else:
+		clear_module_controls()
 		refuel_button=null
 		component_status=null
 		repair_component_choice=null
@@ -1114,7 +1145,7 @@ func update_ui() -> void:
 	if vehicle and not vehicle_access(): return
 	if not vehicle and (survival.active_shop!="storage" or not chest_access()): return
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
-	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0)),selected_car.get_meta("modules",{})) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
 	var pack: Dictionary=survival.world.rules.living("local")
 	CARRY.sync(pack)
 	var occupied: int=pack.carry_slots.size()-pack.carry_slots.count("")
@@ -1129,6 +1160,7 @@ func update_ui() -> void:
 		if is_instance_valid(component_status):
 			component_status.text="Estado mecânico: "+VEHICLES.component_summary(selected_car.get_meta("components",{}))
 		update_repair_controls(pack)
+		update_module_controls(pack)
 	var left: Array[Dictionary]=player_cards(pack)
 	var all_cards: Array[Dictionary]=stock_cards(stock)
 	var right: Array[Dictionary]=visible_stock(all_cards)
@@ -1178,7 +1210,7 @@ func move_resources(deposit: bool) -> void:
 	var vehicle: bool=survival.active_shop=="vehicle_storage"
 	var pack: Dictionary=survival.world.rules.living("local")
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
-	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0)),selected_car.get_meta("modules",{})) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
 	var keys: Array[String]=[]
 	if deposit:
 		for key in KEYS: keys.append(key)
@@ -1229,7 +1261,7 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 	if not vehicle and (survival.active_shop!="storage" or not chest_access()): return
 	var pack: Dictionary=survival.world.rules.living("local")
 	var stock: Dictionary=selected_car.get_meta("cargo") if vehicle else pieces[selected_chest].stock
-	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0))) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
+	var capacity: int=VEHICLES.capacity(int(selected_car.get_meta("car_index",0)),selected_car.get_meta("modules",{})) if vehicle else storage_capacity(str(pieces[selected_chest].kind))
 	CARRY.sync(pack)
 	var current: Array[Dictionary]=player_cards(pack) if deposit else visible_stock(stock_cards(stock))
 	if card not in current or card.kind=="empty":
@@ -1249,6 +1281,77 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 		if is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
 	else:
 		storage_notice.text="Sem espaço ou item indisponível."
+	update_ui()
+	survival.world.refresh()
+
+func clear_module_controls() -> void:
+	module_slot_choice=null
+	module_item_choice=null
+	module_install_button=null
+	module_remove_button=null
+	module_status=null
+
+func module_selection() -> Dictionary:
+	if not is_instance_valid(module_slot_choice) or not is_instance_valid(module_item_choice): return {}
+	var slot_index: int=module_slot_choice.selected
+	var module_index: int=module_item_choice.selected
+	if slot_index<0 or slot_index>=VEHICLES.MODULE_SLOTS.size() or module_index<0 or module_index>=VEHICLES.MODULE_KINDS.size(): return {}
+	return {"slot":VEHICLES.MODULE_SLOTS[slot_index],"module":VEHICLES.MODULE_KINDS[module_index]}
+
+func update_module_controls(pack: Dictionary) -> void:
+	if not is_instance_valid(module_status): return
+	var selection: Dictionary=module_selection()
+	if selection.is_empty(): return
+	var kind: int=int(selected_car.get_meta("car_index",0))
+	var modules: Dictionary=selected_car.get_meta("modules",{})
+	var slot: String=selection.slot
+	var module: String=selection.module
+	var installed: String=str(modules.get(slot,""))
+	var front: String=str(VEHICLES.MODULE_LABELS.get(modules.get("front",""),"Livre"))
+	var rear: String="Ocupado pela cama" if modules.get("front","")=="bed" else str(VEHICLES.MODULE_LABELS.get(modules.get("rear",""),"Livre"))
+	module_status.text="Caçamba: %s / %s" % [front,rear]
+	module_install_button.disabled=not VEHICLES.can_mount(kind,modules,slot,module) or int(pack.get("furniture_"+module,0))<1
+	module_install_button.tooltip_text="Usa 1 móvel fabricado. Cama ocupa os dois encaixes; baú acrescenta %d unidades." % VEHICLES.MODULE_CHEST_CAPACITY
+	module_remove_button.disabled=installed.is_empty() or not VEHICLES.can_unmount(kind,modules,slot,total(selected_car.get_meta("cargo",{}))) or CARRY.space_for(pack,"furniture_"+installed)<1
+	module_remove_button.tooltip_text="Devolve o móvel à mochila; baús só saem se a carga couber na capacidade restante."
+
+func install_vehicle_module() -> void:
+	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	var selection: Dictionary=module_selection()
+	if selection.is_empty(): return
+	var slot: String=selection.slot
+	var module: String=selection.module
+	var kind: int=int(selected_car.get_meta("car_index",0))
+	var modules: Dictionary=selected_car.get_meta("modules",{}).duplicate(true)
+	if not VEHICLES.can_mount(kind,modules,slot,module): return
+	var pack: Dictionary=survival.world.rules.living("local")
+	var payment: Dictionary={}
+	payment["furniture_"+module]=-1
+	if not CARRY.try_change(pack,payment): return
+	modules[slot]=module
+	selected_car.set_meta("modules",modules)
+	survival.world.refresh_vehicle_modules(selected_car)
+	storage_notice.text=str(VEHICLES.MODULE_LABELS[module])+" instalado na caçamba."
+	update_ui()
+	survival.world.refresh()
+
+func remove_vehicle_module() -> void:
+	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	var selection: Dictionary=module_selection()
+	if selection.is_empty(): return
+	var slot: String=selection.slot
+	var kind: int=int(selected_car.get_meta("car_index",0))
+	var modules: Dictionary=selected_car.get_meta("modules",{}).duplicate(true)
+	if not VEHICLES.can_unmount(kind,modules,slot,total(selected_car.get_meta("cargo",{}))): return
+	var module: String=modules[slot]
+	var pack: Dictionary=survival.world.rules.living("local")
+	var refund: Dictionary={}
+	refund["furniture_"+module]=1
+	if not CARRY.try_change(pack,refund): return
+	modules.erase(slot)
+	selected_car.set_meta("modules",modules)
+	survival.world.refresh_vehicle_modules(selected_car)
+	storage_notice.text=str(VEHICLES.MODULE_LABELS[module])+" retirado para a mochila."
 	update_ui()
 	survival.world.refresh()
 

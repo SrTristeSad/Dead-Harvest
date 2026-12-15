@@ -171,6 +171,15 @@ func run() -> void:
 	var leak_pack: Dictionary={"alive":true,"iron":2}
 	var fixed_tank: Dictionary=TRANSMISSION.repair_component(leak_pack,TRANSMISSION.clean_components({"tank":25.0}),"tank")
 	check(TRANSMISSION.fuel_with_leak(10.0,fixed_tank,100.0)==10.0,"tank repair stops leakage")
+	check(TRANSMISSION.valid_modules(2,{}) and not TRANSMISSION.valid_modules(0,{"front":"chest"}),"only pickup has mounting bays")
+	check(TRANSMISSION.can_mount(2,{},"front","chest") and TRANSMISSION.can_mount(2,{"front":"chest"},"rear","table"),"two compatible independent bays")
+	check(not TRANSMISSION.can_mount(2,{"front":"chest"},"front","table") and not TRANSMISSION.can_mount(2,{"front":"chest"},"rear","bed"),"occupied slots and overlapping bed rejected")
+	check(TRANSMISSION.can_mount(2,{},"front","bed") and not TRANSMISSION.can_mount(2,{"front":"bed"},"rear","chest"),"bed occupies entire deck")
+	check(not TRANSMISSION.valid_modules(2,{"front":"bed","rear":"chest"}) and not TRANSMISSION.valid_modules(2,{"rear":"bed"}),"overlapping save records rejected")
+	check(TRANSMISSION.capacity(2,{"front":"chest"})==440 and TRANSMISSION.capacity(2,{"front":"chest","rear":"chest"})==520,"mounted chests expand usable cargo")
+	check(not TRANSMISSION.can_unmount(2,{"front":"chest"},"front",361) and TRANSMISSION.can_unmount(2,{"front":"chest"},"front",360),"unmount cannot lose stored cargo")
+	var deck_dimensions:=Vector3(1.9,1.5,4.6)
+	check(TRANSMISSION.module_anchor(deck_dimensions,"front","chest").z<0.0 and TRANSMISSION.module_anchor(deck_dimensions,"rear","table").z<TRANSMISSION.module_anchor(deck_dimensions,"front","chest").z,"local module anchors behind cabin")
 	var vehicle: Dictionary={"speed":42,"fuel":64.0,"lights":true,"mode":0,"mode_name":"Primeira pessoa","gear":"4","rpm":roundi(float(top.rpm))}
 	panel.update_view(state,own,Vector2(100,100),60,{"vehicle":vehicle})
 	check(panel.last_view.vehicle==vehicle and not panel.last_view.vehicle.has("cargo"),"vehicle HUD no cargo")

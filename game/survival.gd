@@ -795,7 +795,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(node): camp_records.append(node.position)
 	var cars: Array=[]
 	for car in world.cars:
-		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{}))])
+		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{})),car.get_meta("modules",{}).duplicate(true)])
 	var ores: Array=[]
 	for ore in world.deposits:
 		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
@@ -885,6 +885,9 @@ func restore(record: Dictionary) -> void:
 		if item.size()>3: car.set_meta("fuel",clampf(float(item[3]),0.0,100.0))
 		if item.size()>4 and item[4] is Dictionary: car.set_meta("cargo",FURNITURE.clean_stock(item[4]))
 		if item.size()>7: car.set_meta("components",world.VEHICLE_SURVIVAL.clean_components(item[7]))
+		if item.size()>8 and world.VEHICLE_SURVIVAL.valid_modules(int(item[2]),item[8]):
+			car.set_meta("modules",item[8].duplicate(true))
+			world.refresh_vehicle_modules(car)
 		world.update_vehicle_suspension(car,0.0,true)
 	for item in record.loot:
 		var items: Dictionary=item[1].duplicate(true)

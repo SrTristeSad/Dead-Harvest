@@ -650,6 +650,48 @@ func run() -> void:
 	world.player.global_position=before_trunk_at
 	world.inventory.apply_selected()
 	world.refresh()
+	# Mounted furniture uses the existing physical items and follows the pickup.
+	var module_pickup_index: int=-1
+	for car_index in range(world.cars.size()):
+		if int(world.cars[car_index].get_meta("car_index",0))==2:
+			module_pickup_index=car_index
+			break
+	check(module_pickup_index>=0,"world includes a modular pickup")
+	if module_pickup_index>=0:
+		var pickup: Node3D=world.cars[module_pickup_index]
+		var module_pack: Dictionary=player_state.duplicate(true)
+		var module_player_at: Vector3=world.player.global_position
+		player_state.backpack=true
+		player_state.backpack_tier=3
+		player_state.furniture_chest=int(player_state.get("furniture_chest",0))+1
+		world.RULES.CARRY.sync(player_state)
+		world.player.global_position=pickup.global_position+Vector3(0,0.95,2.0)
+		storage.selected_car=pickup
+		storage.open_storage(true)
+		check(is_instance_valid(storage.module_install_button) and not storage.module_install_button.disabled,"pickup inspection offers installation")
+		storage.install_vehicle_module()
+		check(pickup.get_meta("modules")=={"front":"chest"} and int(player_state.get("furniture_chest",0))==int(module_pack.get("furniture_chest",0)),"mount consumes one crafted chest")
+		check(storage.capacity_bar.max_value==440.0,"mounted chest increases real cargo limit")
+		var visual: Node3D=pickup.get_meta("visual",pickup)
+		var module_node: Node3D=visual.get_node_or_null("VehicleModules/Front")
+		check(is_instance_valid(module_node) and module_node.get_meta("module_kind","")=="chest","installed chest is actual vehicle child geometry")
+		if is_instance_valid(module_node):
+			var old_local: Vector3=module_node.position
+			var old_global: Vector3=module_node.global_position
+			pickup.position+=Vector3(1,0,0)
+			check(module_node.position==old_local and module_node.global_position.is_equal_approx(old_global+Vector3(1,0,0)),"module follows vehicle translation")
+			pickup.position-=Vector3(1,0,0)
+		storage.install_vehicle_module()
+		check(pickup.get_meta("modules")=={"front":"chest"},"duplicate installation rejected")
+		check(not world.salvage_vehicle("local",pickup).hit,"mounted furniture protects pickup from dismantling")
+		world.survival.close_market()
+		storage.remove_vehicle_module()
+		check(pickup.get_meta("modules")=={"front":"chest"},"closed inspection cannot unmount")
+		player_state.clear()
+		player_state.merge(module_pack,true)
+		world.player.global_position=module_player_at
+		world.inventory.apply_selected()
+		world.refresh()
 	# Generated entrances have real collision leaves, default open and save
 	# a changed state without replacing the underlying site layout.
 	var site_door_id: int=-1
@@ -904,6 +946,10 @@ func run() -> void:
 	check(world.cars[0].get_meta("components")==component_fixture,"individual component condition restored exactly")
 	check(int(world.cars[0].get_meta("salvage_left"))==expected_salvage_left,"partial salvage restored")
 	check(world.cars.size() == world.CAR_COUNT, "vehicles not duplicated during restore")
+	if module_pickup_index>=0:
+		var restored_pickup: Node3D=world.cars[module_pickup_index]
+		var restored_visual: Node3D=restored_pickup.get_meta("visual",restored_pickup)
+		check(restored_pickup.get_meta("modules")=={"front":"chest"} and is_instance_valid(restored_visual.get_node_or_null("VehicleModules/Front")),"mounted furniture and its geometry restored without duplication")
 	var loaded_drops: int=0
 	for crate in world.loot_crates:
 		if crate.get_meta("loot",{})!=saved_drop_payload: continue

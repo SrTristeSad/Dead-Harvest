@@ -424,6 +424,7 @@ const CAR_COUNT := 9
 const RUNOVER_SPEED := 5.0
 const VEHICLE_GROUND = preload("res://game/vehicle_ground.gd")
 const VEHICLE_SURVIVAL = preload("res://game/vehicle_survival.gd")
+const VEHICLE_MODULE_ART = preload("res://game/furniture_art.gd")
 const ZOMBIE_RESPAWN := 35.0
 var pending: Array = []
 var data: Dictionary = {}
@@ -629,6 +630,7 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 	car.set_meta("speed",0.0)
 	car.set_meta("transmission",VEHICLE_SURVIVAL.transmission_reset())
 	car.set_meta("components",VEHICLE_SURVIVAL.components_default())
+	car.set_meta("modules",{})
 	car.set_meta("component_wall_contact",false)
 	car.set_meta("engine_started",false)
 	car.set_meta("size",size)
@@ -639,6 +641,35 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 	cars.append(car)
 	update_vehicle_suspension(car,0.0,true)
 	return car
+
+# Module models are children of the sprung visual chassis. Rebuilding
+# affects visuals only and does not mint or remove inventory.
+func refresh_vehicle_modules(car: Node3D) -> void:
+	if not is_instance_valid(car): return
+	var mount: Node3D=car.get_meta("visual",car)
+	if not is_instance_valid(mount): mount=car
+	var old: Node=mount.get_node_or_null("VehicleModules")
+	if is_instance_valid(old):
+		mount.remove_child(old)
+		old.queue_free()
+	var modules: Dictionary=car.get_meta("modules",{})
+	var kind: int=int(car.get_meta("car_index",0))
+	if modules.is_empty() or not VEHICLE_SURVIVAL.valid_modules(kind,modules): return
+	var root:=Node3D.new()
+	root.name="VehicleModules"
+	mount.add_child(root)
+	var dimensions: Vector3=car.get_meta("size",Vector3(1.9,1.5,4.6))
+	for slot in VEHICLE_SURVIVAL.MODULE_SLOTS:
+		if not modules.has(slot): continue
+		var module: String=modules[slot]
+		var node:=Node3D.new()
+		node.name=slot.capitalize()
+		root.add_child(node)
+		node.position=VEHICLE_SURVIVAL.module_anchor(dimensions,slot,module)
+		node.set_meta("module_kind",module)
+		var model_size: Vector3=VEHICLE_MODULE_ART.SIZES[module]
+		var factor: float=VEHICLE_SURVIVAL.module_scale(dimensions,module,model_size)
+		VEHICLE_MODULE_ART.attach(node,module,factor)
 
 func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 	var v := Vector2(p.x,p.z)
@@ -1169,6 +1200,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	var state: Dictionary=rules.living(id)
 	if state.is_empty() or not is_instance_valid(car) or car not in cars or car.is_queued_for_deletion(): return {"hit":false,"message":"Veículo indisponível"}
 	if str(car.get_meta("driver",""))!="": return {"hit":false,"message":"Veículo ocupado"}
+	if not car.get_meta("modules",{}).is_empty(): return {"hit":false,"message":"Retire os módulos antes de desmontar"}
 	if not rules.usable_tool(id) or rules.tool_kind(id)!="pick" or rules.effective_tool_tier(id)<1:
 		return {"hit":false,"message":"Use uma picareta de pedra ou superior para desmontar"}
 	if not car.get_meta("cargo",{}).is_empty() and survival.furniture.total(car.get_meta("cargo"))>0:

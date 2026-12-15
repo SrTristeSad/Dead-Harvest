@@ -91,6 +91,7 @@ static func valid_record(record: Variant) -> bool:
 		if item.size()>5 and (not item[5] is int or int(item[5])<1 or int(item[5])>8): return false
 		if item.size()>6 and (not item[6] is int or int(item[6])< -1 or int(item[6])>5): return false
 		if item.size()>7 and not VEHICLE_CONDITION.valid_components(item[7]): return false
+		if item.size()>8 and not VEHICLE_CONDITION.valid_modules(int(item[2]),item[8]): return false
 	for item in record.ores:
 		if point(item): continue
 		if not item is Array or item.size()!=2 or not point(item[0]) or item[1] not in ["ore","coal","copper"]: return false

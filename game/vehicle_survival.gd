@@ -243,8 +243,48 @@ static func driving_warning(previous: Dictionary,fuel: float,started: bool) -> S
 	if float(state.engine)<60.0: return "Potência reduzida"
 	return component_warning(state)
 
-static func capacity(kind: int) -> int:
-	return CAPACITIES[clampi(kind,0,CAPACITIES.size()-1)]
+# Pickup deck: two longitudinal mounting bays. The bed spans both.
+const MODULE_SLOTS := ["front","rear"]
+const MODULE_KINDS := ["chest","table","bed"]
+const MODULE_LABELS := {"chest":"Baú","table":"Mesa","bed":"Cama"}
+const MODULE_CHEST_CAPACITY: int=80
+
+static func valid_modules(kind: int,value: Variant) -> bool:
+	if not value is Dictionary: return false
+	if kind!=2: return value.is_empty()
+	for slot in value:
+		if slot not in MODULE_SLOTS or not value[slot] is String or value[slot] not in MODULE_KINDS: return false
+		if value[slot]=="bed" and (slot!="front" or value.size()!=1): return false
+	return true
+
+static func can_mount(kind: int,previous: Dictionary,slot: String,module: String) -> bool:
+	if kind!=2 or not valid_modules(kind,previous) or slot not in MODULE_SLOTS or module not in MODULE_KINDS: return false
+	if previous.has(slot) or previous.get("front","")=="bed": return false
+	if module=="bed": return slot=="front" and previous.is_empty()
+	return true
+
+static func capacity(kind: int,modules: Dictionary={}) -> int:
+	var result: int=CAPACITIES[clampi(kind,0,CAPACITIES.size()-1)]
+	if valid_modules(kind,modules):
+		for module in modules.values():
+			if module=="chest": result+=MODULE_CHEST_CAPACITY
+	return result
+
+static func can_unmount(kind: int,previous: Dictionary,slot: String,cargo_units: int) -> bool:
+	if not valid_modules(kind,previous) or not previous.has(slot): return false
+	var remaining: Dictionary=previous.duplicate(true)
+	remaining.erase(slot)
+	return cargo_units<=capacity(kind,remaining)
+
+static func module_anchor(dimensions: Vector3,slot: String,module: String) -> Vector3:
+	# Vehicle art faces +Z. All mounts stay behind the cabin, in local space.
+	var along: float=-0.25 if module=="bed" else (-0.135 if slot=="front" else -0.365)
+	return Vector3(0,dimensions.y*0.56,dimensions.z*along)
+
+static func module_scale(dimensions: Vector3,module: String,model_size: Vector3) -> float:
+	var length: float=dimensions.z*(0.46 if module=="bed" else 0.21)
+	return minf(1.0,minf(dimensions.x*0.82/maxf(model_size.x,0.001),length/maxf(model_size.z,0.001)))
+
 
 static func fuel_after(fuel: float, throttle: float, dt: float) -> float:
 	return maxf(0.0,clampf(fuel,0.0,TANK)-clampf(absf(throttle),0.0,1.0)*maxf(dt,0.0)*BURN_RATE)

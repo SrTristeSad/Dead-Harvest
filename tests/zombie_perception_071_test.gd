@@ -424,7 +424,11 @@ func run() -> void:
 	var sealed_goal:=Vector3(-15.75,0.9,-9)
 	check(world.navigation.route(mob.position,sealed_goal).is_empty(),"sealed room has no complete route")
 	var approach: PackedVector3Array=world.navigation.route(Vector3(-15.75,0.9,-16.5),sealed_goal,true)
-	check(not approach.is_empty() and approach[-1].z<-12.0,"partial route approaches sealed entrance instead of crossing wall")
+	var room_rect:=Rect2(-17,-12,4,4)
+	var outside: bool=not approach.is_empty()
+	for waypoint in approach:
+		if room_rect.has_point(Vector2(waypoint.x,waypoint.z)): outside=false
+	check(outside and approach[-1].distance_to(sealed_goal)<Vector3(-15.75,0.9,-16.5).distance_to(sealed_goal),"partial route approaches reachable boundary without entering sealed room")
 	check(world.strike_barrier(mob,leaf,2.0,9) and door.hp==63,"zombie strike damages shared door durability")
 	door.apply_open(true)
 	check(not world.strike_barrier(mob,leaf,2.0,9) and door.hp==63,"opening door cancels pending barrier damage")

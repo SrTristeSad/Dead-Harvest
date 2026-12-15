@@ -125,6 +125,7 @@ var pending_environment_noise: Array[Dictionary]=[]
 var distraction_flights: Array[Dictionary]=[]
 var distraction_requested: String=""
 var distraction_cooldown: float=0.0
+var machine_noise_clock: float=0.0
 const WILDLIFE = preload("res://game/wildlife_population.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const FISHING_LINE = preload("res://game/fishing_line.gd")
@@ -428,6 +429,7 @@ func start_match(replica: bool) -> bool:
 	pending_environment_noise.clear()
 	distraction_requested=""
 	distraction_cooldown=0.0
+	machine_noise_clock=0.0
 	rules.survival_mode=true
 	if settings_open(): settings_menu.close()
 	client_mode=replica
@@ -1708,6 +1710,15 @@ func tick_distractions(dt: float) -> void:
 			art.queue_free()
 		distraction_flights.remove_at(i)
 
+# Machine noise is simulation state, independent of audio playback or volume.
+func tick_machine_noise(dt: float) -> void:
+	if not rules.survival_mode or client_mode: return
+	machine_noise_clock+=maxf(dt,0.0)
+	if machine_noise_clock<ACTOR.PERCEPTION.MACHINE_INTERVAL: return
+	machine_noise_clock=fmod(machine_noise_clock,ACTOR.PERCEPTION.MACHINE_INTERVAL)
+	var pieces: Array=survival.furniture.pieces if is_instance_valid(survival) and is_instance_valid(survival.furniture) else []
+	ACTOR.PERCEPTION.collect_machine_noise(pending_environment_noise,cars,pieces)
+
 func queue_environment_noise(at: Vector3,radius: float) -> bool:
 	if not rules.survival_mode or client_mode: return false
 	return ACTOR.PERCEPTION.enqueue_noise(pending_environment_noise,at,radius)
@@ -2365,6 +2376,7 @@ func _physics_process(dt: float) -> void:
 		distraction_requested=""
 		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: try_throw_stone(throw_key)
 	tick_distractions(dt)
+	tick_machine_noise(dt)
 	flush_environment_noise()
 	tick_acc+=dt
 	if tick_acc>=0.05:

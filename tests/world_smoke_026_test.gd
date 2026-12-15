@@ -744,6 +744,10 @@ func run() -> void:
 
 	var restored_window=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.WINDOW,0))
 	check(is_instance_valid(restored_window) and restored_window.material_kind==1 and restored_window.hp==111,"stone window retains material and condition after reload")
+	if is_instance_valid(restored_window):
+		check(restored_window.wear_stage==1 and not restored_window.wear_nodes.is_empty(),"saved HP reconstructs masonry damage overlays after recovery")
+		for mark in restored_window.wear_nodes:
+			check(mark.visible==(int(mark.get_meta("wear_tier"))==1) and int(mark.get_meta("wear_material"))==1,"restored window displays correct stone wear tier")
 	var restored_roof=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.PITCHED_ROOF,1))
 	check(is_instance_valid(restored_roof) and restored_roof.kind==world.BUILD.PITCHED_ROOF and restored_roof.material_kind==2 and restored_roof.turn==1 and restored_roof.hp==203,"pitched roof retains orientation, material and health")
 	var loaded: Dictionary = world.rules.players["local"]

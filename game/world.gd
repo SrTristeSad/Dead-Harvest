@@ -31,6 +31,8 @@ const STRUCTURE_AUDIO = preload("res://game/structure_audio.gd")
 var structure_audio
 var ambient_sun_energy := 0.0
 var live_fx: Array[Node3D] = []
+const STRUCTURAL_FX_LIMIT: int=12
+const STRUCTURAL_FX_DISTANCE: float=55.0
 var network
 var started := false
 var client_mode := false
@@ -1593,6 +1595,8 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	# Capture the surface before harvesting can remove an exhausted resource.
 	# This also describes a bullet contact or a strike with an insufficient tool.
 	event.impact_material=impact_material_for(target)
+	if target in build_pieces: event.visual_material=structure_material(target)
+	elif target.has_meta("site_door"): event.visual_material="wood"
 	# A real contact makes noise even if the selected tool cannot harvest it.
 	if pick:
 		queue_environment_noise(result.position+Vector3(result.normal)*0.12,ACTOR.PERCEPTION.impact_radius(str(event.impact_material)))
@@ -1751,18 +1755,55 @@ func publish_attack(event: Dictionary) -> void:
 		else: render_attack(event)
 	if network.mode=="host": network.broadcast_attack(event)
 
+func prune_visual_effects() -> void:
+	for i in range(live_fx.size()-1,-1,-1):
+		if not is_instance_valid(live_fx[i]) or live_fx[i].is_queued_for_deletion(): live_fx.remove_at(i)
+
+func evict_visual_effect(index: int) -> void:
+	var old: Node3D=live_fx[index]
+	live_fx.remove_at(index)
+	old.hide()
+	old.queue_free()
+
+func reserve_visual_effect(structural: bool=false) -> Node3D:
+	prune_visual_effects()
+	if structural:
+		var total: int=0
+		var oldest: int=-1
+		for i in range(live_fx.size()):
+			if live_fx[i].get_meta("structural",false):
+				total+=1
+				if oldest<0: oldest=i
+		if total>=STRUCTURAL_FX_LIMIT: evict_visual_effect(oldest)
+	if live_fx.size()>=96: evict_visual_effect(0)
+	var effect:=COMBAT_FX.new()
+	effect.set_meta("structural",structural)
+	add_child(effect)
+	live_fx.append(effect)
+	return effect
+
+func structure_material(piece: Node3D) -> String:
+	if piece.kind in [7,8,BUILD.REINFORCED_DOOR]: return "metal"
+	return ["wood","stone","metal"][clampi(int(piece.material_kind),0,2)]
+
+func emit_structure_fx(bodies: Array,material: String,collapse: bool,contact: Vector3=Vector3.INF,normal: Vector3=Vector3.UP) -> void:
+	if network.dedicated or DisplayServer.get_name()=="headless" or not is_instance_valid(player): return
+	var near: bool=contact.is_finite() and player.global_position.distance_to(contact)<=STRUCTURAL_FX_DISTANCE
+	if not near:
+		for body in bodies:
+			if is_instance_valid(body) and player.global_position.distance_to(body.global_position)<=STRUCTURAL_FX_DISTANCE:
+				near=true
+				break
+	if not near: return
+	var parts: Array[Dictionary]=COMBAT_FX.structure_parts(bodies) if collapse else []
+	if parts.is_empty() and not contact.is_finite(): return
+	var effect=reserve_visual_effect(true)
+	effect.configure_structure(parts,material,collapse,graphics_quality,contact,normal)
+
 func render_attack(event: Dictionary) -> void:
 	if network.dedicated or DisplayServer.get_name()=="headless": return
-	for i in range(live_fx.size()-1,-1,-1):
-		if not is_instance_valid(live_fx[i]): live_fx.remove_at(i)
-	if live_fx.size()>=96:
-		var old: Node3D=live_fx.pop_front()
-		old.hide()
-		old.queue_free()
-	var effect := COMBAT_FX.new()
-	add_child(effect)
-	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,str(event.get("impact_material","")),graphics_quality)
-	live_fx.append(effect)
+	var effect=reserve_visual_effect()
+	effect.configure(event.origin,event.end,event.normal,event.pick,event.contact,event.hit,event.critical,event.get("mined",false),int(event.get("wood_gain",0))>0,str(event.get("visual_material",event.get("impact_material",""))),graphics_quality)
 
 func confirm_attack(event: Dictionary) -> void:
 	render_attack(event)
@@ -3643,12 +3684,14 @@ func collapse_unsupported() -> void:
 		changed=false
 		for piece in build_pieces.duplicate():
 			if is_instance_valid(piece) and not supported(piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level):
+				emit_structure_fx([piece],structure_material(piece),true)
 				structure_sound("break",piece.global_position+Vector3.UP*0.7)
 				discard_piece(piece)
 				changed=true
 
 func destroy_build_piece(piece: Node3D) -> void:
 	if not is_instance_valid(piece) or not build_pieces.has(piece): return
+	emit_structure_fx([piece],structure_material(piece),true)
 	structure_sound("break",piece.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	collapse_unsupported()
@@ -4013,8 +4056,20 @@ func strike_barrier(source: Node3D,piece: Node3D,reach: float,damage: int) -> bo
 	if not is_instance_valid(source) or not barrier_attackable(piece) or damage<=0: return false
 	var offset: Vector3=piece.global_position-source.global_position
 	if Vector2(offset.x,offset.z).length()>reach or absf(offset.y)>2.0 or not clear_shot(source,piece): return false
+	var origin: Vector3=source.global_position+Vector3.UP*0.45
+	var endpoint: Vector3=combat_aim(piece)
+	var impact: Vector3=endpoint
+	var normal: Vector3=(origin-endpoint).normalized()
+	var ray:=PhysicsRayQueryParameters3D.create(origin,endpoint,1,[source.get_rid()])
+	var hit: Dictionary=get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.get("collider")==piece:
+		impact=hit.position
+		normal=hit.normal
 	if piece.has_meta("site_door"):
-		return bool(piece.get_meta("site_door").hit(damage))
+		var door=piece.get_meta("site_door")
+		if damage<int(door.hp): emit_structure_fx([piece],"wood",false,impact,normal)
+		return bool(door.hit(damage))
+	if damage<int(piece.hp): emit_structure_fx([piece],structure_material(piece),false,impact,normal)
 	piece.hit(damage)
 	return true
 

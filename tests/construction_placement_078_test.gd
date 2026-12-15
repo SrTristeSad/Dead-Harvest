@@ -384,6 +384,24 @@ func run() -> void:
 	check(active_bursts==world.STRUCTURAL_FX_LIMIT,"simultaneous destruction effects remain bounded")
 	var ordinary=world.reserve_visual_effect()
 	check(not ordinary.get_meta("structural",false) and world.live_fx.size()==world.STRUCTURAL_FX_LIMIT+1,"normal impacts share pool without consuming structural allocation")
+	# Actual contact with all three construction materials at a raised
+	# level must win over natural soil and shallow-water classification.
+	world.player.reset_crouch()
+	for material in range(3):
+		var step_floor=piece_script.new()
+		step_floor.configure(Vector2i(-27,-27),2,0,"local",false,2,material)
+		world.add_child(step_floor)
+		world.player.global_position=step_floor.global_position+Vector3.UP*1.09
+		await physics_frame
+		await physics_frame
+		for tick in range(4):
+			world.player.velocity=Vector3.DOWN*2.0
+			world.player.move_and_slide()
+			await physics_frame
+		check(world.player.is_on_floor(),"raised material floor supports real survivor contact")
+		check(world.footstep_surface()==["wood","stone","metal"][material],"actual elevated floor determines step material")
+		step_floor.free()
+		await physics_frame
 	world.free()
 	await process_frame
 	print("Construction placement 0.78 checks: ",checks,"; failures: ",failures)

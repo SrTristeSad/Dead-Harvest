@@ -167,6 +167,11 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 		world.add_child(node)
 		node.position=site.at
 		render_site(node,int(site.id),layout_version)
+		# Planned stock fixtures must not regrow static supply-looking props
+		# after their authoritative cache has been exhausted in a save.
+		for cache in cache_plan(int(site.id),layout_version):
+			if cache.has("fixture"):
+				INTERIORS.STOCK.reserve(node.get_node_or_null("SiteFixture_%d" % int(cache.fixture)) as StaticBody3D)
 		add_site_door(node,int(site.id),layout_version)
 		if layout_version>=RESIDENTIAL_LAYOUT and int(site.id) in HOUSES.IDS:
 			wardrobes[int(site.id)]=SITE_WARDROBE.attach(world,node)

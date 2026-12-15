@@ -891,7 +891,7 @@ func restore(record: Dictionary) -> void:
 		var fixture: StaticBody3D=settlement.fixture_body(site_id,slot)
 		var at: Vector3=item[0]
 		if slot>=0 and not is_instance_valid(fixture) and site_id>=0 and site_id<settlement.sites.size():
-			at=settlement.sites[site_id].at+SETTLEMENT.SITE_SUPPLIES.secondary_offset(site_id)
+			at=settlement.sites[site_id].at+SETTLEMENT.SITE_SUPPLIES.fallback_offset(site_id,slot)
 		var crate: Node3D=world.spawn_loot_crate(at,items,float(item[2]),bool(item[3]),cache_kind,fixture)
 		if site_id>=0: crate.set_meta("site_id",site_id)
 		if item.size()>5 and int(item[5]) in exploration_events.activated: exploration_events.mark_crate(crate,int(item[5]))

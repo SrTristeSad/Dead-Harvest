@@ -1140,7 +1140,7 @@ func _process(dt: float) -> void:
 	update_night_lights()
 	update_interior_view(dt)
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
-		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
+		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)),indoor_shelter)
 		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
 		if is_instance_valid(survival):
 			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)

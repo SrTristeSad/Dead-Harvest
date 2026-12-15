@@ -525,7 +525,19 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	check(not cabinet.open and cabinet.label=="Armário","new wardrobe starts closed with contextual identity")
-	check(cabinet.toggle()=="Armário aberto","wardrobe opens from outside")
+	var closed_pose: Transform3D=cabinet.leaves[0].transform
+	check(cabinet.toggle()=="Abrindo: Armário" and cabinet.moving and not cabinet.open,"wardrobe begins physical opening from outside")
+	check(cabinet.leaves[0].transform==closed_pose,"opening does not teleport physical leaf")
+	cabinet.tick_motion(0.05)
+	check(cabinet.amount>0.0 and cabinet.amount<1.0 and cabinet.leaves[0].transform==cabinet.leaf_transform(0,cabinet.amount),"intermediate physical leaf follows hinge")
+	var saved_motion: Variant=cabinet.record()
+	check(cabinet.valid_record(saved_motion) and saved_motion.has("motion"),"partial door motion is saveable")
+	cabinet.apply_open(false)
+	cabinet.restore(saved_motion)
+	check(cabinet.moving and is_equal_approx(cabinet.amount,float(saved_motion.motion[0])),"motion and collision restored at exact intermediate angle")
+	check(not cabinet.valid_record({"open":false,"hp":72,"motion":[NAN,1.0]}) and not cabinet.valid_record({"open":false,"hp":72,"motion":[0.5,0.0]}),"invalid motion record rejected")
+	for step in range(12): cabinet.tick_motion(0.05)
+	check(cabinet.open and not cabinet.moving and is_equal_approx(cabinet.amount,1.0),"wardrobe reaches open endpoint")
 	await physics_frame
 	await physics_frame
 	var inside: Vector3=cabinet_center+Vector3(0,0.9,0)
@@ -546,7 +558,22 @@ func run() -> void:
 	world.player.position=inside
 	await physics_frame
 	await physics_frame
-	check(cabinet.toggle()=="Armário fechado","survivor can close the door from inside")
+	check(cabinet.toggle()=="Fechando: Armário" and cabinet.moving,"survivor can start closing door from inside")
+	mob.position=cabinet_center+Vector3(0,0.9,0.97)
+	await physics_frame
+	await physics_frame
+	for step in range(12):
+		cabinet.tick_motion(0.05)
+		if cabinet.blocked: break
+	check(cabinet.moving and cabinet.blocked,"character entering swing pauses closing")
+	var stopped_amount: float=cabinet.amount
+	cabinet.tick_motion(0.05)
+	check(is_equal_approx(cabinet.amount,stopped_amount),"blocked door cannot advance through occupant")
+	mob.position=cabinet_center+Vector3(0,0.9,5)
+	await physics_frame
+	await physics_frame
+	for step in range(12): cabinet.tick_motion(0.05)
+	check(not cabinet.moving and not cabinet.open and not cabinet.blocked,"door resumes and closes when sweep is clear")
 	mob.position=cabinet_center+Vector3(0,0.9,1.55)
 	mob.home=mob.position
 	mob.rotation.y=PI
@@ -558,12 +585,15 @@ func run() -> void:
 	check(is_instance_valid(cabinet_leaf) and cabinet_leaf.get_meta("site_door")==cabinet,"remembered target can lead infected to wardrobe front")
 	check(world.strike_barrier(mob,cabinet_leaf,2.0,27) and cabinet.hp==45,"wardrobe uses same physical barrier damage")
 	check(cabinet.record()=={"open":false,"hp":45},"wardrobe condition can be saved")
+	check(cabinet.wear_marks[0].visible and not cabinet.wear_marks[1].visible,"first visual crack tier follows real door HP")
+	check(world.strike_barrier(mob,cabinet_leaf,2.0,24) and cabinet.hp==21 and cabinet.wear_marks[1].visible,"heavy damage reveals second crack tier")
 	check(world.strike_barrier(mob,cabinet_leaf,2.0,45) and cabinet.hp==0,"infected can destroy hiding door")
 	await physics_frame
 	await physics_frame
 	check(world.clear_shot(mob,world.player,true),"destroyed wardrobe no longer conceals player")
 	cabinet.restore(false)
 	check(cabinet.hp==cabinet.MAX_HP and not cabinet.open,"legacy or missing wardrobe state restores intact closed door")
+	check(not cabinet.wear_marks[0].visible and not cabinet.wear_marks[1].visible,"restoring intact door clears wear marks")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

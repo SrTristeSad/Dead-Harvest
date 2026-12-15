@@ -1800,6 +1800,19 @@ func emit_structure_fx(bodies: Array,material: String,collapse: bool,contact: Ve
 	var effect=reserve_visual_effect(true)
 	effect.configure_structure(parts,material,collapse,graphics_quality,contact,normal)
 
+# Falling art is local-only; the authoritative piece is discarded in the
+# same physics step as before. Only nearby supported presentation is copied.
+func emit_structure_fall(piece: Node3D,delay: float) -> bool:
+	if network.dedicated or DisplayServer.get_name()=="headless" or not is_instance_valid(player): return false
+	if player.global_position.distance_to(piece.global_position)>STRUCTURAL_FX_DISTANCE: return false
+	var at: Vector3=piece.global_position
+	var ground: float=terrain.surface_height_at(at.x,at.z)
+	var effect=reserve_visual_effect(true)
+	if effect.configure_fall(piece,ground,delay,structure_material(piece),graphics_quality): return true
+	effect.hide()
+	effect.queue_free()
+	return false
+
 func render_attack(event: Dictionary) -> void:
 	if network.dedicated or DisplayServer.get_name()=="headless": return
 	var effect=reserve_visual_effect()
@@ -3679,12 +3692,16 @@ func discard_piece(piece: Node3D) -> void:
 
 func collapse_unsupported() -> void:
 	# Supports always point to lower slabs/walls; iterate until all dependent pieces fall.
+	# A small presentation delay staggers the collapse, without delaying gameplay.
 	var changed := true
+	var fall_index: int=0
 	while changed:
 		changed=false
 		for piece in build_pieces.duplicate():
 			if is_instance_valid(piece) and not supported(piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level):
-				emit_structure_fx([piece],structure_material(piece),true)
+				if not emit_structure_fall(piece,float(fall_index)*0.045):
+					emit_structure_fx([piece],structure_material(piece),true)
+				fall_index+=1
 				structure_sound("break",piece.global_position+Vector3.UP*0.7)
 				discard_piece(piece)
 				changed=true

@@ -418,7 +418,7 @@ func _physics_process(dt: float) -> void:
 		# Site entrances prefer a reachable detour; a partial route brings the
 		# infected to the last accessible point when the room is sealed.
 		var planned: Vector3=Vector3.ZERO
-		if not visible or not direct_route_clear or route_only>0:
+		if not visible or not direct_route_clear or route_only>0 or is_on_wall():
 			planned=path_direction(last_seen,dt,not visible)
 		var blocked: bool=stuck_time>0.15 or route_only>0 or distance<1.1
 		if is_instance_valid(obstruction) and obstruction.has_meta("site_door"):

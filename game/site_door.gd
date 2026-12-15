@@ -114,16 +114,16 @@ func tick_motion(dt: float) -> void:
 func attackable() -> bool:
 	return hp>0 and amount<0.98
 
-func hit(amount: int) -> bool:
+func hit(amount: int,impact: Vector3=Vector3.INF) -> bool:
 	if not attackable() or amount<=0: return false
 	hp=maxi(0,hp-amount)
 	update_wear()
 	if hp==0:
 		world.emit_structure_fx(leaves,"wood",true)
 		apply_open(true)
-		world.structure_sound("break",global_position+Vector3.UP)
+		world.announce_structure_break("wood",global_position+Vector3.UP)
 	else:
-		world.structure_sound("repair",global_position+Vector3.UP,false)
+		world.play_structure_contact("wood",impact if impact.is_finite() else global_position+Vector3.UP)
 	return true
 
 # Keep the legacy boolean representation for intact doors.

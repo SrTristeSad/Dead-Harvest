@@ -9,6 +9,7 @@ const SEARCH_RADIUS := {"common":2.4,"runner":2.8,"brute":1.8,"hunter":3.5,"boss
 const WALK_NOISE: float=4.0
 const SPRINT_NOISE: float=8.0
 const AIM_NOISE: float=2.5
+const CROUCH_NOISE: float=1.4
 const MIN_MOVEMENT: float=0.35
 const WALL_TRANSMISSION: float=0.45
 const SHOT_NOISE: float=26.0
@@ -32,11 +33,11 @@ static func within_hearing(origin: Vector3,point: Vector3,radius: float,kind: St
 	return absf(point.y-origin.y)<=HEIGHT_LIMIT and planar_distance(origin,point)<=radius*float(HEARING.get(kind,1.0))
 
 # Fictional gameplay values. Stationary or airborne players emit no footstep.
-static func movement_noise(velocity: Vector3,grounded: bool,sprinting: bool,aim: float=0.0) -> float:
+static func movement_noise(velocity: Vector3,grounded: bool,sprinting: bool,aim: float=0.0,crouching: bool=false) -> float:
 	if not grounded or not velocity.is_finite(): return 0.0
 	var speed: float=Vector2(velocity.x,velocity.z).length()
 	if speed<MIN_MOVEMENT: return 0.0
-	var radius: float=SPRINT_NOISE if sprinting else lerpf(WALK_NOISE,AIM_NOISE,clampf(aim,0.0,1.0))
+	var radius: float=CROUCH_NOISE if crouching else (SPRINT_NOISE if sprinting else lerpf(WALK_NOISE,AIM_NOISE,clampf(aim,0.0,1.0)))
 	return radius*clampf(speed/1.0,0.0,1.0)
 
 static func audible_radius(radius: float,blocked: bool) -> float:

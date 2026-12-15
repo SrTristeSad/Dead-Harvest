@@ -34,15 +34,15 @@ func run() -> void:
 	check(world.started and world.rules.survival_mode and not world.client_mode, "offline survival started")
 	check(is_instance_valid(world.player) and is_instance_valid(world.player.camera), "player and camera generated")
 	check(is_instance_valid(world.survival_hud) and world.survival_hud.visible,"survival HUD active")
-	check(world.survival_hud.equipment_label.text.contains("Machado"),"initial equipped axe visible")
+	check(world.survival_hud.last_view.equipment.contains("Machado"),"initial equipped axe visible")
 	check(world.survival_hud.last_view.capacity==2,"initial physical hand capacity shown")
 	check(world.starter_panel.visible and world.survival.starter_guide.current.id=="pack","new world shows first starter step")
 	var old_needs: Vector2=Vector2(world.survival.hunger,world.survival.thirst)
 	world.survival.hunger=19.0
 	world.survival.thirst=8.0
 	world.refresh()
-	check(world.survival_hud.meters.food.bar.value==19.0 and world.survival_hud.meters.water.bar.value==8.0,"HUD uses actual needs")
-	check(world.survival_hud.warning_label.text.contains("Sede crítica"),"HUD critical warning")
+	check(world.survival_hud.last_view.rings[1].pct==19.0 and world.survival_hud.last_view.rings[2].pct==8.0,"HUD uses actual needs")
+	check(world.survival_hud.last_view.warning.contains("Sede crítica"),"HUD critical warning")
 	world.survival.hunger=old_needs.x
 	world.survival.thirst=old_needs.y
 	world.refresh()
@@ -92,12 +92,22 @@ func run() -> void:
 	for mob in world.mobs:
 		if is_instance_valid(mob.animation) and mob.animation_motion.clips.has("Idle") and mob.animation_motion.clips.has("Death"): animated_count+=1
 	check(animated_count==world.mobs.size() and animated_count>0,"all spawned zombies bind imported animations")
+	check(not world.minimap.visible and not world.status_panel.visible and not world.controls_hint.visible,"hardcore layout hides old panels by default")
+	check(world.survival_hud.get_parent()!=world.status_panel,"hardcore HUD independent of old status panel")
+	var initial_map_updates: int=world.minimap_cadence.updates
+	world.toggle_survival_map()
+	check(world.minimap.visible,"on-demand minimap opens")
 	var initial_time: float = world.rules.time
 	for frame in range(30):
 		await physics_frame
 	await process_frame
 	check(world.rules.time > initial_time, "world simulation advanced")
-	check(world.minimap_cadence.updates>0 and world.minimap_cadence.updates<30,"minimap redraws are capped independently of physics")
+	check(world.minimap_cadence.updates>initial_map_updates and world.minimap_cadence.updates-initial_map_updates<30,"minimap redraws are capped independently of physics")
+	world.toggle_survival_map()
+	check(not world.minimap.visible,"on-demand minimap closes")
+	var hidden_updates: int=world.minimap_cadence.updates
+	world.update_minimap(1.0)
+	check(world.minimap_cadence.updates==hidden_updates,"hidden minimap skips redraws")
 	check(world.inventory.sync_cache.runs>0,"inventory reconciliation cache used in world")
 	check(world.player.global_position.is_finite(), "player transform remains finite")
 	# Exercise the real local CharacterBody3D, including the submerged floor collision.
@@ -254,7 +264,7 @@ func run() -> void:
 		world.hurt_player(3,"",false)
 		check(world.WOUNDS.severity(player_state)==0,"ordinary need damage does not bleed")
 		world.hurt_player(8,"",false,"melee")
-		check(world.WOUNDS.severity(player_state)==1 and world.survival_hud.warning_label.text.contains("Sangramento leve"),"real contact creates visible wound")
+		check(world.WOUNDS.severity(player_state)==1 and world.survival_hud.last_view.warning.contains("Sangramento leve"),"real contact creates visible wound")
 		world.execute_contextual_interaction()
 		check(world.survival.medical_active(),"wounded player can treat")
 		var before_pulse: int=int(player_state.hp)
@@ -607,7 +617,7 @@ func run() -> void:
 	world.survival.hunger=60.0
 	world.survival.thirst=60.0
 	decor.interact_existing(5)
-	check(world.survival.rest_active() and world.survival.rest_session.kind=="chair" and world.survival_hud.equipment_label.text=="Descansando","chair starts real rest and updates HUD")
+	check(world.survival.rest_active() and world.survival.rest_session.kind=="chair" and world.survival_hud.last_view.equipment=="Descansando","chair starts real rest and updates HUD")
 	world.survival.tick_rest(5.9)
 	check(int(player_state.hp)==max_rest_hp-20,"chair does not heal early")
 	world.survival.tick_rest(0.2)

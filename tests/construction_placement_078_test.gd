@@ -304,6 +304,59 @@ func run() -> void:
 		if impact.chips[i].position.x<=contact.x or impact.chip_velocities[i].x<0.0: exposed=false
 	check(exposed,"impact particles emerge on exposed side")
 	impact.free()
+	# A render-only snapshot preserves actual roof slopes, colors and damage.
+	var falling_roof=piece_script.new()
+	falling_roof.configure(Vector2i(-16,4),BUILD.PITCHED_ROOF,1,"local",1,2)
+	world.add_child(falling_roof)
+	falling_roof.set_health(90)
+	var original_meshes: Array[MeshInstance3D]=[]
+	for candidate in falling_roof.find_children("*","MeshInstance3D",true,false):
+		if candidate.mesh!=null and candidate.is_visible_in_tree(): original_meshes.append(candidate)
+	var falling=fx_script.new()
+	world.add_child(falling)
+	check(falling.configure_fall(falling_roof,0.0,0.15,"metal",1),"unsupported roof captures visual geometry")
+	check(is_instance_valid(falling.falling_art) and falling.falling_art.get_child_count()==original_meshes.size(),"fall snapshot includes original roof and both gables")
+	var copies_match: bool=true
+	for i in range(original_meshes.size()):
+		var original: MeshInstance3D=original_meshes[i]
+		var copy: MeshInstance3D=falling.falling_art.get_child(i)
+		if copy.mesh!=original.mesh or copy.material_override!=original.material_override or not copy.global_transform.is_equal_approx(original.global_transform): copies_match=false
+	check(copies_match,"fall snapshot shares immutable mesh resources and preserves initial poses")
+	check(falling.find_children("*","CollisionObject3D",true,false).is_empty() and falling.find_children("*","CollisionShape3D",true,false).is_empty(),"falling visual has no physics or gameplay bodies")
+	var initial_fall_pose: Transform3D=falling.falling_art.global_transform
+	falling_roof.free()
+	falling.tick_fall(0.10)
+	check(falling.falling_art.global_transform.is_equal_approx(initial_fall_pose),"small cascade delay keeps initial pose")
+	falling.tick_fall(0.30)
+	check(falling.falling_art.global_position.y<initial_fall_pose.origin.y and not falling.falling_art.global_basis.is_equal_approx(initial_fall_pose.basis),"unsupported roof descends and tilts")
+	check(falling.chips.is_empty(),"landing debris does not emit prematurely")
+	falling.tick_fall(3.0)
+	check(not is_instance_valid(falling.falling_art) and falling.chips.size()==12 and falling.sounds.is_empty(),"landing emits one bounded debris burst without extra audio")
+	var landed_count: int=falling.chips.size()
+	falling.tick_fall(1.0)
+	check(falling.chips.size()==landed_count,"landing effect cannot emit twice")
+	falling._process(1.1)
+	check(falling.is_queued_for_deletion(),"landing debris expires normally")
+	# Vertical walls topple rather than sinking below the sampled floor.
+	var falling_wall=piece_script.new()
+	falling_wall.configure(Vector2i(-16,5),0,0,"local")
+	world.add_child(falling_wall)
+	falling_wall.set_health(30)
+	var wall_fx=fx_script.new()
+	world.add_child(wall_fx)
+	check(wall_fx.configure_fall(falling_wall,0.0,0.0,"wood",0),"damaged wall can be copied")
+	var wall_visible_marks: int=0
+	for copy in wall_fx.falling_art.get_children():
+		for mark in falling_wall.wear_nodes:
+			if mark.visible and copy.mesh==mark.mesh: wall_visible_marks+=1
+	check(wall_visible_marks>0,"falling wall retains damage overlays")
+	var wall_pose: Transform3D=wall_fx.falling_art.global_transform
+	wall_fx.tick_fall(wall_fx.fall_duration*0.9)
+	var moving_bounds: AABB=wall_fx.falling_art.global_transform*wall_fx.fall_bounds
+	check(moving_bounds.position.y>=-0.001 and absf(wall_fx.falling_art.global_position.z-wall_pose.origin.z)>0.1,"wall topples sideways without sinking below floor")
+	wall_fx.tick_fall(1.0)
+	check(wall_fx.chips.size()==6,"low quality limits landing fragments")
+	falling_wall.free()
 	# Exercise the same local pool used in gameplay; normal shots have their
 	# own global limit and structural bursts cannot accumulate indefinitely.
 	for i in range(world.STRUCTURAL_FX_LIMIT+3):

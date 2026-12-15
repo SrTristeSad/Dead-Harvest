@@ -185,6 +185,9 @@ func run() -> void:
 				check(not slot.is_empty() and crate.position.distance_to(at+slot.get("at",Vector3.INF))<0.1,"themed community cache accessible position")
 		check(cache_count==3,"three distinct finite caches per community site")
 	check(community_count==2,"both community buildings present on smoke seed")
+	check(world.survival.settlement.notes.size()==9,"nine authored interior discoveries in expanded world")
+	for note in world.survival.settlement.notes.values():
+		check(note.find_children("*","MeshInstance3D",true,false).size()>0 and note.find_children("*","CollisionShape3D",true,false).is_empty(),"notes are visible paper without movement obstruction")
 	for site in world.survival.settlement.sites:
 		var budget: Dictionary={}
 		var cache_count: int=0
@@ -662,6 +665,15 @@ func run() -> void:
 	world.player.position=resting_at
 	world.player.velocity=Vector3.ZERO
 	world.refresh()
+	# Read history is independent of XP, supply rewards and building geometry.
+	var first_note: Node3D=world.survival.settlement.notes.get(0)
+	check(is_instance_valid(first_note),"workshop note exists before save")
+	var note_xp: int=int(player_state.xp)
+	var before_notes: int=world.loot_crates.size()
+	var first_read: String=world.survival.settlement.read_note(first_note)
+	check(first_read.contains("Combustível") and world.survival.settlement.read_notes==[0],"first note records a discovery")
+	check(world.survival.settlement.read_note(first_note)==first_read and world.survival.settlement.read_notes==[0],"rereading never duplicates discovery history")
+	check(int(player_state.xp)==note_xp and world.loot_crates.size()==before_notes,"notes grant no artificial XP or supplies")
 	# Record a partially looted themed container; recovery must keep the exact remainder.
 	var partial_cache: Dictionary={}
 	for crate in world.loot_crates:
@@ -733,6 +745,7 @@ func run() -> void:
 	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	check(world.survival.settlement.sites==expected_site_records,"community coordinates preserved after reload")
+	check(world.survival.settlement.notes.size()==9 and world.survival.settlement.read_notes==[0],"discovery history and original notes restored without duplication")
 	var restored_cache_count: int=0
 	for crate in world.loot_crates:
 		if int(crate.get_meta("site_id",-1))!=0 or crate.get_meta(world.SITE_SUPPLIES.META,"")!=partial_cache.get("kind",""): continue
@@ -930,6 +943,21 @@ func run() -> void:
 			world.loot_menu.request("")
 			world.loot_menu.tick()
 			check(not world.loot_results_open() and int(state.wood)==4 and mixed.is_queued_for_deletion(),"take all collects exact remainder and removes exhausted fixture payload")
+	# Real sight ray: inside the workshop the note is readable; from behind
+	# the exterior wall the very same note must be occluded.
+	var read_note: Node3D=world.survival.settlement.notes.get(0)
+	if is_instance_valid(read_note):
+		var note_center: Vector3=read_note.global_position
+		world.player.global_position=Vector3(note_center.x,0.9,note_center.z+1.25)
+		world.player.camera.look_at(note_center,Vector3.UP)
+		var note_target: Dictionary=world.local_interaction_target()
+		check(note_target.get("kind")=="site_note" and note_target.get("node")==read_note,"actual camera ray resolves environmental note")
+		var prior_history: Array=world.survival.settlement.read_notes.duplicate()
+		check(world.execute_contextual_interaction() and world.notice.text.contains("Lista da oficina"),"contextual interaction reads the actual note")
+		check(world.survival.settlement.read_notes==prior_history,"revisiting saved note does not duplicate discovery")
+		world.player.global_position=Vector3(note_center.x,0.9,note_center.z-1.25)
+		world.player.camera.look_at(note_center,Vector3.UP)
+		check(world.local_interaction_target().get("kind")!="site_note","solid exterior wall prevents reading note through wall")
 	world.free()
 	await process_frame
 	print("World smoke 0.26 checks: ", checks, "; failures: ", failures)

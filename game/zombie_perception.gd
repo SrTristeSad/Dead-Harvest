@@ -13,6 +13,16 @@ const CROUCH_NOISE: float=1.4
 const MIN_MOVEMENT: float=0.35
 const WALL_TRANSMISSION: float=0.45
 const SHOT_NOISE: float=26.0
+# Gameplay ranges are independent of speaker volume and cosmetic audio voices.
+const ENVIRONMENT_NOISE := {
+	"gate_open":6.0,"gate_close":8.0,"chest":3.0,
+	"place":10.0,"repair":8.0,"break":18.0,
+	"craft_prepare":2.0,"craft_wood":7.0,"craft_metal":11.0,"craft_finish":5.0,
+	"rest_sit":1.5,"rest_stand":1.5,"light_click":1.0,"torch_ignite":2.0,"torch_extinguish":1.0,"refuel":3.0
+}
+const IMPACT_NOISE := {"wood":9.0,"stone":12.0,"ore":12.0,"coal":12.0,"copper":12.0,"vehicle":15.0,"flesh":4.0,"generic":6.0}
+const MAX_PENDING_NOISE := 24
+const NOISE_MERGE_DISTANCE := 0.65
 const HALF_FOV := {"common":65.0,"runner":65.0,"brute":55.0,"hunter":85.0,"boss":180.0}
 const HEARING := {"common":1.0,"runner":1.0,"brute":0.8,"hunter":1.25,"boss":1.0}
 
@@ -57,3 +67,27 @@ static func search_points(anchor: Vector3,yaw: float,kind: String) -> PackedVect
 		var angle: float=yaw+float(turn)
 		points.append(anchor+Vector3(sin(angle),0.0,cos(angle))*radius)
 	return points
+
+static func environment_radius(event: String) -> float:
+	return float(ENVIRONMENT_NOISE.get(event,0.0))
+
+static func impact_radius(material: String) -> float:
+	return float(IMPACT_NOISE.get(material,IMPACT_NOISE.generic))
+
+# Physics tick inbox: merge nearby simultaneous impacts and retain the louder
+# events during mass collapse. No delayed events survive world reload.
+static func enqueue_noise(inbox: Array[Dictionary],point: Vector3,radius: float) -> bool:
+	if not point.is_finite() or not is_finite(radius) or radius<=0.0: return false
+	for i in range(inbox.size()):
+		if Vector3(inbox[i].point).distance_to(point)<=NOISE_MERGE_DISTANCE:
+			if radius>float(inbox[i].radius): inbox[i]={"point":point,"radius":radius}
+			return true
+	if inbox.size()<MAX_PENDING_NOISE:
+		inbox.append({"point":point,"radius":radius})
+		return true
+	var weakest: int=0
+	for i in range(1,inbox.size()):
+		if float(inbox[i].radius)<float(inbox[weakest].radius): weakest=i
+	if radius<=float(inbox[weakest].radius): return false
+	inbox[weakest]={"point":point,"radius":radius}
+	return true

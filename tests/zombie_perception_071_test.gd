@@ -2,6 +2,7 @@ extends SceneTree
 const PERCEPTION = preload("res://game/zombie_perception.gd")
 const NAV = preload("res://game/navigation.gd")
 const ACTOR = preload("res://game/actor.gd")
+const VISIBILITY = preload("res://game/zombie_visibility.gd")
 const DISTRACTION = preload("res://game/distraction.gd")
 
 var checks: int=0
@@ -70,6 +71,16 @@ func run() -> void:
 	check(PERCEPTION.generator_noise({"kind":"generator","fuel_left":12.0})==PERCEPTION.GENERATOR_NOISE,"fueled generator emits noise")
 	check(PERCEPTION.generator_noise({"kind":"generator","fuel_left":0.0})==0.0,"empty generator silent")
 	check(PERCEPTION.generator_noise({"kind":"lamp","fuel_left":12.0})==0.0,"other furniture does not emit engine noise")
+	check(is_equal_approx(VISIBILITY.ambient_exposure(0.0,75),1.0),"clear morning grants full daylight sight")
+	check(is_zero_approx(VISIBILITY.ambient_exposure(480.0,75)),"midnight grants no solar exposure")
+	check(is_equal_approx(VISIBILITY.effective_range(18.0,"common",0.0),8.1),"ordinary zombie night acquisition range")
+	check(is_equal_approx(VISIBILITY.effective_range(29.0,"hunter",0.0),18.85),"hunter retains superior night vision")
+	check(is_equal_approx(VISIBILITY.effective_range(18.0,"common",0.0,true),13.5),"confirmed tracking retains longer range")
+	check(VISIBILITY.effective_range(18.0,"common",1.0)==18.0,"light never extends nominal daytime sight")
+	check(VISIBILITY.effective_range(4.0,"brute",0.0)==3.0,"near awareness preserved")
+	check(VISIBILITY.personal_exposure(true,false,480.0)==1.0 and VISIBILITY.personal_exposure(false,false,480.0)==0.0,"carried flashlight advertises presence")
+	check(VISIBILITY.personal_exposure(false,true,480.0)==1.0 and VISIBILITY.personal_exposure(true,true,0.0)==0.0,"headlights follow night driving policy")
+	check(VISIBILITY.light_strength(0.0,9.0)==1.0 and VISIBILITY.light_strength(9.0,9.0)==0.0 and VISIBILITY.light_strength(4.5,9.0)<1.0,"local light attenuates to zero at range")
 	var nav := NAV.new()
 	nav.configure([Rect2(-2,-0.2,4,0.4)])
 	check(not nav.segment_clear(Vector3(0,1,-4),Vector3(0,1,4)),"solid window sill blocks straight movement")
@@ -302,6 +313,92 @@ func run() -> void:
 	check(world.pending_environment_noise.is_empty(),"depleted generator stops broadcasting")
 	world.cars.erase(machine)
 	machine.free()
+	# A real actor uses authoritative time, not rendered light nodes.
+	mob.position=Vector3(0,0.9,-20)
+	mob.home=mob.position
+	mob.abandon_pursuit()
+	mob.finish_return()
+	mob.disengage_cooldown=0.0
+	mob.rotation.y=0.0
+	world.player.position=Vector3(0,0.9,-8)
+	world.player.velocity=Vector3.ZERO
+	world.player.flashlight_enabled=false
+	world.rules.time=480.0
+	world.navigation.configure([])
+	await physics_frame
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(not mob.seen_now and not is_instance_valid(mob.prey),"darkness prevents distant initial acquisition")
+	world.player.flashlight_enabled=true
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(mob.seen_now and mob.prey==world.player,"switched-on flashlight exposes survivor at night")
+	world.player.flashlight_enabled=false
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(mob.seen_now,"turning off light does not instantly erase confirmed tracking")
+	world.player.position=Vector3(0,0.9,-5)
+	await physics_frame
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(not mob.seen_now and not is_instance_valid(mob.prey) and mob.memory>0.0,"darkness breaks distant tracking while memory persists")
+	world.player.position=Vector3(0,0.9,-17.5)
+	await physics_frame
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(mob.seen_now,"nearby player remains visible in darkness")
+	world.player.position=Vector3(0,0.9,-8)
+	world.player.flashlight_enabled=true
+	var light_wall: StaticBody3D=world.collider(world,Vector3(0,1.5,-14),Vector3(4,3,0.3))
+	await physics_frame
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(not mob.seen_now,"flashlight never bypasses a wall")
+	light_wall.queue_free()
+	world.player.flashlight_enabled=false
+	world.rules.time=0.0
+	await physics_frame
+	await physics_frame
+	world.sight_sample_frame=-1
+	mob.find_prey()
+	check(mob.seen_now,"daylight restores ordinary acquisition")
+	# Furniture power and ray occlusion, without requiring a rendered Light3D.
+	var lamp:=Node3D.new()
+	world.add_child(lamp)
+	lamp.position=Vector3(2,0,-8)
+	var lamp_body: StaticBody3D=world.collider(lamp,Vector3(0,1.1,0),Vector3(0.38,2.2,0.38))
+	var lights: Array=[{"kind":"lamp","at":lamp.global_position,"enabled":true,"node":lamp,"body":lamp_body},{"kind":"generator","at":Vector3(5,0,-8),"fuel_left":10.0}]
+	var sample_target: Vector3=world.player.camera.global_position
+	await physics_frame
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D=world.get_world_3d().direct_space_state
+	check(VISIBILITY.furniture_exposure(sample_target,lights,space)>0.7,"powered lamp increases nearby exposure")
+	lights[1].fuel_left=0.0
+	check(VISIBILITY.furniture_exposure(sample_target,lights,space)==0.0,"unpowered lamp has no exposure")
+	lights[1].fuel_left=10.0
+	lights[0].enabled=false
+	check(VISIBILITY.furniture_exposure(sample_target,lights,space)==0.0,"switched-off lamp has no exposure")
+	lights[0].enabled=true
+	var shade: StaticBody3D=world.collider(world,Vector3(1,1.5,-8),Vector3(0.2,3,2))
+	await physics_frame
+	await physics_frame
+	check(VISIBILITY.furniture_exposure(sample_target,lights,world.get_world_3d().direct_space_state)==0.0,"solid wall blocks lamp influence")
+	shade.queue_free()
+	var torch:=Node3D.new()
+	world.add_child(torch)
+	torch.position=Vector3(-2,0,-8)
+	var torches: Array=[{"kind":"torch","at":torch.global_position,"enabled":true,"fuel_left":10.0,"node":torch}]
+	await physics_frame
+	await physics_frame
+	check(VISIBILITY.furniture_exposure(sample_target,torches,world.get_world_3d().direct_space_state)>0.5,"burning torch lights survivor")
+	torches[0].fuel_left=0.0
+	check(VISIBILITY.furniture_exposure(sample_target,torches,world.get_world_3d().direct_space_state)==0.0,"exhausted torch stops affecting exposure")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

@@ -32,6 +32,14 @@ func run() -> void:
 	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,false,1.0)==PERCEPTION.AIM_NOISE,"aimed movement quieter")
 	check(PERCEPTION.movement_noise(Vector3(0,0,0.5),true,false)<PERCEPTION.WALK_NOISE,"slow movement reduces noise")
 	check(is_equal_approx(PERCEPTION.audible_radius(8.0,true),3.6) and PERCEPTION.audible_radius(8.0,false)==8.0,"wall dampens noise")
+	check(PERCEPTION.search_duration("hunter")>PERCEPTION.search_duration("common"),"hunter searches longer")
+	check(PERCEPTION.search_duration("brute")<PERCEPTION.search_duration("common"),"brute searches less")
+	var anchor:=Vector3(12,1,-9)
+	var local_points: PackedVector3Array=PERCEPTION.search_points(anchor,0.0,"common")
+	check(local_points.size()==4,"bounded candidate count")
+	for point in local_points:
+		check(is_equal_approx(PERCEPTION.planar_distance(point,anchor),2.4) and point.y==anchor.y,"candidate remains around remembered stimulus")
+	check(PERCEPTION.search_points(Vector3.INF,0.0,"common").is_empty(),"invalid stimulus does not create points")
 	var nav := NAV.new()
 	nav.configure([Rect2(-2,-0.2,4,0.4)])
 	check(not nav.segment_clear(Vector3(0,1,-4),Vector3(0,1,4)),"solid window sill blocks straight movement")
@@ -112,6 +120,37 @@ func run() -> void:
 	await physics_frame
 	mob.find_prey()
 	check(mob.seen_now and not mob.direct_route_clear,"sees over sill but chooses pathfinding")
+	# A real actor investigates only the remembered location, skipping solid cells.
+	mob.abandon_pursuit()
+	mob.finish_return()
+	mob.disengage_cooldown=0.0
+	mob.rotation.y=0.0
+	var remembered: Vector3=mob.global_position
+	mob.remember_position(remembered)
+	world.player.position=Vector3(40,0.9,40)
+	world.navigation.configure([Rect2(remembered.x-0.4,remembered.z+1.0,0.8,2.0)])
+	await physics_frame
+	await physics_frame
+	mob.begin_search()
+	check(mob.searching and mob.search_points.size()==4,"search begins at last known spot")
+	check(mob.search_direction(0.1)==Vector3.ZERO,"initial search scans before moving")
+	var direction: Vector3=mob.search_direction(0.6)
+	check(direction.x>0.5 and absf(direction.z)<0.01,"blocked first candidate skipped in favor of clear one")
+	check(mob.search_goal==mob.search_points[1] and mob.search_index==2,"only clear candidate selected")
+	var old_search: float=mob.search_elapsed
+	check(mob.hear_noise(remembered,PERCEPTION.WALK_NOISE) and mob.search_elapsed==old_search,"same sound cannot restart search")
+	mob.find_prey()
+	check(mob.searching and mob.last_seen==remembered and not is_instance_valid(mob.prey),"hidden moving target never relocates search")
+	# Changing navigation invalidates a search waypoint that is no longer reachable.
+	world.navigation.configure([Rect2(remembered.x+1.0,remembered.z-0.4,2.0,0.8)])
+	var previous_goal: Vector3=mob.search_goal
+	mob.search_direction(0.1)
+	check(mob.search_goal!=previous_goal,"new obstruction invalidates waypoint")
+	mob.memory=0.0
+	var noise_point: Vector3=remembered+Vector3(-1.0,0,0)
+	check(mob.hear_noise(noise_point,PERCEPTION.WALK_NOISE) and not mob.searching and mob.last_seen==noise_point and mob.memory>0.0,"fresh audible stimulus redirects investigation")
+	mob.begin_search()
+	check(mob.search_direction(PERCEPTION.search_duration("common"))==Vector3.ZERO and mob.returning_home and not mob.searching and mob.memory==0.0,"expired search returns home")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

@@ -519,7 +519,7 @@ func _physics_process(dt: float) -> void:
 			measured_crawl_speed=Vector2(offset.x,offset.z).length()/maxf(dt,0.001)
 		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
-		viewmodel.visible=not world.fixture_search_active() and not crawling and not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
+		viewmodel.visible=not world.loot_results_open() and not world.fixture_search_active() and not crawling and not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	update_aquatic(dt,driving)
 	update_crawl_visual(dt,measured_crawl_speed)
 	attack_timer=maxf(0,attack_timer-dt)

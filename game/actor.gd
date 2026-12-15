@@ -269,7 +269,7 @@ func find_prey() -> void:
 	# Do not read a hidden target's current position for pursuit or barrier selection.
 	prey=null
 	if valid_prey(world.player) and world.rules.survival_mode and not is_instance_valid(world.player.car) and not world.player.swimming:
-		var noise: float=PERCEPTION.movement_noise(world.player.velocity,world.player.is_on_floor(),world.player.sprinting,world.player.aim_blend,world.player.crouching)
+		var noise: float=PERCEPTION.movement_noise(world.player.velocity,world.player.is_on_floor(),world.player.sprinting,world.player.aim_blend,world.player.crouching,world.player.crawling)
 		if noise>0.0: hear_noise(world.player.global_position,noise)
 
 func face(direction: Vector3, dt: float) -> void:

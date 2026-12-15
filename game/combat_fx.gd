@@ -1,4 +1,5 @@
 extends Node3D
+signal structure_landed(material: String, at: Vector3)
 ## Local-only cosmetic effect. Never performs raycasts or applies damage.
 var remaining := 0.0
 var chips: Array[MeshInstance3D] = []
@@ -66,10 +67,12 @@ func add_mesh(mesh: Mesh, tint: Color, at: Vector3, lifetime: float = 0.12, shar
 	remaining=maxf(remaining,lifetime)
 	return part
 
-func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, contact: bool, confirmed: bool, critical: bool, mined: bool = false, wood: bool = false, material: String = "", quality: int=1) -> void:
+func configure(origin: Vector3, endpoint: Vector3, normal: Vector3, pick: bool, contact: bool, confirmed: bool, critical: bool, mined: bool = false, wood: bool = false, material: String = "", quality: int=1, external_contact_audio: bool=false) -> void:
 	var surface := MATERIALS.resolve(material,mined,wood)
 	var stone_contact := contact and surface in ["stone","ore","coal","copper"]
-	if pick and stone_contact:
+	if pick and contact and external_contact_audio:
+		pass # Structural voice pool owns this contact sound.
+	elif pick and stone_contact:
 		play_sound("mine",endpoint,-7.0)
 	elif pick:
 		play_sound("impact" if contact else "swing",endpoint if contact else origin,-10.0)
@@ -204,6 +207,7 @@ func tick_fall(dt: float) -> void:
 	falling_art=null
 	fall_parts.clear()
 	configure_structure(landed,fall_material,true,fall_quality,contact)
+	structure_landed.emit(fall_material,contact)
 
 static func structure_budget(collapse: bool,quality: int) -> int:
 	return ([6,12,18] if collapse else [3,5,7])[clampi(quality,0,2)]

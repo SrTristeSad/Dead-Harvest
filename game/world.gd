@@ -353,6 +353,14 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 const LOOT = preload("res://game/loot.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const SITE_NOTES = preload("res://game/site_notes.gd")
+const SITE_LIGHTING = preload("res://game/site_lighting.gd")
+var indoor_environment: Environment
+var prior_indoor_environment: Environment
+var indoor_shelter: float=0.0
+var indoor_blend: float=0.0
+var indoor_probe_left: float=0.0
+var indoor_probe_at:=Vector3.INF
+var indoor_probe_epoch: int=-1
 const VEST_MODEL = preload("res://game/vest_model.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
@@ -1130,6 +1138,7 @@ func _process(dt: float) -> void:
 	update_underwater_particles(dt)
 	update_fishing_line()
 	update_night_lights()
+	update_interior_view(dt)
 	if is_instance_valid(ambient_audio) and is_instance_valid(player):
 		ambient_audio.update_layers(dt,float(weather_state.get("rain",0.0)),ambient_sun_energy,float(local_settings.get("ambient_volume",1.0)))
 		ambient_audio.update_steps(player.global_position,int(player.pose_epoch),player.is_on_floor(),is_instance_valid(player.car),player.sprinting,terrain.movement_factor(player.global_position,0.9)<0.95)
@@ -2462,6 +2471,7 @@ func _physics_process(dt: float) -> void:
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if is_instance_valid(survival): survival.settlement.tick_doors(dt)
+	update_interior_shelter(dt)
 	if navigation_dirty: rebuild_navigation()
 	cover_exclusion_clock+=dt
 	if cover_exclusion_clock>=0.5:
@@ -2792,6 +2802,44 @@ func update_underwater_particles(dt: float) -> void:
 	var forward: Vector3=-player.camera.global_transform.basis.z
 	var effort: float=clampf(player.velocity.length()/3.0,0.0,1.0)
 	underwater_particles.step(dt,eye,forward,player.aquatic.underwater and not is_instance_valid(player.car),int(player.pose_epoch),effort)
+
+# Physics owns the aperture probes; rendering reads one cached sample.
+# No per-zombie ray fan and no extra active Light3D nodes.
+func update_interior_shelter(dt: float) -> void:
+	if not rules.survival_mode or not is_instance_valid(survival) or not is_instance_valid(player) or not is_instance_valid(player.camera) or player.aquatic.underwater or is_instance_valid(player.car):
+		indoor_shelter=0.0
+		indoor_probe_left=0.0
+		indoor_probe_at=Vector3.INF
+		return
+	var eye: Vector3=player.camera.global_position
+	indoor_probe_left-=maxf(0.0,dt)
+	if indoor_probe_left>0.0 and indoor_probe_epoch==player.pose_epoch and eye.distance_squared_to(indoor_probe_at)<SITE_LIGHTING.PROBE_MOVE*SITE_LIGHTING.PROBE_MOVE: return
+	indoor_probe_left=SITE_LIGHTING.PROBE_INTERVAL
+	indoor_probe_at=eye
+	indoor_probe_epoch=player.pose_epoch
+	var room: Dictionary=SITE_LIGHTING.room_at(survival.settlement.sites,survival.settlement.planned_layout,eye)
+	var excluded: Array[RID]=[player.get_rid()]
+	indoor_shelter=SITE_LIGHTING.sample(room,eye,get_world_3d().direct_space_state,excluded)
+
+func update_interior_view(dt: float) -> void:
+	if network.dedicated or not is_instance_valid(player) or not is_instance_valid(player.camera) or not is_instance_valid(daylight_environment): return
+	var camera: Camera3D=player.camera
+	if player.aquatic.underwater or (is_instance_valid(underwater_environment) and camera.environment==underwater_environment):
+		indoor_blend=0.0
+		return
+	indoor_blend=SITE_LIGHTING.blend(indoor_blend,indoor_shelter,dt)
+	if indoor_blend<0.004 and indoor_shelter<=0.0:
+		indoor_blend=0.0
+		if is_instance_valid(indoor_environment) and camera.environment==indoor_environment:
+			camera.environment=prior_indoor_environment
+		prior_indoor_environment=null
+		return
+	if not is_instance_valid(indoor_environment):
+		indoor_environment=daylight_environment.duplicate()
+	if camera.environment!=indoor_environment:
+		prior_indoor_environment=camera.environment
+		camera.environment=indoor_environment
+	SITE_LIGHTING.apply(indoor_environment,daylight_environment,indoor_blend,ambient_sun_energy)
 
 func update_underwater_view(submerged: bool) -> void:
 	if not submerged and is_instance_valid(underwater_particles) and underwater_particles.visible: underwater_particles.reset()
@@ -3473,7 +3521,7 @@ func player_light_exposure() -> float:
 	var frame: int=Engine.get_physics_frames()
 	if sight_sample_frame==frame: return sight_exposure
 	sight_sample_frame=frame
-	sight_exposure=ZOMBIE_VISIBILITY.ambient_exposure(rules.time,map_seed)
+	sight_exposure=ZOMBIE_VISIBILITY.ambient_exposure(rules.time,map_seed)*SITE_LIGHTING.sight_factor(indoor_shelter)
 	if sight_exposure<0.999:
 		sight_exposure=maxf(sight_exposure,ZOMBIE_VISIBILITY.personal_exposure(player.flashlight_enabled,is_instance_valid(player.car),rules.time))
 	if sight_exposure<0.999 and is_instance_valid(survival) and is_instance_valid(survival.furniture):

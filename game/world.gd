@@ -355,6 +355,10 @@ const LOOT = preload("res://game/loot.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const FIXTURE_MOTION=preload("res://game/fixture_motion.gd")
 const FIXTURE_STOCK=preload("res://game/fixture_stock.gd")
+const FIXTURE_PICKUP=preload("res://game/fixture_pickup.gd")
+var pickup_effect: Node3D
+var pickup_epoch: int=-1
+var pickup_origin:=Vector3.ZERO
 const SITE_NOTES = preload("res://game/site_notes.gd")
 const SITE_LIGHTING = preload("res://game/site_lighting.gd")
 var indoor_environment: Environment
@@ -1599,6 +1603,7 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	cancel_fixture_pickup()
 	if fixture_search_active():
 		cancel_fixture_search("Busca interrompida.")
 		return
@@ -2014,6 +2019,7 @@ func harvest_zombie_cloth(corpse: Node3D) -> String:
 
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
 	if safe>0 or amount<=0: return
+	cancel_fixture_pickup()
 	if fixture_search_active(): cancel_fixture_search("Busca interrompida pelo dano.")
 	if loot_results_open():
 		loot_menu.close()
@@ -2959,7 +2965,7 @@ func update_support_hand(dt: float) -> void:
 	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
 	var active: String=HAND_SLOTS.active_key(own)
 	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
-	var visible: bool=not fixture_search_active() and not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.swimming and not player.aquatic.underwater and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var visible: bool=not fixture_pickup_active() and not fixture_search_active() and not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.swimming and not player.aquatic.underwater and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	if not visible:
 		player.support_swing_left=0.0
 		if is_instance_valid(player.support_rig): player.support_rig.hide()
@@ -3064,6 +3070,7 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	player.update_consumption(dt)
 	player.update_search_visual()
+	tick_fixture_pickup(dt)
 	update_support_hand(dt)
 	var resource: String=player.held_resource
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
@@ -4499,6 +4506,57 @@ func fixture_search_allowed() -> bool:
 
 # Opening and closing are presentation transitions only. The original
 # collider and finite cache remain the sole interaction authority.
+# A single replaceable visual receipt follows a successful transfer. No
+# gameplay input is blocked and no payload depends on animation completion.
+func fixture_pickup_active() -> bool:
+	return is_instance_valid(pickup_effect) and not pickup_effect.is_queued_for_deletion()
+
+func cancel_fixture_pickup() -> void:
+	if is_instance_valid(pickup_effect):
+		pickup_effect.hide()
+		pickup_effect.queue_free()
+	pickup_effect=null
+	pickup_epoch=-1
+
+func begin_fixture_pickup(fixture: StaticBody3D,taken: Dictionary) -> void:
+	if network.dedicated or not is_instance_valid(player) or not is_instance_valid(player.camera): return
+	var stock=FIXTURE_STOCK.for_fixture(fixture)
+	if not is_instance_valid(stock): return
+	# Take one representative from the actual successful receipt, even if
+	# the transaction granted several types or a compressed stack.
+	var source: Node3D
+	var kind: String=""
+	for i in range(stock.props.size()-1,-1,-1):
+		var candidate: Node3D=stock.props[i]
+		if not is_instance_valid(candidate): continue
+		var key: String=str(candidate.get_meta("stock_kind",""))
+		if taken.has(key) and int(taken[key])>0:
+			source=candidate
+			kind=key
+			break
+	if not is_instance_valid(source): return
+	cancel_fixture_pickup()
+	var effect=FIXTURE_PICKUP.new()
+	effect.name="FixturePickup"
+	player.camera.add_child(effect)
+	if not effect.configure(source,kind,taken):
+		effect.queue_free()
+		return
+	pickup_effect=effect
+	pickup_epoch=player.pose_epoch
+	pickup_origin=player.global_position
+	player.viewmodel.hide()
+
+func tick_fixture_pickup(dt: float) -> void:
+	if not fixture_pickup_active(): return
+	if not is_instance_valid(player) or player.pose_epoch!=pickup_epoch or player.global_position.distance_to(pickup_origin)>0.65 or is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.crawling or player.build_mode or fixture_search_active() or is_instance_valid(player.consumption_node) or (gameplay_ui_open() and not loot_results_open()):
+		cancel_fixture_pickup()
+		return
+	if not pickup_effect.advance(dt):
+		cancel_fixture_pickup()
+		return
+	player.viewmodel.hide()
+
 func set_fixture_open(fixture: StaticBody3D,value: bool) -> void:
 	var stock=FIXTURE_STOCK.for_fixture(fixture)
 	if is_instance_valid(stock): stock.set_open(value)
@@ -4513,6 +4571,7 @@ func begin_fixture_search(crate: Node3D,fixture: StaticBody3D) -> String:
 		return "Busca interrompida."
 	if not fixture_search_allowed() or not is_instance_valid(crate) or not is_instance_valid(fixture): return "Não é possível vasculhar agora."
 	if SITE_SUPPLIES.linked_cache(fixture,loot_crates)!=crate: return "Nada para recolher neste móvel."
+	cancel_fixture_pickup()
 	search_cache=crate
 	search_fixture=fixture
 	search_origin=player.global_position
@@ -4619,7 +4678,10 @@ func transfer_loot(crate: Node3D,id: String,only_key: String="",count: int=0) ->
 		return "Sem espaço para recolher"
 	if rules.survival_mode and id=="local" and is_instance_valid(inventory): inventory.apply_selected()
 	var fixture: StaticBody3D=SITE_SUPPLIES.linked_body(crate)
-	if is_instance_valid(fixture): structure_sound("chest",fixture.global_position)
+	if is_instance_valid(fixture):
+		# Snapshot before sync/discard removes or rebuilds the original art.
+		if id=="local": begin_fixture_pickup(fixture,taken)
+		structure_sound("chest",fixture.global_position)
 	if not remaining.is_empty():
 		crate.set_meta("loot",remaining)
 		refresh_loot_vest(crate)

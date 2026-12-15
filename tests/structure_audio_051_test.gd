@@ -17,7 +17,7 @@ func _initialize() -> void:
 	ranks=[1,0,1]
 	check(AUDIO.choose_voice(busy,ranks,2)==1,"break preempts chest")
 	check(AUDIO.choose_voice(busy,ranks,0)==-1,"chest cannot preempt")
-	check(AUDIO.STREAMS.size()==16 and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
+	check(AUDIO.STREAMS.size()==17 and AUDIO.STREAMS.has("stone_impact") and AUDIO.MAX_VOICES==6,"extended events use same bounded pool")
 	check(AUDIO.craft_contact({"wood":4,"part_handle":1})=="craft_wood","woodwork contact sound")
 	check(AUDIO.craft_contact({"part_axe_steel":1,"part_handle_heavy":1})=="craft_metal","metal assembly contact sound")
 	for event in AUDIO.STREAMS:

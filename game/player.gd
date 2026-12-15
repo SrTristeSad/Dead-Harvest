@@ -170,6 +170,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: world.action("reload")
 			KEY_F:
 				if not world.rules.survival_mode: world.action("eat")
+				else: world.submit_distraction()
 			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
 			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:

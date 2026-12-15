@@ -673,9 +673,12 @@ func run() -> void:
 	world.restore_zombie_corpses([[world.player.position+Vector3(2,0,0),0.75,"brute",1,80.0]])
 	var expected_corpses: Array=world.zombie_corpse_records()
 	check(not expected_corpses.is_empty(),"partially looted zombie corpse prepared")
+	world.player.restore_posture("crawl")
+	check(world.player.posture()=="crawl","crawl posture prepared for save")
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
+	check(saved.get("posture","")=="crawl","crawl posture saved")
 	check(int(saved.get("save_revision",0))>0 and world.survival.SAVE_STORE.inspect().best.checked,"save checksum and revision verified")
 	check(world.survival.save_world(false) and FileAccess.file_exists("user://harvest_survival.backup"), "second save preserves backup")
 	# Capture the second save; objective updates are included by the production saver.
@@ -703,6 +706,8 @@ func run() -> void:
 	world.free()
 	await process_frame
 	world = new_world(true)
+	check(world.player.crawling and world.player.posture()=="crawl" and is_equal_approx(world.player.get_node("BodyCollision").shape.height,0.5),"low posture recovered with physical capsule")
+	world.player.restore_posture("stand")
 	check(world.zombie_corpse_records()==saved.zombie_corpses,"zombie corpses and remaining cloth/time restored exactly")
 	check(world.map_seed == expected_seed, "saved map seed restored")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"resource layout restored")

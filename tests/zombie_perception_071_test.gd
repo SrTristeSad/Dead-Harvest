@@ -399,6 +399,51 @@ func run() -> void:
 	check(VISIBILITY.furniture_exposure(sample_target,torches,world.get_world_3d().direct_space_state)>0.5,"burning torch lights survivor")
 	torches[0].fuel_left=0.0
 	check(VISIBILITY.furniture_exposure(sample_target,torches,world.get_world_3d().direct_space_state)==0.0,"exhausted torch stops affecting exposure")
+	# Closed doors are physical barriers, not knowledge of the hidden survivor.
+	var door=preload("res://game/site_door.gd").new()
+	world.add_child(door)
+	door.position=Vector3(-15,0,-12)
+	door.configure(world,2.4)
+	door.apply_open(false)
+	mob.position=Vector3(-15.75,0.9,-12.75)
+	mob.home=mob.position
+	world.player.position=Vector3(-15.75,0.9,-9)
+	mob.abandon_pursuit()
+	mob.finish_return()
+	mob.disengage_cooldown=0.0
+	mob.rotation.y=0.0
+	world.navigation.configure(door.nav_rects())
+	await physics_frame
+	await physics_frame
+	var leaf: Node3D=world.pursuit_barrier(mob,world.player.position,1.65)
+	check(is_instance_valid(leaf) and leaf.get_meta("site_door")==door,"closed site door detected by physical pursuit ray")
+	check(not mob.can_see_target(world.player),"closed entry blocks visual acquisition")
+	check(world.navigation.route(mob.position,world.player.position).size()>0,"open alternative route around isolated entry")
+	var enclosure: Array=[Rect2(-17,-12.1,4,0.2),Rect2(-17,-12,0.2,4),Rect2(-13.2,-12,0.2,4),Rect2(-17,-8.2,4,0.2)]
+	world.navigation.configure(enclosure)
+	var sealed_goal:=Vector3(-15.75,0.9,-9)
+	check(world.navigation.route(mob.position,sealed_goal).is_empty(),"sealed room has no complete route")
+	var approach: PackedVector3Array=world.navigation.route(Vector3(-15.75,0.9,-16.5),sealed_goal,true)
+	check(not approach.is_empty() and approach[-1].z<-12.0,"partial route approaches sealed entrance instead of crossing wall")
+	check(world.strike_barrier(mob,leaf,2.0,9) and door.hp==63,"zombie strike damages shared door durability")
+	door.apply_open(true)
+	check(not world.strike_barrier(mob,leaf,2.0,9) and door.hp==63,"opening door cancels pending barrier damage")
+	door.apply_open(false)
+	await physics_frame
+	await physics_frame
+	check(door.record()=={"open":false,"hp":63},"damaged door save record")
+	check(door.valid_record(true) and door.valid_record(false) and not door.valid_record({"open":false,"hp":0}),"legacy boolean and invalid broken record handling")
+	check(world.strike_barrier(mob,leaf,2.0,63) and door.hp==0 and door.open,"door collapses at zero durability")
+	check(door.nav_rects().is_empty() and door.leaves[0].collision_layer==0 and not door.leaves[0].visible,"destroyed entrance removes physical and navigation obstruction")
+	check(door.toggle()=="Porta destruída" and not world.strike_barrier(mob,leaf,2.0,9),"destroyed door cannot close or take repeated damage")
+	await physics_frame
+	await physics_frame
+	check(mob.can_see_target(world.player),"breached doorway permits line of sight")
+	var broken: Variant=door.record()
+	door.restore(false)
+	check(door.hp==door.MAX_HP and not door.open and door.leaves[0].collision_layer==1,"legacy closed door restores full durability")
+	door.restore(broken)
+	check(door.hp==0 and door.open and door.nav_rects().is_empty(),"broken door remains destroyed after restoration")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

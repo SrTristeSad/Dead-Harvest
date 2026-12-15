@@ -35,6 +35,28 @@ static func footprint(item: Dictionary) -> Rect2:
 	var s: Vector3=item.size
 	return Rect2(Vector2(p.x-s.x*0.5,p.z-s.z*0.5),Vector2(s.x,s.z))
 
+# Preserve the original fixture body/index for loot and interaction rays, but
+# tables need a genuine under-table cavity. The zombie grid retains the full
+# footprint: standing zombies cannot fit beneath the tabletop.
+static func table_cavity(body: StaticBody3D,size: Vector3) -> void:
+	var top: CollisionShape3D=body.get_child(0)
+	var top_shape:=BoxShape3D.new()
+	var thickness: float=0.14
+	top_shape.size=Vector3(size.x,thickness,size.z)
+	top.shape=top_shape
+	top.position.y=(size.y-thickness)*0.5
+	var leg_height: float=size.y-thickness
+	var leg_size:=Vector3(0.12,leg_height,0.12)
+	for x in [-1.0,1.0]:
+		for z in [-1.0,1.0]:
+			var leg:=CollisionShape3D.new()
+			var shape:=BoxShape3D.new()
+			shape.size=leg_size
+			leg.shape=shape
+			body.add_child(leg)
+			leg.position=Vector3(x*(size.x*0.5-0.08),-thickness*0.5,z*(size.z*0.5-0.08))
+	body.set_meta("crawl_cover",true)
+
 static func render(world, parent: Node3D, site_id: int) -> void:
 	render_items(world,parent,furniture(site_id))
 
@@ -49,6 +71,7 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 		var center := at+Vector3.UP*size.y*0.5
 		var body: StaticBody3D=world.collider(parent,center,size)
 		body.name="SiteFixture_%d" % index
+		if item.asset=="table.glb" and size.y>=0.75 and size.x>=1.2 and size.z>=0.8: table_cavity(body,size)
 		body.set_meta("site_fixture_index",index)
 		if FIXTURE_LABELS.has(item.asset):
 			body.set_meta("site_fixture_label",FIXTURE_LABELS[item.asset])
@@ -65,4 +88,9 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 			if not str(item.prop).is_empty():
 				world.model(body,PROP_ROOT+str(item.prop),base+Vector3.UP*dimensions.y*factor,0.25,0.30)
 		else:
-			world.box(body,Vector3.ZERO,size,Color("716554"))
+			if body.get_meta("crawl_cover",false):
+				world.box(body,Vector3(0,(size.y-0.14)*0.5,0),Vector3(size.x,0.14,size.z),Color("716554"))
+				for x in [-1.0,1.0]:
+					for z in [-1.0,1.0]:
+						world.box(body,Vector3(x*(size.x*0.5-0.08),-0.07,z*(size.z*0.5-0.08)),Vector3(0.12,size.y-0.14,0.12),Color("716554"))
+			else: world.box(body,Vector3.ZERO,size,Color("716554"))

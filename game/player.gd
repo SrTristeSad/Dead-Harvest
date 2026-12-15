@@ -29,6 +29,8 @@ var camera_kick: float = 0.0
 var camera_kick_epoch: int = -1
 var locomotion := MOVEMENT.new()
 var sprinting: bool = false
+var crouching: bool=false
+var crouch_shape: CapsuleShape3D
 var swimming: bool = false
 const AQUATIC = preload("res://game/aquatic_movement.gd")
 var aquatic := AQUATIC.new()
@@ -340,6 +342,7 @@ func swing_tool() -> void:
 	weapon_tween.parallel().tween_property(viewmodel,"rotation",Vector3.ZERO,0.185)
 
 func reset_driving_camera() -> void:
+	crouching=false
 	locomotion.reset(Input.is_physical_key_pressed(KEY_SPACE))
 	sprinting=false
 	vehicle_transition=true
@@ -457,10 +460,13 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(world.survival):
 				world.survival.homestead.cancel_fishing()
 		if not swimming: aquatic.diving=false
+		var want_crouch: bool=captured and grounded and not swimming and bool(world.rules.survival_mode) and not world.resting() and Input.is_physical_key_pressed(KEY_CTRL)
+		if want_crouch: set_crouching(true)
+		elif crouching: set_crouching(false)
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
-		sprinting = captured and not swimming and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
+		sprinting = captured and not swimming and not crouching and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
 		if bool(world.rules.survival_mode):
-			speed = MOVEMENT.pace(speed, aim_blend, sprinting)
+			speed = MOVEMENT.pace(speed, aim_blend, sprinting,crouching)
 		if swimming: speed=world.rules.walk_speed("local")*(0.46 if aquatic.diving else 0.54)
 		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded or swimming,dt,captured)
 		velocity.x = planar.x
@@ -468,7 +474,7 @@ func _physics_process(dt: float) -> void:
 		if swimming:
 			locomotion.reset(jump_down)
 			velocity.y=aquatic.vertical(world.terrain,global_position,velocity.y,captured and Input.is_physical_key_pressed(KEY_CTRL),not captured or jump_down,dt)
-		elif locomotion.jump_requested(jump_down, grounded, captured, dt):
+		elif locomotion.jump_requested(jump_down, grounded, captured and not crouching, dt):
 			velocity.y = MOVEMENT.JUMP_SPEED
 		elif not grounded:
 			velocity.y = maxf(-MOVEMENT.TERMINAL_SPEED,velocity.y - dt * MOVEMENT.GRAVITY)
@@ -511,8 +517,47 @@ func update_aquatic(dt: float,driving: bool) -> void:
 	swim_rig.apply_swim(stroke_phase,effort)
 
 func reset_aquatic() -> void:
+	if crouching and not is_instance_valid(car): reset_crouch()
 	swimming=false
 	aquatic.reset()
 	stroke_phase=0.0
 	if is_instance_valid(swim_rig): swim_rig.hide()
 	world.update_underwater_view(false)
+
+# Preserve the original body origin/foot height for swimming, saves and terrain.
+# The reduced capsule sits lower relative to that origin.
+func can_stand() -> bool:
+	if not crouching: return true
+	var query:=PhysicsShapeQueryParameters3D.new()
+	query.shape=world.walking_shape
+	query.transform=Transform3D(global_transform.basis,global_position+Vector3(0,0.035,0))
+	query.collision_mask=collision_mask
+	query.exclude=[get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+func set_crouching(value: bool) -> bool:
+	if value==crouching: return true
+	if is_instance_valid(car): return false
+	if not value and not can_stand(): return false
+	var body: CollisionShape3D=get_node("BodyCollision")
+	if value:
+		if crouch_shape==null:
+			crouch_shape=CapsuleShape3D.new()
+			crouch_shape.radius=world.walking_shape.radius
+			crouch_shape.height=MOVEMENT.CROUCH_HEIGHT
+		body.shape=crouch_shape
+		body.position.y=MOVEMENT.CROUCH_OFFSET
+		crouching=true
+		sprinting=false
+		camera.position.y=WALK_CAMERA.y-0.55
+	else:
+		reset_crouch()
+	return true
+
+# Called only after a checked stand, respawn, or an accepted vehicle transition.
+func reset_crouch() -> void:
+	var body: CollisionShape3D=get_node("BodyCollision")
+	body.shape=world.walking_shape
+	body.position.y=0.0
+	crouching=false
+	camera.position.y=WALK_CAMERA.y

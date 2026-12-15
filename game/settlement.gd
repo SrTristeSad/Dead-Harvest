@@ -201,6 +201,11 @@ func restore_doors(record: Dictionary) -> void:
 	for id in wardrobes:
 		wardrobes[id].restore(record.get("wardrobe_"+str(id),false))
 
+func tick_doors(dt: float) -> void:
+	for collection in [doors,wardrobes]:
+		for door in collection.values():
+			if is_instance_valid(door) and door.moving: door.tick_motion(dt)
+
 func door_bounds() -> Array:
 	var result: Array=[]
 	for door in doors.values():

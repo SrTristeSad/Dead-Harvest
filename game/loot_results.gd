@@ -145,6 +145,7 @@ func close() -> void:
 	if not opened: return
 	opened=false
 	pending.clear()
+	world.set_fixture_open(fixture,false)
 	target=null
 	fixture=null
 	epoch=-1

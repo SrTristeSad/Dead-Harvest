@@ -2,6 +2,7 @@ extends SceneTree
 const PERCEPTION = preload("res://game/zombie_perception.gd")
 const NAV = preload("res://game/navigation.gd")
 const ACTOR = preload("res://game/actor.gd")
+const DISTRACTION = preload("res://game/distraction.gd")
 
 var checks: int=0
 var failures: int=0
@@ -208,6 +209,47 @@ func run() -> void:
 	check(mob.hear_noise(noise_point,PERCEPTION.WALK_NOISE) and not mob.searching and mob.last_seen==noise_point and mob.memory>0.0,"fresh audible stimulus redirects investigation")
 	mob.begin_search()
 	check(mob.search_direction(PERCEPTION.search_duration("common"))==Vector3.ZERO and mob.returning_home and not mob.searching and mob.memory==0.0,"expired search returns home")
+	# Selected physical stack pays once; failed throws never spend resources.
+	var own: Dictionary=world.rules.living("local")
+	own.stone=2
+	DISTRACTION.CARRY.sync(own)
+	for i in range(DISTRACTION.CARRY.quick_count(own)):
+		own.carry_selected=i
+		if not DISTRACTION.selected_key(own).is_empty(): break
+	var stone_key: String=DISTRACTION.selected_key(own)
+	check(not stone_key.is_empty(),"stone available in active physical slot")
+	check(not DISTRACTION.consume(own,"invalid") and own.stone==2,"invalid selection cannot consume stone")
+	check(DISTRACTION.launch(Vector3.ZERO,Vector3.ZERO,RID()).is_empty(),"invalid throw direction refused")
+	# Actual physics: wall interrupts the flight; impact, not player, creates noise.
+	mob.finish_return()
+	mob.disengage_cooldown=0.0
+	mob.position=Vector3(10.5,0.9,-6.0)
+	world.player.position=Vector3(8,0.9,-8)
+	world.player.rotation.y=PI
+	world.player.camera.rotation=Vector3.ZERO
+	world.collider(world,Vector3(8,1.5,-4),Vector3(3,3,0.3))
+	world.pending_environment_noise.clear()
+	await physics_frame
+	await physics_frame
+	var hp_before: int=mob.hp
+	check(world.try_throw_stone(stone_key) and own.stone==1,"real throw consumes exactly one stone")
+	check(world.distraction_flights.size()==1 and world.pending_environment_noise.is_empty(),"launch creates flight without noise")
+	check(not world.try_throw_stone(stone_key) and own.stone==1,"cooldown refuses second throw without charging")
+	world.tick_distractions(0.05)
+	check(world.distraction_flights.size()==1 and world.pending_environment_noise.is_empty(),"airborne stone remains silent")
+	for i in range(40):
+		if world.distraction_flights.is_empty(): break
+		world.tick_distractions(0.05)
+	check(world.distraction_flights.is_empty() and world.pending_environment_noise.size()==1,"physical impact produces one noise and removes projectile")
+	if world.pending_environment_noise.size()==1:
+		var impact: Vector3=world.pending_environment_noise[0].point
+		check(absf(impact.z+4.27)<0.3 and absf(impact.x-8.0)<0.1,"stone stops at wall instead of passing through")
+		check(world.pending_environment_noise[0].radius==DISTRACTION.NOISE_RADIUS,"impact uses distraction radius")
+		world.flush_environment_noise()
+		check(mob.last_seen.distance_to(impact)<0.01 and mob.memory>0.0 and not is_instance_valid(mob.prey),"zombie investigates actual impact without acquiring player")
+	check(mob.hp==hp_before,"distraction does not cause damage")
+	world.tick_distractions(1.0)
+	check(world.pending_environment_noise.is_empty(),"resolved projectile cannot emit again")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

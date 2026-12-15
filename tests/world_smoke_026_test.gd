@@ -590,6 +590,12 @@ func run() -> void:
 	player_state.merge(salvage_state,true)
 	world.refresh()
 	var component_fixture: Dictionary=world.VEHICLE_SURVIVAL.clean_components({"engine":72.5,"battery":81.0,"tank":59.0,"tire_fl":41.0})
+	var parked_fixture: Node3D=world.cars[0]
+	parked_fixture.set_meta("components",world.VEHICLE_SURVIVAL.clean_components({"tank":0.0,"battery":0.0}))
+	parked_fixture.set_meta("fuel",10.0)
+	world.tick_vehicle_leaks(10.0)
+	check(is_equal_approx(float(parked_fixture.get_meta("fuel")),7.6),"parked damaged tank leaks through authoritative world tick")
+	check(not world.vehicle_engine_running(parked_fixture) and not world.vehicle_lights_on(parked_fixture),"parked vehicle with dead battery has no engine or lights")
 	world.cars[0].set_meta("components",component_fixture.duplicate(true))
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})

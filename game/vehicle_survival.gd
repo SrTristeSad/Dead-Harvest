@@ -88,7 +88,7 @@ static func component_start(previous: Dictionary) -> Dictionary:
 
 # Distance is measured by actual displacement; collisions are supplied once
 # per new contact, not every physics tick. All results remain in [0,100].
-# No traction or ignition penalties until a repair mechanic exists.
+# Mechanical penalties are evaluated separately from condition changes.
 static func component_step(previous: Dictionary,meters: float,throttle: float,running: bool,dt: float,impact: float=0.0,normal: Vector3=Vector3.ZERO) -> Dictionary:
 	var state: Dictionary=clean_components(previous)
 	var travel: float=absf(meters) if is_finite(meters) else 0.0
@@ -115,7 +115,7 @@ static func component_step(previous: Dictionary,meters: float,throttle: float,ru
 	return state
 
 # Field repairs use resources already present in the survival economy.
-# Replacement with individual inventory parts is a separate future operation.
+# Replacement with recovered inventory parts is a separate operation.
 const REPAIR_GAIN: float=25.0
 const REPAIR_COSTS := {
 	"engine":{"iron":2,"steel":1},
@@ -200,6 +200,48 @@ static func component_warning(previous: Dictionary) -> String:
 			name=COMPONENT_NAMES[i]
 	if lowest>25.0: return ""
 	return "%s: %d%%" % [name,ceili(lowest)]
+
+# Arcade mechanical model. Intact vehicles retain their original handling.
+const START_BATTERY_MIN: float=5.0
+const LEAK_THRESHOLD: float=40.0
+const MAX_LEAK_PER_SECOND: float=0.24
+
+static func can_start(previous: Dictionary,fuel: float) -> bool:
+	var state: Dictionary=clean_components(previous)
+	return fuel>0.0 and float(state.engine)>0.0 and float(state.battery)>=START_BATTERY_MIN
+
+static func running_after_start(previous: Dictionary,fuel: float,started: bool) -> bool:
+	# Battery failure prevents restarting, not an already running engine.
+	return started and fuel>0.0 and float(clean_components(previous).engine)>0.0
+
+static func electrical_available(previous: Dictionary) -> bool:
+	return float(clean_components(previous).battery)>0.0
+
+static func mechanical_profile(previous: Dictionary) -> Dictionary:
+	var state: Dictionary=clean_components(previous)
+	var engine: float=float(state.engine)
+	var left: float=(float(state.tire_fl)+float(state.tire_rl))*0.5
+	var right: float=(float(state.tire_fr)+float(state.tire_rr))*0.5
+	var weakest: float=minf(minf(float(state.tire_fl),float(state.tire_fr)),minf(float(state.tire_rl),float(state.tire_rr)))
+	var power: float=clampf(engine/60.0,0.0,1.0)
+	var grip: float=lerpf(0.45,1.0,clampf(weakest/65.0,0.0,1.0))
+	var pull: float=clampf((right-left)/100.0,-1.0,1.0)*0.32
+	var leak: float=MAX_LEAK_PER_SECOND*clampf((LEAK_THRESHOLD-float(state.tank))/LEAK_THRESHOLD,0.0,1.0)
+	return {"power":power,"grip":grip,"pull":pull,"leak":leak}
+
+static func fuel_with_leak(fuel: float,previous: Dictionary,dt: float) -> float:
+	if not is_finite(fuel): return 0.0
+	var elapsed: float=maxf(0.0,dt) if is_finite(dt) else 0.0
+	return maxf(0.0,clampf(fuel,0.0,TANK)-float(mechanical_profile(previous).leak)*elapsed)
+
+static func driving_warning(previous: Dictionary,fuel: float,started: bool) -> String:
+	var state: Dictionary=clean_components(previous)
+	if float(state.engine)<=0.0: return "Motor avariado"
+	if not started and fuel>0.0 and float(state.battery)<START_BATTERY_MIN: return "Bateria sem partida"
+	if float(state.tank)<LEAK_THRESHOLD and fuel>0.0: return "Vazamento de combustível"
+	if minf(minf(float(state.tire_fl),float(state.tire_fr)),minf(float(state.tire_rl),float(state.tire_rr)))<=25.0: return "Pneu crítico: perda de aderência"
+	if float(state.engine)<60.0: return "Potência reduzida"
+	return component_warning(state)
 
 static func capacity(kind: int) -> int:
 	return CAPACITIES[clampi(kind,0,CAPACITIES.size()-1)]

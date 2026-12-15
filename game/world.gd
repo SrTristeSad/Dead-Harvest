@@ -630,6 +630,7 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 	car.set_meta("transmission",VEHICLE_SURVIVAL.transmission_reset())
 	car.set_meta("components",VEHICLE_SURVIVAL.components_default())
 	car.set_meta("component_wall_contact",false)
+	car.set_meta("engine_started",false)
 	car.set_meta("size",size)
 	car.set_meta("wheel_spin",0.0)
 	var parked:=collider(car,Vector3(0,size.y/2,0),size)
@@ -1159,7 +1160,7 @@ func _process(dt: float) -> void:
 			ambient_audio.update_fishing(survival.homestead.cast_left>0.0,survival.homestead.bite>0.0)
 	if is_instance_valid(vehicle_audio):
 		var current_car: Node3D=player.car if is_instance_valid(player) else null
-		var engine_running: bool = is_instance_valid(current_car) and (not rules.survival_mode or float(current_car.get_meta("fuel",0.0))>0.0)
+		var engine_running: bool = vehicle_engine_running(current_car)
 		vehicle_audio.update_ride(dt,current_car,engine_running)
 
 # Only an unoccupied parked car can be dismantled. Pay out once, on the
@@ -1243,6 +1244,29 @@ func footstep_surface() -> String:
 		floor_kind=FOOTSTEPS.site_floor(survival.settlement.sites,survival.settlement.planned_layout,feet)
 	return FOOTSTEPS.natural_surface(wet,road,floor_kind)
 
+func vehicle_engine_running(car: Node3D) -> bool:
+	if not is_instance_valid(car): return false
+	if not rules.survival_mode: return true
+	return VEHICLE_SURVIVAL.running_after_start(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),bool(car.get_meta("engine_started",false)))
+
+func vehicle_lights_on(car: Node3D) -> bool:
+	if not is_instance_valid(car): return false
+	return NIGHT_LIGHT.headlights_on(daylight_elapsed,not str(car.get_meta("driver","")).is_empty()) and (not rules.survival_mode or VEHICLE_SURVIVAL.electrical_available(car.get_meta("components",{})))
+
+# Leaks advance once with the authoritative world, regardless of occupancy.
+func tick_vehicle_leaks(dt: float) -> void:
+	if client_mode or not rules.survival_mode or dt<=0.0: return
+	for car in cars:
+		if not is_instance_valid(car) or car.is_queued_for_deletion(): continue
+		var condition: Dictionary=car.get_meta("components",{})
+		var fuel: float=float(car.get_meta("fuel",0.0))
+		if fuel<=0.0 or float(condition.get("tank",100.0))>=VEHICLE_SURVIVAL.LEAK_THRESHOLD: continue
+		var remaining: float=VEHICLE_SURVIVAL.fuel_with_leak(fuel,condition,dt)
+		car.set_meta("fuel",remaining)
+		if remaining<=0.0:
+			car.set_meta("engine_started",false)
+			if is_instance_valid(player) and player.car==car: message("O tanque esvaziou pelo vazamento. Repare e abasteça.")
+
 func update_night_lights() -> void:
 	if not is_instance_valid(player): return
 	var driving: bool = is_instance_valid(player.car)
@@ -1262,7 +1286,7 @@ func update_night_lights() -> void:
 	var car_candidates: Array=[]
 	for car in cars:
 		if not is_instance_valid(car): continue
-		if NIGHT_LIGHT.headlights_on(daylight_elapsed,not str(car.get_meta("driver","")).is_empty()):
+		if vehicle_lights_on(car):
 			car_candidates.append(car)
 	var selected_cars: Array = NIGHT_LIGHT.nearby(car_candidates,player.global_position,NIGHT_LIGHT.CAR_LIMIT)
 	for car in cars:
@@ -2180,18 +2204,31 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	var origin: Vector3=actor.global_position-Vector3(0,car_size.y/2.0,0)
 	var terrain_contact := vehicle_contact(car,origin,actor.rotation.y+PI)
 	var throttle: float=-z
+	var power: float=1.0
+	var grip: float=1.0
+	var pull: float=0.0
 	if rules.survival_mode:
+		var profile: Dictionary=VEHICLE_SURVIVAL.mechanical_profile(car.get_meta("components",{}))
+		power=float(profile.power)
+		grip=float(profile.grip)
+		pull=float(profile.pull)
 		var fuel: float=float(car.get_meta("fuel",0.0))
-		if fuel<=0.0: throttle=0.0
+		if not vehicle_engine_running(car): throttle=0.0
 		car.set_meta("fuel",VEHICLE_SURVIVAL.fuel_after(fuel,throttle,dt))
-		if fuel>0.0 and float(car.get_meta("fuel"))<=0.0 and actor==player: message("Sem combustivel! Saia e abasteca com F1.")
-	var target_speed := VEHICLE_GROUND.speed_target(throttle,float(terrain_contact.grade),water_factor)
+		if fuel>0.0 and float(car.get_meta("fuel"))<=0.0:
+			car.set_meta("engine_started",false)
+			throttle=0.0
+			if actor==player: message("Sem combustível! Saia e abasteça com F1.")
+	var target_speed := VEHICLE_GROUND.speed_target(throttle,float(terrain_contact.grade),water_factor)*power*grip
 	var braking: bool=absf(target_speed)>0.01 and actor.drive_speed*target_speed<0.0
+	var accelerating: bool=not braking and absf(target_speed)>absf(actor.drive_speed)
 	var acceleration := 24.0 if braking else (17.0 if absf(z)>0.01 else 9.0)
-	actor.drive_speed=move_toward(actor.drive_speed, target_speed,dt*acceleration)
+	if accelerating: acceleration*=power*grip
+	actor.drive_speed=move_toward(actor.drive_speed,target_speed,dt*acceleration)
 	if absf(actor.drive_speed)>0.4:
 		var steering_factor := lerpf(1.0,0.62,smoothstep(5.0,13.0,absf(actor.drive_speed)))
-		actor.rotate_y(-actor.steer*dt*1.8*steering_factor*clampf(actor.drive_speed/5.0,-1.0,1.0))
+		var direction_factor: float=clampf(actor.drive_speed/5.0,-1.0,1.0)
+		actor.rotate_y((-actor.steer*1.8*steering_factor*grip+pull)*dt*direction_factor)
 	var direction: Vector3=-actor.transform.basis.z*actor.drive_speed
 	actor.velocity.x=direction.x
 	actor.velocity.z=direction.z
@@ -2226,7 +2263,7 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	car.set_meta("speed",actor.drive_speed)
 	car.set_meta("audio_speed",Vector2(actor.global_position.x-old_pos.x,actor.global_position.z-old_pos.z).length()/maxf(dt,0.001))
 	car.set_meta("audio_throttle",throttle)
-	var running: bool=not rules.survival_mode or float(car.get_meta("fuel",0.0))>0.0
+	var running: bool=vehicle_engine_running(car)
 	var transmission: Dictionary=VEHICLE_SURVIVAL.transmission_step(car.get_meta("transmission",{}),distance/maxf(dt,0.001),throttle,running,dt)
 	car.set_meta("transmission",transmission)
 	if rules.survival_mode:
@@ -2234,6 +2271,10 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		var components: Dictionary=VEHICLE_SURVIVAL.component_step(car.get_meta("components",{}),distance,throttle,running,dt,fresh_impact,component_normal)
 		car.set_meta("components",components)
 		car.set_meta("component_wall_contact",component_contact)
+		if running and not vehicle_engine_running(car):
+			car.set_meta("engine_started",false)
+			car.set_meta("transmission",VEHICLE_SURVIVAL.transmission_reset())
+			if actor==player: message("Motor avariado. Estacione e repare o veículo.")
 
 func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float) -> void:
 	if client_mode or speed_value<RUNOVER_SPEED or rules.living(driver_id).is_empty(): return
@@ -2280,6 +2321,7 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 	car.set_meta("audio_throttle",0.0)
 	car.set_meta("transmission",VEHICLE_SURVIVAL.transmission_reset())
 	car.set_meta("component_wall_contact",false)
+	car.set_meta("engine_started",false)
 	set_vehicle_wheels(car,float(car.get_meta("wheel_spin",0.0)),0.0)
 	parked.set_deferred("collision_layer",1)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
@@ -2340,10 +2382,13 @@ func toggle_vehicle(actor, id: String) -> String:
 	chosen.set_meta("driver",id)
 	chosen.set_meta("audio_speed",0.0)
 	chosen.set_meta("audio_throttle",0.0)
-	chosen.set_meta("transmission",VEHICLE_SURVIVAL.transmission_step({},0.0,0.0,not rules.survival_mode or float(chosen.get_meta("fuel",0.0))>0.0,0.0))
+	var condition: Dictionary=chosen.get_meta("components",{})
+	var started_engine: bool=not rules.survival_mode or VEHICLE_SURVIVAL.can_start(condition,float(chosen.get_meta("fuel",0.0)))
+	chosen.set_meta("engine_started",started_engine)
+	chosen.set_meta("transmission",VEHICLE_SURVIVAL.transmission_step({},0.0,0.0,started_engine,0.0))
 	chosen.set_meta("component_wall_contact",false)
-	if rules.survival_mode and float(chosen.get_meta("fuel",0.0))>0.0:
-		chosen.set_meta("components",VEHICLE_SURVIVAL.component_start(chosen.get_meta("components",{})))
+	if rules.survival_mode and started_engine:
+		chosen.set_meta("components",VEHICLE_SURVIVAL.component_start(condition))
 	parked.set_deferred("collision_layer",0)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
 	body.set_deferred("shape",driving_shape)
@@ -2363,6 +2408,9 @@ func toggle_vehicle(actor, id: String) -> String:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
 		actor.hide()
+	if rules.survival_mode and not started_engine:
+		var fault: String=VEHICLE_SURVIVAL.driving_warning(condition,float(chosen.get_meta("fuel",0.0)),false)
+		return (fault if not fault.is_empty() else "Sem combustível")+" | Botão direito: sair"
 	return "WASD dirige | C câmera | Botão direito sai" if rules.survival_mode else "WASD dirige | Botão direito sai"
 
 # E is resolved on the physics tick using the same occlusion-aware aim query as hints.
@@ -2571,6 +2619,7 @@ func _physics_process(dt: float) -> void:
 	flush_environment_noise()
 	tick_acc+=dt
 	if tick_acc>=0.05:
+		tick_vehicle_leaks(tick_acc)
 		rules.tick(tick_acc)
 		expire_loot()
 		expire_zombie_corpses()
@@ -2753,7 +2802,9 @@ func refresh_interaction_hint() -> void:
 		var distance: float=player.global_position.distance_to(car.global_position)
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
-			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / abastecer"
+			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / manutenção"
+			var fault: String=VEHICLE_SURVIVAL.driving_warning(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),false)
+			if not fault.is_empty(): interaction_hint.text+="\n"+fault
 			if float(target.distance)<=3.5 and player.tool_mode:
 				interaction_hint.text+="\nPicareta de pedra ou superior: desmontar (%d golpes restantes)" % int(car.get_meta("salvage_left",1))
 		return
@@ -3444,7 +3495,7 @@ func refresh() -> void:
 		if rules.survival_mode: ammo_text+=" | Tanque %d%%" % ceili(float(player.car.get_meta("fuel",0.0)))
 	if player!=null:
 		if is_instance_valid(player.car):
-			if NIGHT_LIGHT.headlights_on(daylight_elapsed,true): ammo_text+=" | FAROIS"
+			if vehicle_lights_on(player.car): ammo_text+=" | FAROIS"
 		elif player.flashlight_enabled: ammo_text+=" | LANTERNA"
 		var foot_offset := 0.9
 		if is_instance_valid(player.car):
@@ -3494,7 +3545,7 @@ func refresh() -> void:
 			if is_instance_valid(player.car):
 				var transmission: Dictionary=player.car.get_meta("transmission",{})
 				var actual_speed: float=float(player.car.get_meta("audio_speed",absf(player.drive_speed))) if not client_mode else absf(player.drive_speed)
-				equipment.vehicle={"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":NIGHT_LIGHT.headlights_on(daylight_elapsed,true),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0))),"component_warning":VEHICLE_SURVIVAL.component_warning(player.car.get_meta("components",{}))}
+				equipment.vehicle={"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":vehicle_lights_on(player.car),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0))),"component_warning":VEHICLE_SURVIVAL.driving_warning(player.car.get_meta("components",{}),float(player.car.get_meta("fuel",0.0)),bool(player.car.get_meta("engine_started",false)))}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming

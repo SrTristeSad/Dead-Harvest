@@ -456,11 +456,15 @@ func run() -> void:
 	check(world.local_interaction_target().get("kind")=="furniture","chest aimed before E")
 	check(world.execute_contextual_interaction(),"right click consumed by chest")
 	check(world.survival.active_shop=="storage" and is_instance_valid(storage.storage_search),"real chest opens organized interface")
+	var chest_fx=storage.storage_fx
+	check(is_instance_valid(chest_fx) and chest_fx.mouse_filter==Control.MOUSE_FILTER_IGNORE and chest_fx.flights.is_empty(),"storage overlay begins empty and never consumes input")
 	storage.storage_search.text="aço"
 	storage.update_ui()
 	check(storage.storage_grid.get_child_count()==1 and storage.storage_grid.get_child(0).card.key=="steel","real chest search filters cards")
 	storage.move_resources(false)
 	check(int(player_state.steel)==2 and int(storage.pieces[1].stock.steel)==0 and int(storage.pieces[1].stock.ammo)==9,"filtered bulk withdrawal preserves other stock")
+	check(chest_fx.total_receipts==1 and not chest_fx.last_receipt.deposit and chest_fx.last_receipt.count==2 and chest_fx.last_receipt.from.x>chest_fx.last_receipt.to.x,"filtered withdrawal creates correct right-to-left receipt")
+	check(storage.storage_notice.text.contains("Baú → Mochila"),"withdrawal names actual destination")
 	var steel_cards: Array[Dictionary]=storage.player_cards(player_state)
 	var steel_card: Dictionary={}
 	for card in steel_cards:
@@ -470,11 +474,16 @@ func run() -> void:
 	storage.exact_amount.value=1
 	storage.move_card(steel_card,true)
 	check(int(player_state.steel)==1 and int(storage.pieces[1].stock.steel)==1,"custom quantity moved")
+	check(chest_fx.total_receipts==2 and chest_fx.last_receipt.deposit and chest_fx.last_receipt.count==1 and chest_fx.last_receipt.icon=="metal" and chest_fx.last_receipt.from.x<chest_fx.last_receipt.to.x,"exact deposit shows actual amount and original icon left-to-right")
 	for card in storage.player_cards(player_state):
 		if card.get("key","")=="steel": steel_card=card
 	storage.move_card(steel_card,true)
 	check(int(player_state.steel)==0 and int(storage.pieces[1].stock.steel)==2,"original stock restored")
+	check(chest_fx.total_receipts==3 and storage.storage_notice.text.contains("Mochila → Baú"),"consecutive clicks retain exact direction")
+	storage.move_card(steel_card,true)
+	check(chest_fx.total_receipts==3 and int(storage.pieces[1].stock.steel)==2,"stale card cannot create a fake receipt")
 	world.survival.close_market()
+	check(not is_instance_valid(storage.storage_fx) and chest_fx.is_queued_for_deletion() and chest_fx.flights.is_empty(),"closing chest clears transient effects")
 	world.survival.furniture.add_piece("furnace", Vector3(0, 0, 3))
 	check(world.rules.start_smelting("local", world.survival.furniture.pieces[2]), "furnace starts a real batch")
 	world.player.position = Vector3(0, 0.95, 0)
@@ -581,6 +590,32 @@ func run() -> void:
 	world.refresh()
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
+	# Exercise the same real storage view against a parked vehicle, preserving
+	# the save fixture after a confirmed partial withdrawal.
+	var before_trunk: Dictionary=player_state.duplicate(true)
+	var before_trunk_at: Vector3=world.player.global_position
+	world.player.global_position=world.cars[0].global_position+Vector3(0,0.95,2.0)
+	storage.selected_car=world.cars[0]
+	storage.selected_chest=-1
+	storage.selected_chest_node=null
+	check(storage.vehicle_access(),"parked vehicle cargo access valid")
+	storage.open_storage(true)
+	var trunk_fx=storage.storage_fx
+	check(is_instance_valid(trunk_fx) and trunk_fx.total_receipts==0 and storage.storage_target_name=="Porta-malas","new trunk opens independent transfer animation session")
+	var trunk_cards: Array[Dictionary]=storage.stock_cards(world.cars[0].get_meta("cargo"))
+	var iron_before_trunk: int=int(player_state.iron)
+	storage.transfer_amount.select(0)
+	storage.move_card(trunk_cards[0],false)
+	check(int(player_state.iron)==iron_before_trunk+1 and int(world.cars[0].get_meta("cargo").iron)==3,"actual trunk withdrawal transfers one iron")
+	check(trunk_fx.total_receipts==1 and trunk_fx.last_receipt.count==1 and not trunk_fx.last_receipt.deposit and storage.storage_notice.text.contains("Porta-malas → Mochila"),"trunk withdrawal has its own confirmed feedback")
+	world.survival.close_market()
+	check(trunk_fx.is_queued_for_deletion() and trunk_fx.flights.is_empty(),"closing trunk clears transfer overlay")
+	player_state.clear()
+	player_state.merge(before_trunk,true)
+	world.cars[0].set_meta("cargo",{"iron":4,"ammo":2})
+	world.player.global_position=before_trunk_at
+	world.inventory.apply_selected()
+	world.refresh()
 	# Generated entrances have real collision leaves, default open and save
 	# a changed state without replacing the underlying site layout.
 	var site_door_id: int=-1
@@ -625,6 +660,7 @@ func run() -> void:
 	var wood_before_full_shelf: int=int(player_state.wood)
 	decor.move_resources(true)
 	check(player_state.wood==wood_before_full_shelf and decor.total(decor.pieces[3].stock)==120,"full shelf refuses excess deposit")
+	check(decor.storage_fx.total_receipts==0 and decor.storage_fx.flights.is_empty(),"full shelf shows no successful transfer animation")
 	world.survival.close_market()
 	decor.add_piece("table",Vector3(20,0.2,20),{},1)
 	decor.add_piece("chair",Vector3(22,0.2,20),{},3)

@@ -14,6 +14,11 @@ const CROUCH_MULTIPLIER := 0.48
 const STANDING_HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.2
 const CROUCH_OFFSET := (CROUCH_HEIGHT-STANDING_HEIGHT)*0.5
+const CRAWL_HEIGHT := 0.50
+const CRAWL_RADIUS := 0.22
+const CRAWL_OFFSET := (CRAWL_HEIGHT-STANDING_HEIGHT)*0.5
+const CRAWL_CAMERA := -0.53
+const CRAWL_MULTIPLIER := 0.25
 
 var jump_held: bool = false
 var buffer_left: float = 0.0
@@ -33,7 +38,8 @@ static func horizontal(current: Vector2, direction: Vector2, speed: float, groun
 		rate = GROUND_BRAKE if target.is_zero_approx() or current.dot(target) < 0.0 else GROUND_ACCEL
 	return current.move_toward(target, rate * maxf(dt, 0.0))
 
-static func pace(base: float, aim: float, sprint: bool, crouching: bool=false) -> float:
+static func pace(base: float, aim: float, sprint: bool, crouching: bool=false,crawling: bool=false) -> float:
+	if crawling: return base*CRAWL_MULTIPLIER
 	if crouching: return base*CROUCH_MULTIPLIER*lerpf(1.0,AIM_MULTIPLIER,clampf(aim,0.0,1.0))
 	return base * (SPRINT_MULTIPLIER if sprint else lerpf(1.0, AIM_MULTIPLIER, clampf(aim, 0.0, 1.0)))
 

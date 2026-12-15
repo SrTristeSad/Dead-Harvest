@@ -186,12 +186,12 @@ func add_site_door(parent: Node3D,id: int,layout_version: int) -> void:
 func door_record() -> Dictionary:
 	var result: Dictionary={}
 	for id in doors:
-		if is_instance_valid(doors[id]): result[str(id)]=bool(doors[id].open)
+		if is_instance_valid(doors[id]): result[str(id)]=doors[id].record()
 	return result
 
 func restore_doors(record: Dictionary) -> void:
 	for id in doors:
-		doors[id].apply_open(bool(record.get(str(id),true)))
+		doors[id].restore(record.get(str(id),true))
 
 func door_bounds() -> Array:
 	var result: Array=[]

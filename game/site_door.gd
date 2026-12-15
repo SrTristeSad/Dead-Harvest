@@ -4,16 +4,27 @@ extends Node3D
 var world
 var opening_width: float=2.0
 var door_height: float=2.12
+var label: String="Porta"
+var closed_label: String="Porta fechada"
+var opened_label: String="Porta aberta"
+var broken_label: String="Porta destruída"
 const MAX_HP: int=72
 var hp: int=MAX_HP
 var open: bool=true
 var leaves: Array[StaticBody3D]=[]
 var leaf_size: Vector3
 
-func configure(w,width: float) -> void:
+func configure(w,width: float,height: float=2.12,wardrobe: bool=false) -> void:
 	world=w
 	opening_width=width
-	leaf_size=Vector3(width*0.5-0.045,door_height,0.12)
+	door_height=height
+	if wardrobe:
+		label="Armário"
+		closed_label="Armário fechado"
+		opened_label="Armário aberto"
+		broken_label="Armário destruído"
+	# Overlapping center edges on a wardrobe block the straight sight ray.
+	leaf_size=Vector3(width*0.5+(0.015 if wardrobe else -0.045),door_height,0.12)
 	var plank := Color("77614b")
 	var trim := Color("4d514c")
 	for side in [-1.0,1.0]:
@@ -92,11 +103,11 @@ func sweep_clear() -> bool:
 	return true
 
 func toggle() -> String:
-	if hp<=0: return "Porta destruída"
+	if hp<=0: return broken_label
 	if not sweep_clear(): return "Porta bloqueada. Libere o espaço."
 	apply_open(not open)
 	world.structure_sound("gate_open" if open else "gate_close",global_position+Vector3.UP)
-	return "Porta aberta" if open else "Porta fechada"
+	return opened_label if open else closed_label
 
 func nav_rects() -> Array:
 	var result: Array=[]

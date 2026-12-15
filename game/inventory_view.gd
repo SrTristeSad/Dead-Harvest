@@ -815,7 +815,7 @@ func update_view() -> void:
 		for material in BUILD_PLACEMENT.costs(i):
 			if int(own.get(material,0))<int(BUILD_PLACEMENT.costs(i)[material]): enough=false
 		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else (Color.WHITE if enough else Color("d7a29a"))
-	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B: construção • U: mapa • Armas e munição: bancada."
+	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B: construção • U: mapa • Z: rastejar/levantar • Armas e munição: bancada."
 
 func open() -> void:
 	if opened: return

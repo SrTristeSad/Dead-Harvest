@@ -1,6 +1,7 @@
 extends StaticBody3D
 const LAYOUT = preload("res://game/build_layout.gd")
 const VISUAL = preload("res://game/build_visual.gd")
+const WEAR = preload("res://game/build_wear.gd")
 const WOOD_TEXTURE = preload("res://assets/construction/wood_grain.png")
 const METAL_TEXTURE = preload("res://assets/construction/weathered_metal.png")
 const WOOD_COLORS := [Color("b88955"),Color("c49a68"),Color("a47a50")]
@@ -31,6 +32,9 @@ var trim_material: StandardMaterial3D
 var wood_variants: Array[StandardMaterial3D]=[]
 var powered := false
 var wire_material: StandardMaterial3D
+var wear_stage: int=0
+var wear_sources: Array[Dictionary]=[]
+var wear_nodes: Array[MeshInstance3D]=[]
 
 func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor_level: int=0,material: int=0) -> void:
 	cell=c
@@ -101,6 +105,8 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 			mesh.material_override=ghost_material if ghost else surface_material
 			pivot.add_child(mesh)
 			if ghost: mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not ghost and WEAR.supports(kind):
+			wear_sources.append({"parent":pivot,"center":p[0],"size":size,"material":material_kind,"leaf":false})
 
 	if kind==LAYOUT.PITCHED_ROOF:
 		make_gables()
@@ -184,6 +190,8 @@ func make_door() -> void:
 		door_collision.shape=shape
 		add_child(door_collision)
 		door_collision.transform=door_panel.transform
+		var leaf_wear_material: int=2 if kind==LAYOUT.REINFORCED_DOOR or material_kind==2 else 0
+		wear_sources.append({"parent":door_panel,"material":leaf_wear_material,"leaf":true})
 
 # Cosmetic latch plates, lever and hinge straps move with the existing leaf.
 # Keep the hardware inside its 0.24 m collision thickness.
@@ -305,10 +313,46 @@ func board(parent: Node3D, at: Vector3, size: Vector3, mat: StandardMaterial3D) 
 func set_valid(ok: bool) -> void:
 	if ghost_material!=null: ghost_material.albedo_color=Color(0.12,0.85,0.95,0.42) if ok else Color(1.0,0.19,0.17,0.48)
 
+# Create detail meshes only when damage crosses the first visible threshold.
+# Gate and door overlays inherit the existing moving panel transforms.
+func make_wear_nodes() -> void:
+	for source in wear_sources:
+		var entries: Array=[]
+		var key: String
+		if source.leaf:
+			var reinforced: bool=kind==LAYOUT.REINFORCED_DOOR
+			entries=WEAR.door_entries(reinforced)
+			key="door_leaf:%s" % str(reinforced)
+		else:
+			entries=VISUAL.boards(kind,source.center,source.size,material_kind)
+			key="%d:%s:%s" % [kind,str(source.center),str(source.size)]
+		for tier in [1,2]:
+			var combined: ArrayMesh=WEAR.mesh_for(key,entries,int(source.material),tier)
+			if combined==null: continue
+			var mark:=MeshInstance3D.new()
+			mark.name="StructuralWear%d" % tier
+			mark.mesh=combined
+			mark.material_override=WEAR.surface_material(int(source.material),tier)
+			mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mark.set_meta("wear_tier",tier)
+			mark.set_meta("wear_material",int(source.material))
+			source.parent.add_child(mark)
+			wear_nodes.append(mark)
+
+func update_structural_wear() -> void:
+	if preview or wear_sources.is_empty(): return
+	var next: int=WEAR.stage(hp,LAYOUT.max_health(kind,material_kind))
+	if next==wear_stage: return
+	wear_stage=next
+	if wear_stage>0 and wear_nodes.is_empty(): make_wear_nodes()
+	for mark in wear_nodes:
+		mark.visible=int(mark.get_meta("wear_tier"))<=wear_stage
+
 func set_health(value: int) -> void:
 	hp=clampi(value,0,LAYOUT.max_health(kind,material_kind))
 	for i in range(wood_variants.size()):
 		wood_variants[i].albedo_color=palette[i].darkened(0.40*(1.0-float(hp)/LAYOUT.max_health(kind,material_kind)))
+	update_structural_wear()
 
 func hit(amount: int, _attacker: String="") -> void:
 	if preview or world==null or world.client_mode or is_queued_for_deletion() or amount<=0: return

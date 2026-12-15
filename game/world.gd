@@ -353,6 +353,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 
 const LOOT = preload("res://game/loot.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
+const FIXTURE_MOTION=preload("res://game/fixture_motion.gd")
 const SITE_NOTES = preload("res://game/site_notes.gd")
 const SITE_LIGHTING = preload("res://game/site_lighting.gd")
 var indoor_environment: Environment
@@ -4484,6 +4485,14 @@ func fixture_search_allowed() -> bool:
 	if is_instance_valid(player.consumption_node) or survival.homestead.fishing>0.0 or survival.homestead.bite>0.0: return false
 	return true
 
+# Opening and closing are presentation transitions only. The original
+# collider and finite cache remain the sole interaction authority.
+func set_fixture_open(fixture: StaticBody3D,value: bool) -> void:
+	var motion=FIXTURE_MOTION.for_fixture(fixture)
+	if not is_instance_valid(motion) or not motion.set_open(value): return
+	var cue: String=STRUCTURE_AUDIO.fixture_event(motion.asset,value)
+	if not cue.is_empty(): structure_sound(cue,fixture.global_position,false)
+
 func begin_fixture_search(crate: Node3D,fixture: StaticBody3D) -> String:
 	if fixture_search_active():
 		cancel_fixture_search()
@@ -4496,12 +4505,14 @@ func begin_fixture_search(crate: Node3D,fixture: StaticBody3D) -> String:
 	search_epoch=player.pose_epoch
 	search_elapsed=0.0
 	search_duration=fixture_search_seconds(fixture)
+	set_fixture_open(fixture,true)
 	player.suppress_attack_until_release=true
 	player.suppress_support_until_release=true
 	player.right_interaction_consumed=true
 	return "Vasculhando "+str(fixture.get_meta("site_fixture_label","móvel"))+"..."
 
-func cancel_fixture_search(reason: String="") -> void:
+func cancel_fixture_search(reason: String="",keep_open: bool=false) -> void:
+	if not keep_open: set_fixture_open(search_fixture,false)
 	search_duration=0.0
 	search_elapsed=0.0
 	search_cache=null
@@ -4529,8 +4540,9 @@ func tick_fixture_search(dt: float,captured: bool) -> void:
 	if search_elapsed+0.00001<search_duration: return
 	var pinned: Node3D=search_cache
 	var body: StaticBody3D=search_fixture
-	cancel_fixture_search()
+	cancel_fixture_search("",true)
 	if not is_instance_valid(loot_menu) or not loot_menu.open(pinned,body):
+		set_fixture_open(body,false)
 		message("Não foi possível abrir os suprimentos.")
 	refresh()
 

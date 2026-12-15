@@ -856,10 +856,19 @@ func run() -> void:
 		world.player.camera.look_at(fixture.global_position,Vector3.UP)
 		var aimed: Dictionary=world.local_interaction_target()
 		check(aimed.get("kind")=="loot" and aimed.get("highlight")==fixture,"aiming at actual solid desk resolves its finite cache")
+		var desk_motion=world.FIXTURE_MOTION.for_fixture(fixture)
+		check(is_instance_valid(desk_motion) and desk_motion.parts.size()==1,"original imported desk has independent drawer")
+		var desk_collision: Transform3D=fixture.get_child(0).transform
+		var drawer_closed: Transform3D=desk_motion.parts[0].closed
 		var xp_before: int=int(state.xp)
 		world.set_physics_process(false)
 		var picked: String=world.collect_loot(world.player,"local")
 		check(picked.begins_with("Vasculhando") and world.fixture_search_active() and int(state.get("fuel",0))==0,"desk search starts without granting items")
+		check(desk_motion.target==1.0 and desk_motion.amount==0.0,"search starts opening drawer without teleporting it")
+		desk_motion.advance(0.12)
+		var drawer_part: Node3D=desk_motion.parts[0].node
+		check(desk_motion.amount>0.0 and desk_motion.amount<1.0 and drawer_part.transform.origin.z>drawer_closed.origin.z,"drawer slides forward using imported local coordinates")
+		check(fixture.get_child(0).transform==desk_collision,"opening never changes authoritative fixture collider")
 		var pinned_cache: Node3D=world.search_cache
 		var search_duration: float=world.search_duration
 		world.tick_fixture_search(search_duration*0.5,true)
@@ -868,6 +877,9 @@ func run() -> void:
 		check(is_instance_valid(world.player.search_rig) and world.player.search_rig.visible and not world.player.viewmodel.visible,"search animation uses independent hands and hides equipment")
 		world.tick_fixture_search(0.1,false)
 		check(not world.fixture_search_active() and not world.player.search_rig.visible and int(state.get("fuel",0))==0,"loss of capture cancels without transfer")
+		check(desk_motion.target==0.0 and desk_motion.amount>0.0,"cancellation reverses opening without snapping")
+		desk_motion.advance(0.4)
+		check(desk_motion.amount==0.0 and drawer_part.transform.is_equal_approx(drawer_closed) and not desk_motion.is_processing(),"drawer closes exactly and stops processing")
 		world.collect_loot(world.player,"local")
 		var original_aim: Transform3D=world.player.camera.transform
 		world.player.camera.rotation.y+=PI
@@ -883,11 +895,19 @@ func run() -> void:
 		world.collect_loot(world.player,"local")
 		world.tick_fixture_search(search_duration,true)
 		check(not world.fixture_search_active() and world.loot_results_open() and world.loot_menu.target==pinned_cache and int(state.get("fuel",0))==0,"completed search reveals pinned supplies without automatic transfer")
+		desk_motion.advance(1.0)
+		check(desk_motion.amount==1.0 and desk_motion.target==1.0,"successful search keeps original drawer open during selection")
+		var before_redundant_open: int=desk_motion.transitions
+		world.set_fixture_open(fixture,true)
+		check(desk_motion.transitions==before_redundant_open,"repeated open request does not replay movement or audio")
 		check(world.loot_menu.rows.get_child_count()==1,"results display the saved fuel type")
 		world.loot_menu.request("fuel")
 		check(int(state.get("fuel",0))==0 and not world.loot_menu.pending.is_empty(),"UI request waits for authority tick")
 		world.loot_menu.tick()
 		check(not world.loot_results_open() and int(state.get("fuel",0))==1,"selected fuel transferred once and empty menu closed")
+		check(desk_motion.target==0.0,"exhausted loot window closes drawer")
+		desk_motion.advance(0.5)
+		check(drawer_part.transform.is_equal_approx(drawer_closed),"closing restores original drawer transform")
 		check(int(state.xp)==xp_before and 0 not in world.survival.recovered_sites,"secondary cache alone cannot award site completion")
 		check(is_instance_valid(fixture) and world.local_interaction_target().get("kind")=="site_fixture","empty desk remains physically present")
 		check(not world.collect_loot(world.player,"local").begins_with("+") and int(state.get("fuel",0))==1,"empty desk cannot duplicate loot")
@@ -955,6 +975,29 @@ func run() -> void:
 			world.loot_menu.request("")
 			world.loot_menu.tick()
 			check(not world.loot_results_open() and int(state.wood)==4 and mixed.is_queued_for_deletion(),"take all collects exact remainder and removes exhausted fixture payload")
+	# Test actual imported cabinet/fridge pivots after save recovery. The motion
+	# is transient and neither alters geometry ownership nor queues AI noise.
+	var tested_fixture_types: Array[String]=[]
+	for controller in world.find_children("FixtureMotion","Node",true,false):
+		var asset: String=controller.asset
+		if asset in tested_fixture_types or asset=="desk.glb": continue
+		tested_fixture_types.append(asset)
+		var body: StaticBody3D=controller.get_parent()
+		var original_collision: Transform3D=body.get_child(0).transform
+		var noise_count: int=world.pending_environment_noise.size()
+		check(controller.parts.size()==world.FIXTURE_MOTION.PARTS[asset].size() and controller.target==0.0,"restored articulated furniture begins closed")
+		world.set_fixture_open(body,true)
+		controller.advance(0.17)
+		for part in controller.parts:
+			var closed: Transform3D=part.closed
+			var animated: Node3D=part.node
+			check(animated.transform.origin.is_equal_approx(closed.origin) and not animated.transform.basis.is_equal_approx(closed.basis),"original hinge rotates around its own pivot")
+		check(body.get_child(0).transform==original_collision and world.pending_environment_noise.size()==noise_count,"cosmetic hinges and sound preserve physical and AI state")
+		world.set_fixture_open(body,false)
+		controller.advance(0.5)
+		for part in controller.parts:
+			check(part.node.transform.is_equal_approx(part.closed),"closing restores original imported hinge pose")
+	check("kitchenCabinet.glb" in tested_fixture_types and "kitchenFridge.glb" in tested_fixture_types,"both original cabinet and fridge models are articulated")
 	# Real sight ray: inside the workshop the note is readable; from behind
 	# the exterior wall the very same note must be occluded.
 	var read_note: Node3D=world.survival.settlement.notes.get(0)

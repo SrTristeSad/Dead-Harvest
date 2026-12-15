@@ -55,7 +55,7 @@ func hit(amount: int) -> bool:
 		apply_open(true)
 		world.structure_sound("break",global_position+Vector3.UP)
 	else:
-		world.queue_environment_noise(global_position+Vector3.UP,8.0)
+		world.structure_sound("repair",global_position+Vector3.UP,false)
 	return true
 
 # Keep the legacy boolean representation for intact doors.

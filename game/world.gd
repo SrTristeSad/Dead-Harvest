@@ -385,6 +385,8 @@ const BUILD_MENU = preload("res://game/build_menu.gd")
 var build_menu: BUILD_MENU
 const STRUCTURE_MENU = preload("res://game/structure_menu.gd")
 var structure_menu: STRUCTURE_MENU
+const LOOT_RESULTS=preload("res://game/loot_results.gd")
+var loot_menu: LOOT_RESULTS
 var renovation_request: Array=[]
 var inventory
 var ground_cover: Node3D
@@ -969,8 +971,11 @@ func inventory_open() -> bool:
 func resting() -> bool:
 	return rules.survival_mode and is_instance_valid(survival) and survival.rest_active()
 
+func loot_results_open() -> bool:
+	return is_instance_valid(loot_menu) and loot_menu.opened
+
 func gameplay_ui_open() -> bool:
-	return (is_instance_valid(structure_menu) and structure_menu.opened) or (is_instance_valid(build_menu) and build_menu.opened) or settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
+	return loot_results_open() or (is_instance_valid(structure_menu) and structure_menu.opened) or (is_instance_valid(build_menu) and build_menu.opened) or settings_open() or inventory_open() or (is_instance_valid(survival) and survival.market_open)
 
 func open_settings() -> void:
 	if inventory_open(): inventory.close()
@@ -994,6 +999,11 @@ func apply_reticle_settings() -> void:
 
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
+	if loot_results_open():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_T,KEY_E,KEY_TAB]:
+			loot_menu.close()
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(structure_menu) and structure_menu.opened:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_E,KEY_TAB,KEY_B]:
 			structure_menu.close()
@@ -1968,6 +1978,9 @@ func harvest_zombie_cloth(corpse: Node3D) -> String:
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
 	if safe>0 or amount<=0: return
 	if fixture_search_active(): cancel_fixture_search("Busca interrompida pelo dano.")
+	if loot_results_open():
+		loot_menu.close()
+		message("Coleta interrompida pelo dano.")
 	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
 	if source!="bleeding" and is_instance_valid(survival) and survival.medical_active(): survival.cancel_medical("Tratamento interrompido pelo dano.",false)
 	damage_flash=0.22
@@ -2440,6 +2453,7 @@ func _physics_process(dt: float) -> void:
 		message(collect_loot(player,"local"))
 		refresh()
 	tick_fixture_search(dt,Input.mouse_mode==Input.MOUSE_MODE_CAPTURED)
+	if loot_results_open(): loot_menu.tick()
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if is_instance_valid(survival): survival.settlement.tick_doors(dt)
@@ -3200,6 +3214,9 @@ func make_hud() -> void:
 		structure_menu=STRUCTURE_MENU.new()
 		add_child(structure_menu)
 		structure_menu.setup(self)
+		loot_menu=LOOT_RESULTS.new()
+		add_child(loot_menu)
+		loot_menu.setup(self)
 func make_starter_panel(overlay: Control,style: StyleBoxFlat) -> void:
 	starter_panel=PanelContainer.new()
 	overlay.add_child(starter_panel)
@@ -4420,13 +4437,32 @@ func tick_fixture_search(dt: float,captured: bool) -> void:
 	search_elapsed+=maxf(0.0,dt)
 	if search_elapsed+0.00001<search_duration: return
 	var pinned: Node3D=search_cache
+	var body: StaticBody3D=search_fixture
 	cancel_fixture_search()
-	message(collect_loot(player,"local",pinned))
+	if not is_instance_valid(loot_menu) or not loot_menu.open(pinned,body):
+		message("Não foi possível abrir os suprimentos.")
 	refresh()
 
-func collect_loot(actor: CharacterBody3D, id: String,completed_search: Node3D=null) -> String:
+# A revealed fixture remains accessible only while its exact physical ray,
+# proximity and the player's life/pose are valid. GUI never bypasses this.
+func fixture_loot_access(crate: Node3D,body: StaticBody3D,at: Vector3,epoch: int) -> bool:
+	if client_mode or not rules.survival_mode or not is_instance_valid(player) or rules.living("local").is_empty(): return false
+	if not is_instance_valid(crate) or crate.is_queued_for_deletion() or not is_instance_valid(body): return false
+	if SITE_SUPPLIES.linked_cache(body,loot_crates)!=crate: return false
+	if player.pose_epoch!=epoch or player.global_position.distance_to(at)>0.45: return false
+	if player.swimming or player.aquatic.underwater or player.crawling or is_instance_valid(player.car) or player.build_mode or resting(): return false
+	if not is_instance_valid(survival) or survival.medical_active() or furniture_placement_active(): return false
+	var aimed: Dictionary=local_interaction_target()
+	return aimed.get("kind")=="loot" and aimed.get("node")==crate and aimed.get("highlight")==body
+
+func take_searched_loot(crate: Node3D,key: String,count: int) -> String:
+	if not loot_results_open() or loot_menu.target!=crate or not loot_menu.valid_target(): return "Coleta interrompida."
+	return transfer_loot(crate,"local",key,count)
+
+func collect_loot(actor: CharacterBody3D, id: String) -> String:
 	if client_mode or rules.living(id).is_empty(): return "Coleta indisponível"
-	if actor==player and completed_search==null and fixture_search_active():
+	if actor==player and loot_results_open(): return "Escolha os itens na janela de suprimentos."
+	if actor==player and fixture_search_active():
 		cancel_fixture_search()
 		return "Busca interrompida."
 	var crate: Node3D
@@ -4436,26 +4472,33 @@ func collect_loot(actor: CharacterBody3D, id: String,completed_search: Node3D=nu
 	else: crate=nearest_loot(actor)
 	if not is_instance_valid(crate): return "Nenhum suprimento na mira e ao alcance"
 	if actor==player and rules.survival_mode:
-		if completed_search!=null and crate!=completed_search: return "Busca interrompida."
 		var linked: StaticBody3D=SITE_SUPPLIES.linked_body(crate)
-		if completed_search==null and is_instance_valid(linked): return begin_fixture_search(crate,linked)
-	var items: Dictionary=crate.get_meta("loot")
+		if is_instance_valid(linked): return begin_fixture_search(crate,linked)
+	return transfer_loot(crate,id)
+
+# The existing single transfer authority handles both immediate ground pickup
+# and the filtered, quantity-limited results menu.
+func transfer_loot(crate: Node3D,id: String,only_key: String="",count: int=0) -> String:
+	if client_mode or not is_instance_valid(crate) or crate.is_queued_for_deletion() or crate not in loot_crates: return "Suprimentos indisponíveis."
+	var items: Dictionary=crate.get_meta("loot",{})
 	var state: Dictionary=rules.living(id)
+	if state.is_empty() or (not only_key.is_empty() and (not items.has(only_key) or count<=0)): return "Item indisponível."
 	var taken: Dictionary={}
 	var remaining: Dictionary=items.duplicate(true)
-	if rules.survival_mode and items.has("equipment") and RULES.CARRY.receive_equipment(state,items.equipment):
+	if rules.survival_mode and (only_key.is_empty() or only_key=="equipment") and items.has("equipment") and RULES.CARRY.receive_equipment(state,items.equipment):
 		taken.equipment=items.equipment
 		remaining.erase("equipment")
 	for key in items:
-		if key=="equipment": continue
-		var amount: int=mini(int(items[key]),RULES.CARRY.space_for(state,str(key))) if rules.survival_mode else int(items[key])
+		if key=="equipment" or (not only_key.is_empty() and key!=only_key): continue
+		var requested: int=int(items[key]) if only_key.is_empty() else mini(int(items[key]),count)
+		var amount: int=mini(requested,RULES.CARRY.space_for(state,str(key))) if rules.survival_mode else requested
 		if amount<=0: continue
 		state[key]=int(state.get(key,0))+amount
 		taken[key]=amount
 		remaining[key]-=amount
 		if int(remaining[key])==0: remaining.erase(key)
 	if taken.is_empty():
-		if items.has("equipment") and items.equipment.kind=="gun" and items.equipment.model in state.get("owned_weapons",[]): return "Você já possui esta arma"
+		if (only_key.is_empty() or only_key=="equipment") and items.has("equipment") and items.equipment.kind=="gun" and items.equipment.model in state.get("owned_weapons",[]): return "Você já possui esta arma"
 		return "Sem espaço para recolher"
 	if rules.survival_mode and id=="local" and is_instance_valid(inventory): inventory.apply_selected()
 	var fixture: StaticBody3D=SITE_SUPPLIES.linked_body(crate)

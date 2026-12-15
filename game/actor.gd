@@ -54,6 +54,11 @@ var return_stuck := 0.0
 var seen_now: bool=false
 var direct_route_clear: bool=false
 var search_elapsed: float=0.0
+var searching: bool=false
+var search_points := PackedVector3Array()
+var search_index: int=0
+var search_goal:=Vector3.INF
+var search_revision: int=-1
 var path_revision: int=-1
 var distant_idle: bool=false
 var activity := ACTIVITY.new()
@@ -75,7 +80,7 @@ func abandon_pursuit() -> void:
 	prey=null
 	seen_now=false
 	direct_route_clear=false
-	search_elapsed=0.0
+	clear_search()
 	memory=0.0
 	chase_elapsed=0.0
 	returning_home=true
@@ -136,11 +141,53 @@ func valid_prey(n: Variant) -> bool:
 func can_see_target(n: Variant) -> bool:
 	return valid_prey(n) and world.clear_shot(self,n)
 
+func clear_search() -> void:
+	searching=false
+	search_elapsed=0.0
+	search_points.clear()
+	search_index=0
+	search_goal=Vector3.INF
+	search_revision=-1
+
 func remember_position(point: Vector3) -> void:
 	wake_activity()
+	clear_search()
 	last_seen=point
 	memory=memory_limit()
-	search_elapsed=0.0
+
+func begin_search() -> void:
+	clear_search()
+	searching=true
+	search_points=PERCEPTION.search_points(last_seen,rotation.y,zombie_kind)
+	repath=0.0
+	path_goal=Vector3.INF
+
+func search_direction(dt: float) -> Vector3:
+	search_elapsed+=dt
+	if search_elapsed>=PERCEPTION.search_duration(zombie_kind):
+		abandon_pursuit()
+		return Vector3.ZERO
+	if search_elapsed<PERCEPTION.SEARCH_SCAN:
+		rotation.y+=dt*2.6
+		return Vector3.ZERO
+	var nav=world.boss_navigation if boss else world.navigation
+	if search_revision!=nav.revision:
+		search_revision=nav.revision
+		if search_goal!=Vector3.INF and not nav.segment_clear(global_position,search_goal):
+			search_goal=Vector3.INF
+	if search_goal!=Vector3.INF and flat_delta(search_goal).length()<0.65:
+		search_goal=Vector3.INF
+	while search_goal==Vector3.INF and search_index<search_points.size():
+		var point: Vector3=search_points[search_index]
+		search_index+=1
+		if home_distance(point)>leash_radius() or flat_delta(point).length()<0.65: continue
+		if not nav.segment_clear(global_position,point): continue
+		search_goal=point
+	if search_goal!=Vector3.INF:
+		return flat_delta(search_goal).normalized()*0.65
+	# If local paths are blocked, look around instead of walking through walls.
+	rotation.y+=dt*2.6
+	return Vector3.ZERO
 
 # Hearing provides an investigation point, never a live target or permission to hit.
 func hear_noise(point: Vector3,radius: float) -> bool:
@@ -153,7 +200,9 @@ func hear_noise(point: Vector3,radius: float) -> bool:
 		var query:=PhysicsRayQueryParameters3D.create(start,finish,1,[get_rid()])
 		var blocked: bool=not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 		if not PERCEPTION.within_hearing(global_position,point,PERCEPTION.audible_radius(radius,blocked),zombie_kind): return false
-	if memory<=0.0:
+	# Repeated sounds at the same remembered spot must not restart the search budget.
+	if searching and PERCEPTION.planar_distance(point,last_seen)<0.75 and absf(point.y-last_seen.y)<0.75: return true
+	if memory<=0.0 and not searching:
 		chase_elapsed=0.0
 		voice_event("alert")
 	if flat_delta(point).length()>1.1 and point.distance_to(last_seen)>0.75: repath=0.0
@@ -204,7 +253,7 @@ func find_prey() -> void:
 		best=weighted
 		selected=n
 	if is_instance_valid(selected):
-		if memory<=0.0 and not was_visible:
+		if memory<=0.0 and not was_visible and not searching:
 			chase_elapsed=0.0
 			voice_event("alert")
 		if selected!=previous: repath=0.0
@@ -262,7 +311,7 @@ func wake_activity() -> void:
 
 func update_activity() -> void:
 	# Never economize active encounters, bosses or network/legacy simulation.
-	var engaged: bool=boss or returning_home or memory>0.0 or chase_elapsed>0.0 or seen_now or is_instance_valid(prey) or is_instance_valid(raid_target) or is_instance_valid(barrier_target) or windup>0.0 or recovery>0.0 or stagger>0.0
+	var engaged: bool=boss or returning_home or searching or memory>0.0 or chase_elapsed>0.0 or seen_now or is_instance_valid(prey) or is_instance_valid(raid_target) or is_instance_valid(barrier_target) or windup>0.0 or recovery>0.0 or stagger>0.0
 	var solo: bool=world.rules.survival_mode and not world.client_mode and not world.network.dedicated and world.remote_players.is_empty()
 	if engaged or not solo or not is_instance_valid(world.player):
 		wake_activity()
@@ -304,9 +353,9 @@ func _physics_process(dt: float) -> void:
 		direct_route_clear=false
 		prey=null
 		visible=false
-	if (is_instance_valid(prey) or memory>0.0 or chase_elapsed>0.0) and not returning_home:
+	if (is_instance_valid(prey) or searching or memory>0.0 or chase_elapsed>0.0) and not returning_home:
 		chase_elapsed+=dt
-		if chase_elapsed>=chase_limit() or home_distance(global_position)>=leash_radius() or home_distance(target)>leash_radius() or (not visible and memory<=0.0):
+		if chase_elapsed>=chase_limit() or home_distance(global_position)>=leash_radius() or home_distance(target)>leash_radius() or (not visible and memory<=0.0 and not searching):
 			abandon_pursuit()
 			visible=false
 	var direction := Vector3.ZERO
@@ -359,6 +408,8 @@ func _physics_process(dt: float) -> void:
 		windup = attack_windup
 		play_anim("Idle_Attack", true)
 		voice_event("attack")
+	elif searching and not visible:
+		direction=search_direction(dt)
 	elif memory > 0:
 		var obstruction: Node3D=world.pursuit_barrier(self,last_seen,reach) if not visible and distance>0.45 else null
 		if is_instance_valid(obstruction) and (stuck_time>0.15 or route_only>0 or flat_delta(last_seen).length()<1.1):
@@ -368,10 +419,8 @@ func _physics_process(dt: float) -> void:
 			play_anim("Idle_Attack",true)
 			voice_event("attack")
 		elif not visible and distance<1.1:
-			# Briefly scan the area instead of following an unseen player or instantly giving up.
-			search_elapsed+=dt
-			rotation.y+=dt*2.6
-			if search_elapsed>=PERCEPTION.SEARCH_SECONDS: abandon_pursuit()
+			begin_search()
+			direction=search_direction(dt)
 		elif visible and direct_route_clear and route_only<=0 and not is_on_wall():
 			direction=delta.normalized()
 		else:
@@ -403,6 +452,7 @@ func _physics_process(dt: float) -> void:
 			route_only=2.0
 			repath=0.0
 			stuck_time=0.0
+			if searching: search_goal=Vector3.INF
 			if returning_home:
 				return_stuck+=0.35
 				if return_stuck>=3.0:

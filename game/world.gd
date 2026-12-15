@@ -6,6 +6,7 @@ const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
 const AIM_MOTION = preload("res://game/aim_motion.gd")
 const ACTOR = preload("res://game/actor.gd")
+const ZOMBIE_VISIBILITY = preload("res://game/zombie_visibility.gd")
 const DISTRACTION = preload("res://game/distraction.gd")
 const ZOMBIE_ART = preload("res://game/zombie_appearance.gd")
 const VISUAL_UPGRADE = preload("res://game/visual_upgrade.gd")
@@ -126,6 +127,8 @@ var distraction_flights: Array[Dictionary]=[]
 var distraction_requested: String=""
 var distraction_cooldown: float=0.0
 var machine_noise_clock: float=0.0
+var sight_sample_frame: int=-1
+var sight_exposure: float=1.0
 const WILDLIFE = preload("res://game/wildlife_population.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const FISHING_LINE = preload("res://game/fishing_line.gd")
@@ -430,6 +433,7 @@ func start_match(replica: bool) -> bool:
 	distraction_requested=""
 	distraction_cooldown=0.0
 	machine_noise_clock=0.0
+	sight_sample_frame=-1
 	rules.survival_mode=true
 	if settings_open(): settings_menu.close()
 	client_mode=replica
@@ -3320,6 +3324,24 @@ func display_name(id: String) -> String:
 
 func competitor_node(id: String) -> Node3D:
 	return player if id == "local" else remote_players.get(id)
+
+# Compute the local survivor's exposure once per physics frame, not per zombie.
+# Authority time and furniture fuel determine the result, not visual settings.
+func player_light_exposure() -> float:
+	if not rules.survival_mode or not is_instance_valid(player): return 1.0
+	var frame: int=Engine.get_physics_frames()
+	if sight_sample_frame==frame: return sight_exposure
+	sight_sample_frame=frame
+	sight_exposure=ZOMBIE_VISIBILITY.ambient_exposure(rules.time,map_seed)
+	if sight_exposure<0.999:
+		sight_exposure=maxf(sight_exposure,ZOMBIE_VISIBILITY.personal_exposure(player.flashlight_enabled,is_instance_valid(player.car),rules.time))
+	if sight_exposure<0.999 and is_instance_valid(survival) and is_instance_valid(survival.furniture):
+		var target: Vector3=player.camera.global_position if is_instance_valid(player.camera) else player.global_position
+		sight_exposure=maxf(sight_exposure,ZOMBIE_VISIBILITY.furniture_exposure(target,survival.furniture.pieces,get_world_3d().direct_space_state))
+	return sight_exposure
+
+func player_sight_range(base: float,kind: String,tracking: bool=false) -> float:
+	return ZOMBIE_VISIBILITY.effective_range(base,kind,player_light_exposure(),tracking)
 
 func clear_shot(source: Node3D, target: Node3D, sight: bool=false) -> bool:
 	if not is_instance_valid(source) or not is_instance_valid(target) or target.is_queued_for_deletion(): return false

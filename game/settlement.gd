@@ -231,6 +231,7 @@ static func cache_plan(site_id: int,layout: int=COMMUNITY_LAYOUT) -> Array[Dicti
 	if plan.size()==2 and slot>=0 and slot<items.size() and INTERIORS.FIXTURE_LABELS.has(items[slot].asset):
 		plan[1].at=items[slot].at
 		plan[1].fixture=slot
+	SITE_SUPPLIES.split_extra(plan,site_id,items,INTERIORS.FIXTURE_LABELS)
 	return plan
 
 func fixture_body(site_id: int,slot: int) -> StaticBody3D:
@@ -248,6 +249,6 @@ func spawn_site_loot() -> void:
 			# A missing fixture (legacy layout, incomplete asset) keeps the
 			# same finite payload in its original accessible ground cache.
 			if cache.has("fixture") and not is_instance_valid(body):
-				at=site.at+SITE_SUPPLIES.secondary_offset(id)
+				at=site.at+SITE_SUPPLIES.fallback_offset(id,int(cache.fixture))
 			var crate: Node3D=world.spawn_loot_crate(at,cache.loot,0.0,true,str(cache.kind),body)
 			crate.set_meta("site_id",id)

@@ -23,8 +23,8 @@ static func for_fixture(body: Node3D) -> Node:
 	return body.get_node_or_null("FixtureStock") if is_instance_valid(body) else null
 
 static func reserve(body: StaticBody3D) -> void:
-	if not is_instance_valid(body): return
-	var decor: Variant=body.get_meta("fixture_stock_decoration",null)
+	if not is_instance_valid(body) or not body.has_meta("fixture_stock_decoration"): return
+	var decor: Variant=body.get_meta("fixture_stock_decoration")
 	if is_instance_valid(decor): decor.hide()
 
 static func ensure(body: StaticBody3D) -> Node:
@@ -32,7 +32,8 @@ static func ensure(body: StaticBody3D) -> Node:
 	reserve(body)
 	var existing: Node=for_fixture(body)
 	if is_instance_valid(existing): return existing
-	var art: Variant=body.get_meta("fixture_model",null)
+	if not body.has_meta("fixture_model"): return null
+	var art: Variant=body.get_meta("fixture_model")
 	var asset_name: String=str(body.get_meta("site_fixture_asset",""))
 	if not is_instance_valid(art) or asset_name not in ASSETS: return null
 	var primary: MeshInstance3D

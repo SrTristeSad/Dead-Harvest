@@ -561,6 +561,7 @@ func run() -> void:
 		check(site_door.toggle()=="Porta fechada","free generated entry can close")
 		check(not site_door.open and site_door.leaves[0].global_position.distance_to(door_open_position)>0.3,"door collision moves with leaf")
 		check(site_door.nav_rects().size()==2,"entry contributes door navigation obstacles")
+		check(site_door.hit(9) and site_door.hp==63,"partial door damage recorded before save")
 	# Material appearance and durability survive the actual save/recovery path.
 	var saved_window=world.spawn_build_piece(Vector2i(5,5),world.BUILD.WINDOW,0,"local",0,1)
 	saved_window.set_health(111)
@@ -721,6 +722,7 @@ func run() -> void:
 	check(restored_cache_count==1,"no regenerated or duplicated cache on reload")
 	if site_door_id>=0:
 		check(not world.survival.settlement.doors[site_door_id].open,"closed abandoned entry restored")
+		check(world.survival.settlement.doors[site_door_id].hp==63,"abandoned entry durability restored")
 		check(world.survival.settlement.door_record()==saved.get("site_doors",{}),"site door states preserved")
 	var restored_window=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.WINDOW,0))
 	check(is_instance_valid(restored_window) and restored_window.material_kind==1 and restored_window.hp==111,"stone window retains material and condition after reload")

@@ -112,6 +112,7 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 		body.set_meta("site_fixture_index",index)
 		if FIXTURE_LABELS.has(item.asset):
 			body.set_meta("site_fixture_label",FIXTURE_LABELS[item.asset])
+			body.set_meta("site_fixture_asset",str(item.asset))
 		world.mark_solid(parent.position+center,size)
 		if world.network.dedicated: continue
 		var base: Vector3=Vector3.DOWN*size.y*0.5

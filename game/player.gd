@@ -31,6 +31,9 @@ var locomotion := MOVEMENT.new()
 var sprinting: bool = false
 var crouching: bool=false
 var crouch_shape: CapsuleShape3D
+var crawling: bool=false
+var crawl_requested: bool=false
+var crawl_shape: CapsuleShape3D
 var swimming: bool = false
 const AQUATIC = preload("res://game/aquatic_movement.gd")
 var aquatic := AQUATIC.new()
@@ -174,7 +177,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
 			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:
-				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car) and not swimming:
+				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car) and not swimming and not crawling:
 					build_mode=not build_mode
 					preview_tap=false
 					build_turn=posmod(roundi(rotation.y/(PI/2.0)),4)
@@ -191,6 +194,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif world.rules.survival_mode and is_instance_valid(world.inventory): world.inventory.switch_hand()
 			KEY_Z:
 				if build_mode: build_level=maxi(0,build_level-1)
+				elif world.rules.survival_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: crawl_requested=not crawl_requested
 			KEY_X:
 				if build_mode: build_level=mini(BUILD.MAX_LEVEL,build_level+1)
 			KEY_3: world.choose_evolution(0)
@@ -381,7 +385,7 @@ func drive_camera(dt: float) -> void:
 
 func update_aim(dt: float) -> void:
 	var driving: bool = is_instance_valid(car)
-	var active: bool = not world.resting() and not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
+	var active: bool = not crawling and not world.resting() and not swimming and not aquatic.underwater and not is_instance_valid(consumption_node) and held_resource.is_empty() and not empty_hand and not bool(world.gameplay_ui_open()) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not right_interaction_consumed and world.interaction_requested==0 and not tool_mode and not build_mode and not bool(world.furniture_placement_active()) and not driving and not bool(world.data.get("reloading",false)) and switch_left<=0.0
 	if not bool(world.client_mode) and bool(world.rules.survival_mode):
 		active=active and bool(world.rules.gun_owned("local"))
 		if driving:
@@ -461,13 +465,18 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(world.survival):
 				world.survival.homestead.cancel_fishing()
 		if not swimming: aquatic.diving=false
+		if crawl_requested:
+			crawl_requested=false
+			if captured and not set_crawling(not crawling): world.message("Sem espaço para mudar de postura.")
+		if swimming and crawling and can_stand(): reset_crouch()
 		var want_crouch: bool=captured and grounded and not swimming and bool(world.rules.survival_mode) and not world.resting() and Input.is_physical_key_pressed(KEY_CTRL)
-		if want_crouch: set_crouching(true)
-		elif crouching: set_crouching(false)
+		if not crawling:
+			if want_crouch: set_crouching(true)
+			elif crouching: set_crouching(false)
 		var speed: float = world.rules.walk_speed("local") * world.terrain.movement_factor(global_position,0.9)
 		sprinting = captured and not swimming and not crouching and bool(world.rules.survival_mode) and z < 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and not build_mode and aim_blend < 0.05 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and world.can_attack_support()) and not bool(world.data.get("reloading",false))
 		if bool(world.rules.survival_mode):
-			speed = MOVEMENT.pace(speed, aim_blend, sprinting,crouching)
+			speed = MOVEMENT.pace(speed, aim_blend, sprinting,crouching,crawling)
 		if swimming: speed=world.rules.walk_speed("local")*(0.46 if aquatic.diving else 0.54)
 		var planar := MOVEMENT.horizontal(Vector2(velocity.x,velocity.z),Vector2(d.x,d.z),speed,grounded or swimming,dt,captured)
 		velocity.x = planar.x
@@ -485,15 +494,15 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
-		viewmodel.visible=not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
+		viewmodel.visible=not crawling and not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	update_aquatic(dt,driving)
 	attack_timer=maxf(0,attack_timer-dt)
-	if not world.resting() and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
+	if not crawling and not world.resting() and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
 		attack_timer=0.45 if tool_mode else 0.06
 
 	# One shared cooldown: dual tools are convenient, not twice as fast.
-	elif not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
+	elif not crawling and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not suppress_support_until_release and not right_interaction_consumed and world.interaction_requested==0 and attack_timer<=0 and switch_left<=0.0:
 		if world.attack_support(): attack_timer=0.45
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not world.can_attack_support():
 		suppress_support_until_release=true
@@ -557,8 +566,45 @@ func set_crouching(value: bool) -> bool:
 
 # Called only after a checked stand, respawn, or an accepted vehicle transition.
 func reset_crouch() -> void:
+	crawling=false
+	crawl_requested=false
 	var body: CollisionShape3D=get_node("BodyCollision")
 	body.shape=world.walking_shape
 	body.position.y=0.0
 	crouching=false
 	camera.position.y=WALK_CAMERA.y
+
+# Crawl remains a physical low posture, never an invulnerability or teleport.
+func set_crawling(value: bool,restoring: bool=false) -> bool:
+	if value==crawling: return true
+	if is_instance_valid(car): return false
+	if not value:
+		if not can_stand(): return false
+		reset_crouch()
+		return true
+	if not restoring:
+		if not world.rules.survival_mode or not is_on_floor() or swimming or aquatic.underwater or build_mode or world.resting() or world.furniture_placement_active(): return false
+		if is_instance_valid(consumption_node) or (is_instance_valid(world.survival) and world.survival.medical_active()): return false
+	var body: CollisionShape3D=get_node("BodyCollision")
+	if crawl_shape==null:
+		crawl_shape=CapsuleShape3D.new()
+		crawl_shape.radius=MOVEMENT.CRAWL_RADIUS
+		crawl_shape.height=MOVEMENT.CRAWL_HEIGHT
+	body.shape=crawl_shape
+	body.position.y=MOVEMENT.CRAWL_OFFSET
+	camera.position.y=MOVEMENT.CRAWL_CAMERA
+	crawling=true
+	crouching=true
+	sprinting=false
+	velocity=Vector3.ZERO
+	suppress_attack_until_release=true
+	suppress_support_until_release=true
+	return true
+
+func posture() -> String:
+	return "crawl" if crawling else ("crouch" if crouching else "stand")
+
+func restore_posture(value: String) -> void:
+	if value=="crawl": set_crawling(true,true)
+	elif value=="crouch": set_crouching(true)
+	else: reset_crouch()

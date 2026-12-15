@@ -352,6 +352,7 @@ func take_resource(id: String, target: Node3D) -> Dictionary:
 
 const LOOT = preload("res://game/loot.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
+const SITE_NOTES = preload("res://game/site_notes.gd")
 const VEST_MODEL = preload("res://game/vest_model.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
@@ -2356,6 +2357,10 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		message(collect_loot(player,"local"))
 		refresh()
 		return true
+	if kind=="site_note":
+		var reading: String=survival.settlement.read_note(target.node)
+		if not reading.is_empty(): message(reading,7.5)
+		return true
 	if kind=="site_fixture":
 		message("Nada para recolher neste móvel." if target.get("close",false) else "Aproxime-se do móvel.")
 		return true
@@ -2557,9 +2562,14 @@ func local_interaction_target(reach: float=6.0) -> Dictionary:
 		if corpse_distance<best:
 			best=corpse_distance
 			aimed_zombie=corpse_node
+	var note: Dictionary={}
+	if rules.survival_mode and is_instance_valid(survival):
+		note=SITE_NOTES.aimed(survival.settlement.notes,origin,direction,player.global_position,best,INTERACTION.segment_distance)
+		if not note.is_empty(): best=float(note.distance)
 	if is_instance_valid(wildlife):
 		var corpse: Dictionary=wildlife.call("aimed_corpse",origin,direction,reach,best)
 		if not corpse.is_empty(): return corpse
+	if not note.is_empty(): return note
 	if is_instance_valid(aimed_zombie): return {"kind":"zombie_corpse","node":aimed_zombie,"distance":best,"hit":{}}
 	if is_instance_valid(loot): return {"kind":"loot","node":loot,"distance":best,"hit":{}}
 	if hit.is_empty(): return {"kind":"none","distance":reach,"hit":{}}
@@ -2656,6 +2666,12 @@ func refresh_interaction_hint() -> void:
 			var caches: int=SITE_SUPPLIES.count_remaining(loot_crates,site_id)
 			if caches>1: interaction_hint.text+=" | %d esconderijos restantes no local" % caches
 			if not keys.is_empty() and site_id not in survival.recovered_sites: interaction_hint.text+=" | Projeto ao concluir o local"
+		return
+	if target.get("kind")=="site_note":
+		var note: Node3D=target.node
+		highlight_candidate=note
+		var known: bool=int(note.get_meta("note_id",-1)) in survival.settlement.read_notes
+		interaction_hint.text=str(note.get_meta("note_title","Bilhete"))+" | Botão direito: "+("reler" if known else "ler")
 		return
 	if target.get("kind")=="site_fixture":
 		var body: Node3D=target.node
@@ -3020,9 +3036,9 @@ func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.hand_rig=hands
 	if key.begins_with("rod_"): update_fishing_viewmodel()
 
-func message(s: String) -> void:
+func message(s: String,seconds: float=2.8) -> void:
 	notice.text=s
-	notice_time=2.8
+	notice_time=seconds
 func make_hud() -> void:
 	var canvas:=CanvasLayer.new()
 	add_child(canvas)

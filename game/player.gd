@@ -157,7 +157,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if is_instance_valid(world.survival): world.survival.request("replant" if event.shift_pressed else "forage")
 			KEY_K:
 				if is_instance_valid(world.survival): world.survival.request("camp")
-			KEY_U: pass
+			KEY_U:
+				world.toggle_survival_map()
 			KEY_F5:
 				if is_instance_valid(world.survival): world.survival.request("save")
 			KEY_T: world.submit_loot()

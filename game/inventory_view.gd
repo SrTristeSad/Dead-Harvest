@@ -35,20 +35,12 @@ var reserve_title: Label
 var selection_label: Label
 var totals_panel: VBoxContainer
 var build_panel: VBoxContainer
-var icon_cache: Dictionary={}
 var carry_title: Label
 var move_from: int=-1
 var carry_signature: String=""
 var equipped_slot_key: String=""
-const RESOURCE_CARDS := [
-	["wood","Madeira","wood"],["stone","Pedra","stone"],["raw_iron","Minério de ferro","stone"],
-	["iron","Ferro","metal"],["coal","Carvão","stone"],["steel","Aço","metal"],
-	["raw_copper","Minério de cobre","stone"],["copper","Cobre","metal"],["fuel","Combustível","fuel"],
-	["food","Refeições","eat"],["ammo","Munição (reserva)","ammo"],["fish","Peixes","fish"],
-	["eggs","Ovos","eat"],["greens","Hortaliças","farm"],["carrot","Cenouras","farm"],
-	["tomato","Tomates","farm"],["seed_greens","Sementes: hortaliças","forage"],
-	["seed_carrot","Sementes: cenouras","forage"],["seed_tomato","Sementes: tomates","forage"],
-	["saplings","Mudas de árvores","farm"],["chickens","Galinhas por instalar","eat"],["raw_meat","Carne crua","eat"],["hide","Couro cru","chest"],["milk","Leite cru","eat"],["water","Água não tratada","dirty_water"],["clean_water","Água potável","water"],["furniture_bench","Bancada","bench"],["furniture_chest","Baú","chest"],["furniture_bed","Cama","bed"],["furniture_furnace","Fornalha","furnace"],["furniture_generator","Gerador","fuel"],["furniture_lamp","Luminária","light"],["furniture_sprinkler","Irrigador","water"],["furniture_trough_feed","Cocho","farm"],["furniture_trough_water","Bebedouro","water"],["furniture_rain_collector","Coletor de chuva","rain_collector"],["furniture_water_station","Estação de tratamento","water_station"],["furniture_water_tank","Reservatório de água","water_tank"],["pipe_kit","Kit de tubulação","pipe_kit"],["furniture_table","Mesa","furniture_table"],["furniture_chair","Cadeira","furniture_chair"],["furniture_shelf","Estante","furniture_shelf"],["furniture_sofa","Sofá","furniture_sofa"],["furniture_torch","Tocha de chão","light"],["part_handle","Cabo simples","tool"],["part_handle_reinforced","Cabo reforçado","tool"],["part_axe_wood","Lâmina de madeira","axe"],["part_pick_wood","Cabeça de madeira","tool"],["part_axe_stone","Lâmina de pedra","axe"],["part_pick_stone","Cabeça de pedra","tool"],["part_handle_heavy","Cabo robusto","tool"],["part_axe_iron","Lâmina de ferro","axe"],["part_pick_iron","Cabeça de ferro","tool"],["part_axe_steel","Lâmina de aço","axe"],["part_pick_steel","Cabeça de aço","tool"],["part_plank","Tábua","wood"],["hand_lantern","Lanterna de mão","light"],["cloth","Tecido","cloth"],["bandage","Curativo","bandage"],["medkit","Kit médico","medkit"]]
+const ITEM_PRESENTATION=preload("res://game/item_presentation.gd")
+const RESOURCE_CARDS=ITEM_PRESENTATION.RESOURCE_CARDS
 const ACTION_ICONS := {"empty":"chest","axe":"axe","tool":"tool","weapon":"weapon","build":"build","eat":"eat","farm":"farm","fish":"fish","forage":"forage","light":"light","craft_menu":"tool","bench":"tool","drink":"water","trap":"build","camp":"camp","replant":"farm","reload":"ammo","chicken":"eat","chest":"chest","furnace":"camp"}
 var layout: Array[String]=[]
 var quick_titles: Array[Label]=[]
@@ -128,9 +120,7 @@ func label(parent: Control, value: String, font_size: int=16) -> Label:
 	return l
 
 func item_texture(key: String) -> Texture2D:
-	if not icon_cache.has(key):
-		icon_cache[key]=load("res://assets/ui/%s.svg" % key) as Texture2D
-	return icon_cache[key] as Texture2D
+	return ITEM_PRESENTATION.texture(key)
 
 # Only the first two physical spaces are available without a pack. The same
 # indices appear in the HUD and in the inventory; never create duplicate slots.

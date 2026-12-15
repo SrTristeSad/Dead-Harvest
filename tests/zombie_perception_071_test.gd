@@ -45,6 +45,20 @@ func run() -> void:
 	for point in local_points:
 		check(is_equal_approx(PERCEPTION.planar_distance(point,anchor),2.4) and point.y==anchor.y,"candidate remains around remembered stimulus")
 	check(PERCEPTION.search_points(Vector3.INF,0.0,"common").is_empty(),"invalid stimulus does not create points")
+	check(PERCEPTION.environment_radius("chest")<PERCEPTION.environment_radius("gate_close"),"chest quieter than door")
+	check(PERCEPTION.environment_radius("break")>PERCEPTION.environment_radius("repair"),"collapse louder than repairs")
+	check(PERCEPTION.impact_radius("stone")>PERCEPTION.impact_radius("wood"),"mineral impact louder than wood")
+	check(PERCEPTION.environment_radius("unknown")==0.0,"unknown cosmetic events silent")
+	var inbox: Array[Dictionary]=[]
+	check(not PERCEPTION.enqueue_noise(inbox,Vector3.INF,12.0) and not PERCEPTION.enqueue_noise(inbox,Vector3.ZERO,0.0),"reject invalid noise")
+	check(PERCEPTION.enqueue_noise(inbox,Vector3.ZERO,3.0),"valid noise queued")
+	check(PERCEPTION.enqueue_noise(inbox,Vector3(0.2,0,0),8.0) and inbox.size()==1 and inbox[0].radius==8.0,"merge nearby events and retain loudest")
+	check(PERCEPTION.enqueue_noise(inbox,Vector3.ZERO,2.0) and inbox[0].radius==8.0,"quiet duplicates do not replace loud events")
+	inbox.clear()
+	for i in range(PERCEPTION.MAX_PENDING_NOISE):
+		PERCEPTION.enqueue_noise(inbox,Vector3(i*2.0,0,0),3.0)
+	check(not PERCEPTION.enqueue_noise(inbox,Vector3(-5,0,0),1.0),"full inbox drops weaker event")
+	check(PERCEPTION.enqueue_noise(inbox,Vector3(-5,0,0),18.0) and inbox.size()==PERCEPTION.MAX_PENDING_NOISE and inbox[0].radius==18.0,"full inbox retains louder event without growing")
 	var nav := NAV.new()
 	nav.configure([Rect2(-2,-0.2,4,0.4)])
 	check(not nav.segment_clear(Vector3(0,1,-4),Vector3(0,1,4)),"solid window sill blocks straight movement")
@@ -91,6 +105,21 @@ func run() -> void:
 	check(mob.hear_noise(Vector3(0,0.9,3),PERCEPTION.WALK_NOISE),"unobstructed walking sound is heard")
 	mob.memory=0.0
 	mob.chase_elapsed=0.0
+	var sound_origin:=Vector3(0,0.9,7)
+	world.structure_sound("gate_close",sound_origin)
+	check(world.pending_environment_noise.size()==1 and mob.memory==0.0,"door audio schedules gameplay hearing independently of playback")
+	world.flush_environment_noise()
+	check(world.pending_environment_noise.is_empty() and mob.memory==0.0,"wall attenuates door noise and inbox clears")
+	world.structure_sound("break",sound_origin)
+	world.flush_environment_noise()
+	check(mob.last_seen==sound_origin and mob.memory>0.0 and not is_instance_valid(mob.prey),"loud collapse behind wall triggers investigation of source")
+	mob.memory=0.0
+	mob.chase_elapsed=0.0
+	world.structure_sound("unrecognized",sound_origin)
+	check(world.pending_environment_noise.is_empty(),"unsupported cosmetic event never attracts zombies")
+	world.rules.survival_mode=false
+	check(not world.queue_environment_noise(sound_origin,18.0),"legacy mode unaffected")
+	world.rules.survival_mode=true
 	world.alert_zombies(Vector3(0,0.9,8),PERCEPTION.SHOT_NOISE)
 	check(not is_instance_valid(mob.prey) and mob.last_seen==Vector3(0,0.9,8) and mob.memory>0.0,"sound provides location not target")
 	var heard: Vector3=mob.last_seen

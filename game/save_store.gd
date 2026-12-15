@@ -14,6 +14,7 @@ const WILDLIFE_STATE = preload("res://game/wildlife_state.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const SITE_DOOR = preload("res://game/site_door.gd")
+const SITE_NOTES = preload("res://game/site_notes.gd")
 const WOUNDS = preload("res://game/wounds.gd")
 const ILLNESS = preload("res://game/illness.gd")
 const WATER_STATION = preload("res://game/water_station.gd")
@@ -100,6 +101,7 @@ static func valid_record(record: Variant) -> bool:
 	for item in record.get("traps",[]):
 		if not item is Array or item.size()<2 or not point(item[0]): return false
 	if record.get("posture","stand") not in ["stand","crouch","crawl"]: return false
+	if not SITE_NOTES.valid_record(record.get("site_notes",[])): return false
 	for value in record.get("site_doors",{}).values():
 		if not SITE_DOOR.valid_record(value): return false
 	var furniture: Dictionary=record.get("furniture",{})

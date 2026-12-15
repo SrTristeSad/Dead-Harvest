@@ -201,6 +201,63 @@ func run() -> void:
 	menu.choose(BUILD.DOOR)
 	check(not menu.opened and world.player.build_mode and world.player.build_material==2 and world.player.build_kind==BUILD.DOOR,"one click selects exact piece and material")
 	world.player.build_mode=false
+	# Structural damage changes presentation only; geometry is cached and
+	# actual HP, collision, navigation and material costs remain authoritative.
+	var wear=preload("res://game/build_wear.gd")
+	var piece_script=preload("res://game/build_piece.gd")
+	check(wear.stage(101,150)==0 and wear.stage(100,150)==1 and wear.stage(50,150)==2,"exact wear tier boundaries")
+	for material in range(3):
+		var first=piece_script.new()
+		first.configure(Vector2i(-12,material),0,0,"local",false,0,material)
+		world.add_child(first)
+		var second=piece_script.new()
+		second.configure(Vector2i(-11,material),0,0,"local",false,0,material)
+		world.add_child(second)
+		var max_hp: int=BUILD.max_health(0,material)
+		var nav_before: Array=first.nav_rects()
+		var collision_before: Array=first.find_children("*","CollisionShape3D",true,false)
+		check(first.wear_nodes.is_empty() and first.wear_stage==0,"intact wall allocates no wear overlays")
+		first.set_health(floori(float(max_hp)*0.60))
+		check(first.wear_stage==1 and first.wear_nodes.size()==2 and first.wear_nodes[0].visible and not first.wear_nodes[1].visible,"moderate damage reveals only first tier")
+		check(int(first.wear_nodes[0].get_meta("wear_material"))==material,"wear uses wall material")
+		first.set_health(floori(float(max_hp)*0.25))
+		check(first.wear_stage==2 and first.wear_nodes[0].visible and first.wear_nodes[1].visible,"severe damage reveals both tiers")
+		check(first.find_children("*","CollisionShape3D",true,false)==collision_before and first.nav_rects()==nav_before,"wear does not alter physical or navigation geometry")
+		second.set_health(floori(float(max_hp)*0.25))
+		check(first.wear_nodes[0].mesh==second.wear_nodes[0].mesh and first.wear_nodes[1].mesh==second.wear_nodes[1].mesh,"identical materials share cached wear meshes")
+		var saved_nodes: Array=first.wear_nodes.duplicate()
+		first.set_health(max_hp)
+		check(first.wear_stage==0 and not first.wear_nodes[0].visible and not first.wear_nodes[1].visible and second.wear_nodes[0].visible,"repair clears marks only on repaired wall")
+		first.set_health(floori(float(max_hp)*0.25))
+		check(first.wear_nodes==saved_nodes and first.wear_nodes[1].visible,"redamage reuses existing overlays")
+		check(first.save_record()[4]==first.hp,"wear is derived from saved HP, no additional state")
+		first.free()
+		second.free()
+	for kind in [1,5,6,7,8,BUILD.DOOR,BUILD.REINFORCED_DOOR,BUILD.WINDOW]:
+		var sample=piece_script.new()
+		sample.configure(Vector2i(-13,kind),kind,0,"local",false,0,1)
+		world.add_child(sample)
+		var before_nav: Array=sample.nav_rects()
+		sample.set_health(1)
+		check(sample.wear_stage==2 and not sample.wear_nodes.is_empty() and sample.nav_rects()==before_nav,"barrier wear preserves shape and footprint")
+		if kind==6 or BUILD.is_door(kind):
+			var moving_panel: Node3D=sample.gate_panel if kind==6 else sample.door_panel
+			var moving_mark: MeshInstance3D
+			for mark in sample.wear_nodes:
+				if mark.get_parent()==moving_panel: moving_mark=mark
+			check(is_instance_valid(moving_mark),"wear is parented to moving panel")
+			if is_instance_valid(moving_mark):
+				var initial: Transform3D=moving_mark.global_transform
+				if kind==6: sample.set_gate_open(true)
+				else: sample.set_door_open(true)
+				check(moving_mark.global_transform!=initial,"wear follows opening motion")
+		sample.free()
+	var ghost=piece_script.new()
+	ghost.configure(Vector2i.ZERO,0,0,"local",true)
+	world.add_child(ghost)
+	ghost.set_health(1)
+	check(ghost.wear_sources.is_empty() and ghost.wear_nodes.is_empty(),"placement ghost never receives damage overlays")
+	ghost.free()
 	world.free()
 	await process_frame
 	print("Construction placement 0.78 checks: ",checks,"; failures: ",failures)

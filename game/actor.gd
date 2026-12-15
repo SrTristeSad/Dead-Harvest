@@ -248,7 +248,9 @@ func find_prey() -> void:
 		# Slightly prefer human survivors at comparable distances.
 		if n.is_in_group("wildlife"): weighted*=1.2
 		if weighted>=best: continue
-		if not PERCEPTION.within_sight(global_position,n.global_position,rotation.y,sight_range,zombie_kind,was_visible and n==previous): continue
+		var tracking: bool=was_visible and n==previous
+		if not PERCEPTION.within_sight(global_position,n.global_position,rotation.y,sight_range,zombie_kind,tracking): continue
+		if n==world.player and world.rules.survival_mode and distance>world.player_sight_range(sight_range,zombie_kind,tracking): continue
 		if not can_see_target(n): continue
 		best=weighted
 		selected=n

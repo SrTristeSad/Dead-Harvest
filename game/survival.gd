@@ -966,6 +966,22 @@ func rest_blocked() -> bool:
 	var player=world.player
 	return not is_instance_valid(player) or is_instance_valid(player.car) or player.swimming or player.aquatic.underwater or player.build_mode or world.furniture_placement_active() or world.gameplay_ui_open() or homestead.fishing>0.0 or homestead.bite>0.0
 
+func begin_vehicle_rest(car: Node3D) -> bool:
+	var bed: Node3D=world.vehicle_rest_bed(car)
+	if not is_instance_valid(bed):
+		world.message("A cama precisa estar instalada em uma caminhonete estacionada e desocupada.")
+		return false
+	return begin_rest({"kind":"bed","node":bed,"vehicle":car})
+
+func mobile_rest_valid() -> bool:
+	if not rest_session.has("vehicle"): return true
+	var car: Variant=rest_session.vehicle
+	if not is_instance_valid(car) or not car is Node3D or car.is_queued_for_deletion(): return false
+	if world.vehicle_rest_bed(car)!=rest_session.get("node"): return false
+	var parked_at: Vector3=rest_session.get("vehicle_origin",Vector3.INF)
+	var parked_yaw: float=float(rest_session.get("vehicle_yaw",0.0))
+	return car.global_position.distance_to(parked_at)<=0.05 and absf(angle_difference(car.global_rotation.y,parked_yaw))<=0.025
+
 func begin_rest(item: Dictionary) -> bool:
 	var p: Dictionary=world.rules.living("local")
 	var kind: String=str(item.get("kind",""))
@@ -975,6 +991,9 @@ func begin_rest(item: Dictionary) -> bool:
 		stop_rest("Descanso encerrado.")
 		return false
 	if p.is_empty() or rest_blocked() or medical_active(): return false
+	var car: Variant=item.get("vehicle")
+	if item.has("vehicle"):
+		if kind!="bed" or not is_instance_valid(car) or not car is Node3D or world.vehicle_rest_bed(car)!=node: return false
 	if WOUNDS.severity(p)>0:
 		world.message("Controle o sangramento antes de descansar.")
 		return false
@@ -989,6 +1008,10 @@ func begin_rest(item: Dictionary) -> bool:
 		world.message("Coma e beba antes de descansar.")
 		return false
 	rest_session={"kind":kind,"node":node,"origin":world.player.global_position,"credit":0.0}
+	if item.has("vehicle"):
+		rest_session.vehicle=car
+		rest_session.vehicle_origin=car.global_position
+		rest_session.vehicle_yaw=car.global_rotation.y
 	world.player.velocity.x=0.0
 	world.player.velocity.z=0.0
 	world.player.cancel_consumption()
@@ -1012,7 +1035,8 @@ func stop_rest(reason: String="",refresh_view: bool=true) -> void:
 func rest_detail() -> String:
 	if not rest_active(): return ""
 	var interval: float=float(REST_RECOVERY.INTERVALS[rest_session.kind])
-	return "%s • +1 vida em %ds | Mova-se ou botão direito para parar" % [str(furniture.LABELS["furniture_"+str(rest_session.kind)]),maxi(1,ceili(interval-float(rest_session.credit)))]
+	var label: String="Cama da caminhonete" if rest_session.has("vehicle") else str(furniture.LABELS["furniture_"+str(rest_session.kind)])
+	return "%s • +1 vida em %ds | Mova-se ou botão direito para parar" % [label,maxi(1,ceili(interval-float(rest_session.credit)))]
 
 func tick_rest(dt: float) -> void:
 	if not rest_active(): return
@@ -1020,6 +1044,9 @@ func tick_rest(dt: float) -> void:
 	var node: Variant=rest_session.get("node")
 	if p.is_empty() or WOUNDS.severity(p)>0 or rest_blocked() or not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion():
 		stop_rest("Descanso interrompido.")
+		return
+	if not mobile_rest_valid():
+		stop_rest("Descanso interrompido: caminhonete ou cama indisponível.")
 		return
 	var player=world.player
 	var moving: bool=false

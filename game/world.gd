@@ -671,6 +671,19 @@ func refresh_vehicle_modules(car: Node3D) -> void:
 		var factor: float=VEHICLE_SURVIVAL.module_scale(dimensions,module,model_size)
 		VEHICLE_MODULE_ART.attach(node,module,factor)
 
+# A mobile bed is usable only while its actual mounted model exists and the
+# vehicle is parked. The same predicate protects the entire rest session.
+func vehicle_rest_bed(car: Node3D) -> Node3D:
+	if not rules.survival_mode or client_mode or not is_instance_valid(car) or car.is_queued_for_deletion() or car not in cars: return null
+	if int(car.get_meta("car_index",0))!=2 or not str(car.get_meta("driver","")).is_empty(): return null
+	if bool(car.get_meta("engine_started",false)) or absf(float(car.get_meta("speed",0.0)))>0.05: return null
+	if car.get_meta("modules",{}).get("front","")!="bed": return null
+	var mount: Node3D=car.get_meta("visual",car)
+	if not is_instance_valid(mount): return null
+	var bed: Node3D=mount.get_node_or_null("VehicleModules/Front")
+	if not is_instance_valid(bed) or bed.is_queued_for_deletion() or bed.get_meta("module_kind","")!="bed": return null
+	return bed
+
 func is_open(p: Vector3, clearance: float = 1.3) -> bool:
 	var v := Vector2(p.x,p.z)
 	if not terrain.dry_area(v,clearance): return false
@@ -2837,6 +2850,7 @@ func refresh_interaction_hint() -> void:
 			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / manutenção"
 			var fault: String=VEHICLE_SURVIVAL.driving_warning(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),false)
 			if not fault.is_empty(): interaction_hint.text+="\n"+fault
+			if is_instance_valid(vehicle_rest_bed(car)): interaction_hint.text+="\nF3: descansar na cama instalada"
 			if float(target.distance)<=3.5 and player.tool_mode:
 				interaction_hint.text+="\nPicareta de pedra ou superior: desmontar (%d golpes restantes)" % int(car.get_meta("salvage_left",1))
 		return

@@ -60,6 +60,7 @@ var module_item_choice: OptionButton
 var module_install_button: Button
 var module_remove_button: Button
 var module_status: Label
+var module_rest_button: Button
 var repair_component_detail: Label
 var summary: Label
 var furnace_panel_status: Label
@@ -530,6 +531,11 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 func use(kind: String) -> void:
 	var w=survival.world
 	if survival.market_open or w.rules.living("local").is_empty(): return
+	if kind=="bed":
+		var car: Node3D=w.aimed_vehicle(4.5)
+		if is_instance_valid(car) and car.get_meta("modules",{}).get("front","")=="bed":
+			survival.begin_vehicle_rest(car)
+			return
 	var hit := at_aim()
 	var index := aimed_index(hit)
 	if index>=0 and index<pieces.size():
@@ -1048,6 +1054,10 @@ func open_storage(vehicle: bool) -> void:
 			module_remove_button.text="Retirar"
 			module_remove_button.pressed.connect(remove_vehicle_module)
 			modular.add_child(module_remove_button)
+			module_rest_button=Button.new()
+			module_rest_button.text="Descansar"
+			module_rest_button.pressed.connect(rest_in_vehicle)
+			modular.add_child(module_rest_button)
 			module_slot_choice.item_selected.connect(func(_index: int): update_ui())
 			module_item_choice.item_selected.connect(func(_index: int): update_ui())
 		else: clear_module_controls()
@@ -1289,6 +1299,7 @@ func clear_module_controls() -> void:
 	module_item_choice=null
 	module_install_button=null
 	module_remove_button=null
+	module_rest_button=null
 	module_status=null
 
 func module_selection() -> Dictionary:
@@ -1314,6 +1325,18 @@ func update_module_controls(pack: Dictionary) -> void:
 	module_install_button.tooltip_text="Usa 1 móvel fabricado. Cama ocupa os dois encaixes; baú acrescenta %d unidades." % VEHICLES.MODULE_CHEST_CAPACITY
 	module_remove_button.disabled=installed.is_empty() or not VEHICLES.can_unmount(kind,modules,slot,total(selected_car.get_meta("cargo",{}))) or CARRY.space_for(pack,"furniture_"+installed)<1
 	module_remove_button.tooltip_text="Devolve o móvel à mochila; baús só saem se a carga couber na capacidade restante."
+	if is_instance_valid(module_rest_button):
+		var bed: Node3D=survival.world.vehicle_rest_bed(selected_car)
+		module_rest_button.disabled=not is_instance_valid(bed)
+		module_rest_button.tooltip_text="Descanse na cama instalada com o veículo estacionado. Recupera vida usando alimento e água." if not module_rest_button.disabled else "Instale uma cama primeiro."
+
+func rest_in_vehicle() -> void:
+	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	var car: Node3D=selected_car
+	if not is_instance_valid(survival.world.vehicle_rest_bed(car)): return
+	# Rest is a live world interaction, not healing while the inventory is open.
+	survival.close_market()
+	survival.begin_vehicle_rest(car)
 
 func install_vehicle_module() -> void:
 	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return

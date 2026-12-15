@@ -801,6 +801,51 @@ func run() -> void:
 	world.survival.thirst=10.0
 	decor.interact_existing(8,true)
 	check(not world.survival.rest_active(),"critical thirst prevents rest healing")
+	# A mounted bed shares recovery rules without registering a mobile respawn.
+	if module_pickup_index>=0:
+		var rest_pickup: Node3D=world.cars[module_pickup_index]
+		var before_mobile_pack: Dictionary=player_state.duplicate(true)
+		var before_mobile_modules: Dictionary=rest_pickup.get_meta("modules",{}).duplicate(true)
+		var dimensions: Vector3=rest_pickup.get_meta("size")
+		world.player.global_position=rest_pickup.to_global(Vector3(0,1.0,-dimensions.z*0.5-0.45))
+		world.player.velocity=Vector3.ZERO
+		world.survival.hunger=60.0
+		world.survival.thirst=60.0
+		player_state.hp=max_rest_hp-20
+		player_state.backpack=true
+		player_state.backpack_tier=3
+		player_state.furniture_bed=int(player_state.get("furniture_bed",0))+1
+		world.RULES.CARRY.sync(player_state)
+		storage.selected_car=rest_pickup
+		storage.open_storage(true)
+		check(storage.module_rest_button.disabled,"pickup without bed cannot rest")
+		storage.remove_vehicle_module()
+		storage.module_item_choice.select(2)
+		storage.install_vehicle_module()
+		check(rest_pickup.get_meta("modules")=={"front":"bed"} and not storage.module_rest_button.disabled,"installed mobile bed enables rest")
+		storage.rest_in_vehicle()
+		check(not world.survival.market_open and world.survival.rest_active() and world.survival.rest_session.get("vehicle")==rest_pickup and decor.active_bed==8,"mobile bed starts real recovery without changing respawn")
+		check(world.survival.rest_detail().contains("Cama da caminhonete"),"mobile rest has distinct contextual HUD")
+		world.survival.tick_rest(3.1)
+		check(int(player_state.hp)==max_rest_hp-19 and is_equal_approx(world.survival.hunger,59.6) and is_equal_approx(world.survival.thirst,59.4),"mobile rest consumes needs and heals at bed rate")
+		rest_pickup.position+=Vector3(0.1,0,0)
+		world.survival.tick_rest(3.1)
+		check(not world.survival.rest_active() and int(player_state.hp)==max_rest_hp-19,"moving parked vehicle interrupts recovery before healing")
+		rest_pickup.position-=Vector3(0.1,0,0)
+		check(world.survival.begin_vehicle_rest(rest_pickup),"mobile rest can resume while parked")
+		rest_pickup.set_meta("driver","test_driver")
+		world.survival.tick_rest(3.1)
+		check(not world.survival.rest_active() and int(player_state.hp)==max_rest_hp-19 and not world.survival.begin_vehicle_rest(rest_pickup),"occupied vehicle cannot heal or start rest")
+		rest_pickup.set_meta("driver","")
+		check(world.survival.begin_vehicle_rest(rest_pickup),"rest starts again once unoccupied")
+		rest_pickup.set_meta("modules",{})
+		world.refresh_vehicle_modules(rest_pickup)
+		world.survival.tick_rest(3.1)
+		check(not world.survival.rest_active() and int(player_state.hp)==max_rest_hp-19,"removed bed ends recovery before another heal")
+		rest_pickup.set_meta("modules",before_mobile_modules)
+		world.refresh_vehicle_modules(rest_pickup)
+		player_state.clear()
+		player_state.merge(before_mobile_pack,true)
 	world.survival.hunger=old_needs_before_rest.x
 	world.survival.thirst=old_needs_before_rest.y
 	player_state.hp=old_hp_before_rest

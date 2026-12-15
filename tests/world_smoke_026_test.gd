@@ -611,7 +611,21 @@ func run() -> void:
 	storage.move_card(trunk_cards[0],false)
 	check(int(player_state.iron)==iron_before_trunk+1 and int(world.cars[0].get_meta("cargo").iron)==3,"actual trunk withdrawal transfers one iron")
 	check(trunk_fx.total_receipts==1 and trunk_fx.last_receipt.count==1 and not trunk_fx.last_receipt.deposit and storage.storage_notice.text.contains("Porta-malas → Mochila"),"trunk withdrawal has its own confirmed feedback")
+	# Repair through the real parked-vehicle interface, independent of cargo.
+	player_state.iron=2
+	player_state.steel=1
+	world.RULES.CARRY.sync(player_state)
+	storage.repair_component_choice.select(0)
+	storage.update_ui()
+	check(not storage.repair_component_button.disabled and storage.repair_component_detail.text.contains("97.5%"),"mechanical repair preview available")
+	storage.repair_selected_component()
+	component_fixture.engine=97.5
+	check(world.cars[0].get_meta("components")==component_fixture and player_state.iron==0 and player_state.steel==0,"vehicle repair consumes materials and changes only selected component")
+	storage.repair_selected_component()
+	check(world.cars[0].get_meta("components")==component_fixture and storage.repair_component_button.disabled,"repeated repair without materials rejected")
 	world.survival.close_market()
+	storage.repair_selected_component()
+	check(world.cars[0].get_meta("components")==component_fixture,"closed inspection cannot repair")
 	check(trunk_fx.is_queued_for_deletion() and trunk_fx.flights.is_empty(),"closing trunk clears transfer overlay")
 	player_state.clear()
 	player_state.merge(before_trunk,true)

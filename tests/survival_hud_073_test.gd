@@ -126,6 +126,23 @@ func run() -> void:
 	check(front.engine<100.0 and front.tank==100.0 and rear.tank<100.0 and rear.engine==100.0,"front and rear collision damage distinct")
 	check(left.tire_fl<100.0 and left.tire_fr==100.0,"lateral damage independent")
 	check(TRANSMISSION.component_warning({"tank":8.0})=="Tanque: 8%" and TRANSMISSION.component_warning(fresh).is_empty(),"only severe damage raises HUD warning")
+	var damaged: Dictionary=TRANSMISSION.clean_components({"engine":72.5,"tank":40.0})
+	var repair_pack: Dictionary={"alive":true,"iron":2,"steel":1}
+	var quote: Dictionary=TRANSMISSION.repair_quote(damaged,"engine")
+	check(quote.before==72.5 and quote.after==97.5 and TRANSMISSION.can_repair(repair_pack,quote),"repair preview exact amount and cost")
+	var repaired: Dictionary=TRANSMISSION.repair_component(repair_pack,damaged,"engine")
+	check(repaired.engine==97.5 and repaired.tank==40.0 and damaged.engine==72.5,"repair selected part only")
+	check(repair_pack.iron==0 and repair_pack.steel==0,"repair pays materials exactly once")
+	var unchanged: Dictionary=repair_pack.duplicate(true)
+	check(TRANSMISSION.repair_component(repair_pack,repaired,"engine").is_empty() and repair_pack==unchanged,"insufficient repair resources leave state unchanged")
+	var full_pack: Dictionary={"alive":true,"iron":10,"steel":10,"hide":2,"cloth":2}
+	check(TRANSMISSION.repair_component(full_pack,fresh,"engine").is_empty() and full_pack.iron==10,"no payment for undamaged component")
+	var capped: Dictionary=TRANSMISSION.repair_component(full_pack,repaired,"engine")
+	check(capped.engine==100.0 and TRANSMISSION.repair_quote(capped,"engine").is_empty(),"repair clamps to full condition")
+	var tire: Dictionary=TRANSMISSION.repair_component(full_pack,TRANSMISSION.clean_components({"tire_fr":0.0}),"tire_fr")
+	check(tire.tire_fr==25.0 and tire.tire_fl==100.0 and full_pack.hide==1 and full_pack.cloth==1,"individual tire field repair")
+	var dead_pack: Dictionary={"alive":false,"iron":10,"steel":10}
+	check(TRANSMISSION.repair_component(dead_pack,damaged,"engine").is_empty() and dead_pack.iron==10,"dead player cannot repair")
 	var vehicle: Dictionary={"speed":42,"fuel":64.0,"lights":true,"mode":0,"mode_name":"Primeira pessoa","gear":"4","rpm":roundi(float(top.rpm))}
 	panel.update_view(state,own,Vector2(100,100),60,{"vehicle":vehicle})
 	check(panel.last_view.vehicle==vehicle and not panel.last_view.vehicle.has("cargo"),"vehicle HUD no cargo")

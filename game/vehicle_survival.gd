@@ -114,6 +114,44 @@ static func component_step(previous: Dictionary,meters: float,throttle: float,ru
 		degrade(state,"tire_rr",damage*0.25)
 	return state
 
+# Field repairs use resources already present in the survival economy.
+# Replacement with individual inventory parts is a separate future operation.
+const REPAIR_GAIN: float=25.0
+const REPAIR_COSTS := {
+	"engine":{"iron":2,"steel":1},
+	"battery":{"iron":1,"copper":2},
+	"tank":{"iron":2},
+	"tire_fl":{"hide":1,"cloth":1},
+	"tire_fr":{"hide":1,"cloth":1},
+	"tire_rl":{"hide":1,"cloth":1},
+	"tire_rr":{"hide":1,"cloth":1}
+}
+
+static func repair_quote(previous: Dictionary,key: String) -> Dictionary:
+	if not REPAIR_COSTS.has(key): return {}
+	var state: Dictionary=clean_components(previous)
+	var before: float=float(state[key])
+	if before>=100.0: return {}
+	var after: float=minf(100.0,before+REPAIR_GAIN)
+	return {"before":before,"after":after,"cost":REPAIR_COSTS[key].duplicate(true)}
+
+static func can_repair(pack: Dictionary,quote: Dictionary) -> bool:
+	if not bool(pack.get("alive",false)) or quote.is_empty(): return false
+	for key in quote.cost:
+		if int(pack.get(key,0))<int(quote.cost[key]): return false
+	return true
+
+# All checks precede payment. Only the selected component changes.
+# Return an empty result on failure; no material or vehicle state is altered.
+static func repair_component(pack: Dictionary,previous: Dictionary,key: String) -> Dictionary:
+	var quote: Dictionary=repair_quote(previous,key)
+	if not can_repair(pack,quote): return {}
+	var state: Dictionary=clean_components(previous)
+	for resource in quote.cost:
+		pack[resource]=int(pack.get(resource,0))-int(quote.cost[resource])
+	state[key]=float(quote.after)
+	return state
+
 static func component_summary(previous: Dictionary) -> String:
 	var state: Dictionary=clean_components(previous)
 	var parts:=PackedStringArray()

@@ -52,6 +52,9 @@ var storage_session: int=0
 var selected_car: Node3D
 var refuel_button: Button
 var component_status: Label
+var repair_component_choice: OptionButton
+var repair_component_button: Button
+var repair_component_detail: Label
 var summary: Label
 var furnace_panel_status: Label
 var furnace_selected: int=-1
@@ -999,9 +1002,26 @@ func open_storage(vehicle: bool) -> void:
 		component_status.add_theme_font_size_override("font_size",13)
 		component_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(component_status)
+		var maintenance := HBoxContainer.new()
+		col.add_child(maintenance)
+		repair_component_choice=OptionButton.new()
+		for part_name in VEHICLES.COMPONENT_NAMES: repair_component_choice.add_item(part_name)
+		maintenance.add_child(repair_component_choice)
+		repair_component_detail=Label.new()
+		repair_component_detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		repair_component_detail.add_theme_font_size_override("font_size",13)
+		maintenance.add_child(repair_component_detail)
+		repair_component_button=Button.new()
+		repair_component_button.text="Reparar"
+		repair_component_button.pressed.connect(repair_selected_component)
+		maintenance.add_child(repair_component_button)
+		repair_component_choice.item_selected.connect(func(_index: int): update_ui())
 	else:
 		refuel_button=null
 		component_status=null
+		repair_component_choice=null
+		repair_component_detail=null
+		repair_component_button=null
 	storage_notice=Label.new()
 	storage_notice.text="Clique ou arraste uma pilha ou equipamento para o outro painel."
 	col.add_child(storage_notice)
@@ -1102,6 +1122,7 @@ func update_ui() -> void:
 		refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
 		if is_instance_valid(component_status):
 			component_status.text="Estado mecânico: "+VEHICLES.component_summary(selected_car.get_meta("components",{}))
+		update_repair_controls(pack)
 	var left: Array[Dictionary]=player_cards(pack)
 	var all_cards: Array[Dictionary]=stock_cards(stock)
 	var right: Array[Dictionary]=visible_stock(all_cards)
@@ -1222,6 +1243,42 @@ func move_card(card: Dictionary, deposit: bool) -> void:
 		if is_instance_valid(survival.world.inventory): survival.world.inventory.apply_selected()
 	else:
 		storage_notice.text="Sem espaço ou item indisponível."
+	update_ui()
+	survival.world.refresh()
+
+func selected_component_key() -> String:
+	if not is_instance_valid(repair_component_choice): return ""
+	var index: int=repair_component_choice.selected
+	return VEHICLES.COMPONENT_KEYS[index] if index>=0 and index<VEHICLES.COMPONENT_KEYS.size() else ""
+
+func update_repair_controls(pack: Dictionary) -> void:
+	if not is_instance_valid(repair_component_button) or not is_instance_valid(repair_component_detail): return
+	var key: String=selected_component_key()
+	var quote: Dictionary=VEHICLES.repair_quote(selected_car.get_meta("components",{}),key)
+	repair_component_button.disabled=not VEHICLES.can_repair(pack,quote)
+	if quote.is_empty():
+		repair_component_detail.text="Componente em perfeito estado"
+		return
+	var parts:=PackedStringArray()
+	for resource in quote.cost:
+		parts.append("%d %s" % [int(quote.cost[resource]),str(LABELS.get(resource,resource))])
+	repair_component_detail.text="%.1f%% → %.1f%%   |   %s" % [float(quote.before),float(quote.after)," + ".join(parts)]
+	if repair_component_button.disabled: repair_component_detail.text+="   |   Faltam materiais"
+
+func repair_selected_component() -> void:
+	# Recheck access and payment on every click, including stale UI callbacks.
+	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	var key: String=selected_component_key()
+	var pack: Dictionary=survival.world.rules.living("local")
+	var repaired: Dictionary=VEHICLES.repair_component(pack,selected_car.get_meta("components",{}),key)
+	if repaired.is_empty():
+		storage_notice.text="Reparo indisponível: confira a condição e os materiais."
+		update_ui()
+		return
+	selected_car.set_meta("components",repaired)
+	CARRY.sync(pack)
+	var label: String=VEHICLES.COMPONENT_NAMES[VEHICLES.COMPONENT_KEYS.find(key)]
+	storage_notice.text="%s reparado: %.1f%%" % [label,float(repaired[key])]
 	update_ui()
 	survival.world.refresh()
 

@@ -15,6 +15,20 @@ var visual_parts: Array[MeshInstance3D] = []
 var visual_lifetimes: Array[float] = []
 var sounds: Array[AudioStreamPlayer3D] = []
 var cosmetic_rng := RandomNumberGenerator.new()
+# Temporary render-only copy of a structure whose support was removed.
+const FALL_MESH_LIMIT: int=48
+var falling_art: Node3D
+var fall_start: Transform3D
+var fall_bounds: AABB
+var fall_parts: Array[Dictionary]=[]
+var fall_elapsed: float=0.0
+var fall_delay: float=0.0
+var fall_duration: float=0.0
+var fall_floor: float=0.0
+var fall_tilt: float=0.0
+var fall_drift: float=0.0
+var fall_material: String="wood"
+var fall_quality: int=1
 const MATERIALS = preload("res://game/impact_profile.gd")
 const SOUNDS := {
 	"mine":preload("res://assets/sounds/mine.wav"),
@@ -115,6 +129,82 @@ static func structure_parts(bodies: Array) -> Array[Dictionary]:
 				parts.append({"pose":child.global_transform,"size":child.shape.size})
 	return parts
 
+# Snapshot only visible render meshes. Shared mesh/material resources retain
+# the original material, damage, rotated panels and gable geometry; no scripts,
+# collision objects or children from the authoritative piece are duplicated.
+func configure_fall(piece: Node3D,floor_y: float,delay: float,material: String,quality: int) -> bool:
+	if not is_instance_valid(piece) or not piece.is_inside_tree() or not is_finite(floor_y): return false
+	var renderers: Array[MeshInstance3D]=[]
+	var bounds:=AABB()
+	var inverse: Transform3D=piece.global_transform.affine_inverse()
+	for candidate in piece.find_children("*","MeshInstance3D",true,false):
+		var original: MeshInstance3D=candidate
+		if original.mesh==null or not original.is_visible_in_tree(): continue
+		var box: AABB=(inverse*original.global_transform)*original.get_aabb()
+		bounds=box if renderers.is_empty() else bounds.merge(box)
+		renderers.append(original)
+		if renderers.size()>=FALL_MESH_LIMIT: break
+	if renderers.is_empty() or not bounds.size.is_finite(): return false
+	var pivot: Vector3=bounds.get_center()
+	fall_start=Transform3D(piece.global_transform.basis.orthonormalized(),piece.to_global(pivot))
+	fall_bounds=AABB(bounds.position-pivot,bounds.size)
+	fall_floor=minf(floor_y,fall_start.origin.y)
+	fall_delay=clampf(delay,0.0,0.28)
+	fall_elapsed=0.0
+	fall_material=material
+	fall_quality=clampi(quality,0,2)
+	var upright: bool=bounds.size.y>bounds.size.z*1.4 and bounds.size.y>0.6
+	var sign_value: float=-1.0 if int(piece.get("turn"))%2==1 else 1.0
+	fall_tilt=sign_value*(1.40 if upright else 0.23)
+	fall_drift=minf(bounds.size.y*0.42,1.35) if upright else 0.22
+	var initial_bottom: float=(fall_start*fall_bounds).position.y
+	fall_duration=clampf(0.56+sqrt(2.0*maxf(0.0,initial_bottom-fall_floor)/9.8),0.56,1.85)
+	falling_art=Node3D.new()
+	falling_art.name="FallingStructureArt"
+	add_child(falling_art)
+	falling_art.global_transform=fall_start
+	for original in renderers:
+		var copy:=MeshInstance3D.new()
+		copy.mesh=original.mesh
+		copy.material_override=original.material_override
+		for surface in range(original.mesh.get_surface_count()):
+			var override: Material=original.get_surface_override_material(surface)
+			if override!=null: copy.set_surface_override_material(surface,override)
+		copy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		falling_art.add_child(copy)
+		copy.global_transform=original.global_transform
+	for part in structure_parts([piece]):
+		fall_parts.append({"pose":fall_start.affine_inverse()*Transform3D(part.pose),"size":part.size})
+	return true
+
+func tick_fall(dt: float) -> void:
+	if not is_instance_valid(falling_art): return
+	var elapsed: float=maxf(dt,0.0)
+	if fall_delay>0.0:
+		var hold: float=minf(fall_delay,elapsed)
+		fall_delay-=hold
+		elapsed-=hold
+		if elapsed<=0.0: return
+	fall_elapsed=minf(fall_duration,fall_elapsed+elapsed)
+	var t: float=clampf(fall_elapsed/maxf(0.001,fall_duration),0.0,1.0)
+	var angle: float=fall_tilt*t*t
+	var basis: Basis=fall_start.basis*Basis(Vector3.RIGHT,angle)
+	var rotated: AABB=Transform3D(basis,Vector3.ZERO)*fall_bounds
+	var floor_center: float=fall_floor-rotated.position.y
+	var origin: Vector3=fall_start.origin+fall_start.basis.z*(sin(angle)*fall_drift)
+	origin.y=maxf(floor_center,lerpf(fall_start.origin.y,floor_center,t*t))
+	falling_art.global_transform=Transform3D(basis,origin)
+	if t<1.0: return
+	var landed: Array[Dictionary]=[]
+	for part in fall_parts:
+		landed.append({"pose":falling_art.global_transform*Transform3D(part.pose),"size":part.size})
+	var contact:=Vector3(origin.x,fall_floor,origin.z)
+	falling_art.hide()
+	falling_art.queue_free()
+	falling_art=null
+	fall_parts.clear()
+	configure_structure(landed,fall_material,true,fall_quality,contact)
+
 static func structure_budget(collapse: bool,quality: int) -> int:
 	return ([6,12,18] if collapse else [3,5,7])[clampi(quality,0,2)]
 
@@ -193,6 +283,9 @@ func has_playing_sound() -> bool:
 	return false
 
 func _process(dt: float) -> void:
+	if is_instance_valid(falling_art):
+		tick_fall(dt)
+		return
 	for i in range(visual_parts.size()):
 		visual_lifetimes[i]-=dt
 		visual_parts[i].visible=visual_lifetimes[i]>0.0

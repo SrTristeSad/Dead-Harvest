@@ -37,6 +37,24 @@ static func warnings(health: float,food: float,water: float,armor: float,tool: f
 	if full: parts.append("Sem espaços livres")
 	return " • ".join(parts)
 
+## Keep immediate threats first and each temporary condition readable.
+## Display only: all remaining times come from the existing simulation.
+static func status_lines(own: Dictionary,air: float,show_air: bool,needs_warning: String) -> String:
+	var lines := PackedStringArray()
+	if show_air and air<=5.0:
+		lines.append("Sem oxigênio!" if air<=0.0 else "Oxigênio crítico • Suba à superfície")
+	var wound: Dictionary=WOUNDS.state(own)
+	if not wound.is_empty():
+		lines.append("%s (%d s) • Use curativo ou kit médico" % [WOUNDS.description(own),ceili(float(wound.remaining))])
+	var illness: Dictionary=ILLNESS.state(own)
+	if illness.has("food"):
+		lines.append("Intoxicação alimentar (%d s) • Evite alimentos crus" % ceili(float(illness.food)))
+	if illness.has("water"):
+		lines.append("Mal-estar por água imprópria (%d s) • Prefira água potável" % ceili(float(illness.water)))
+	if not needs_warning.is_empty():
+		lines.append(needs_warning)
+	return "\n".join(lines)
+
 static func view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equipment: Dictionary) -> Dictionary:
 	var max_hp: int=maxi(1,int(state.get("max_hp",100)))
 	var hp: int=clampi(int(state.get("hp",0)),0,max_hp)
@@ -54,12 +72,7 @@ static func view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equi
 	var tool_pct: float=meter_value(tool_left,tool_max) if tool_max>0 else -1.0
 	var air: float=clampf(float(equipment.get("air",AQUATIC.MAX_AIR)),0.0,AQUATIC.MAX_AIR)
 	var show_air: bool=bool(equipment.get("underwater",false)) or bool(equipment.get("swimming",false)) or air<AQUATIC.MAX_AIR-0.01
-	var warning: String=warnings(health_pct,food,water,armor_pct,tool_pct,used>=capacity)
-	var bleeding: String=WOUNDS.description(own)
-	if not bleeding.is_empty(): warning=bleeding+" • Use curativo"+(" • "+warning if not warning.is_empty() else "")
-	var illness: String=ILLNESS.description(own)
-	if not illness.is_empty(): warning=illness+(" • "+warning if not warning.is_empty() else "")
-	if air<=5.0 and show_air: warning+=(" • " if not warning.is_empty() else "")+("Sem oxigênio!" if air<=0.0 else "Oxigênio crítico")
+	var warning: String=status_lines(own,air,show_air,warnings(health_pct,food,water,armor_pct,tool_pct,used>=capacity))
 	return {"hp":hp,"max_hp":max_hp,"health_pct":health_pct,"food":food,"water":water,"xp":clampf(xp,0.0,100.0),"level":int(state.get("level",1)),"points":int(own.get("skill_points",0)),"armor":armor,"armor_left":armor_left,"armor_life":armor_life,"armor_pct":armor_pct,"tool_max":tool_max,"tool_left":tool_left,"tool_pct":tool_pct,"equipment":str(equipment.get("name","Mãos livres")),"detail":str(equipment.get("detail","")),"used":used,"capacity":capacity,"pack":CARRY.PACK_NAMES[CARRY.pack_tier(own)],"warning":warning,"air":ceili(air),"air_pct":meter_value(air,AQUATIC.MAX_AIR),"show_air":show_air}
 
 func make_label(parent: Control,value: String,size: int,color: Color) -> Label:

@@ -146,6 +146,13 @@ func remember_position(point: Vector3) -> void:
 func hear_noise(point: Vector3,radius: float) -> bool:
 	if dead or not can_acquire() or seen_now or home_distance(point)>leash_radius(): return false
 	if not PERCEPTION.within_hearing(global_position,point,radius,zombie_kind): return false
+	# Test solid geometry only after the cheap distance/height rejection.
+	var start: Vector3=global_position+Vector3(0,0.45,0)
+	var finish: Vector3=point+Vector3(0,0.45,0)
+	if start.distance_squared_to(finish)>0.0001:
+		var query:=PhysicsRayQueryParameters3D.create(start,finish,1,[get_rid()])
+		var blocked: bool=not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+		if not PERCEPTION.within_hearing(global_position,point,PERCEPTION.audible_radius(radius,blocked),zombie_kind): return false
 	if memory<=0.0:
 		chase_elapsed=0.0
 		voice_event("alert")
@@ -209,8 +216,9 @@ func find_prey() -> void:
 		return
 	# Do not read a hidden target's current position for pursuit or barrier selection.
 	prey=null
-	if valid_prey(world.player) and world.player.sprinting:
-		hear_noise(world.player.global_position,PERCEPTION.SPRINT_NOISE)
+	if valid_prey(world.player) and world.rules.survival_mode and not is_instance_valid(world.player.car) and not world.player.swimming:
+		var noise: float=PERCEPTION.movement_noise(world.player.velocity,world.player.is_on_floor(),world.player.sprinting,world.player.aim_blend)
+		if noise>0.0: hear_noise(world.player.global_position,noise)
 
 func face(direction: Vector3, dt: float) -> void:
 	if direction.length_squared() > 0.01:

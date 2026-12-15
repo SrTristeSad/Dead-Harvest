@@ -54,6 +54,24 @@ func run() -> void:
 	own.erase("wounds")
 	panel.update_view({"hp":150,"max_hp":150,"level":4},own,Vector2(100,100),60,{"name":"Mãos livres"})
 	check(not panel.warning_label.text.contains("Sangramento"),"wound warning clears after treatment")
+	# Mixed conditions use their own simulation timers and never mutate the player.
+	own.wounds={"severity":2,"remaining":17.2,"credit":0.0}
+	own.illness={"food":12.1,"water":4.2}
+	var before: Dictionary=own.duplicate(true)
+	panel.update_view(state,own,Vector2(16,8),42,{"name":"Mergulho","air":3.0,"underwater":true})
+	var lines: PackedStringArray=panel.warning_label.text.split("\n")
+	check(lines.size()==5 and lines[0].begins_with("Oxigênio crítico"),"oxygen precedes conditions and needs")
+	check(lines[1].contains("Sangramento moderado (18 s)") and lines[1].contains("kit médico"),"wound time and treatment")
+	check(lines[2].contains("Intoxicação alimentar (13 s)") and lines[3].contains("água imprópria (5 s)"),"independent illness countdowns")
+	check(lines[4].contains("Sede crítica"),"ordinary warnings retained")
+	check(own==before,"status display does not advance simulation")
+	own.illness.water=3.0
+	panel.update_view(state,own,Vector2(16,8),42,{"name":"Mergulho","air":0.0,"underwater":true})
+	check(panel.warning_label.text.begins_with("Sem oxigênio!") and panel.warning_label.text.contains("água imprópria (3 s)"),"updates changed timers")
+	own.erase("illness")
+	own.erase("wounds")
+	panel.update_view({"hp":150,"max_hp":150,"level":4},own,Vector2(100,100),60,{"name":"Mãos livres"})
+	check(not panel.warning_label.visible and panel.warning_label.text.is_empty(),"resolved statuses leave no stale warnings")
 	panel.free()
 	print("Survival HUD 0.73 checks: ",checks,"; failures: ",failures)
 	quit(1 if failures else 0)

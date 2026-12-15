@@ -3,9 +3,21 @@ extends RefCounted
 ## Layouts and actual contents are saved by the existing loot authority.
 const META := "site_cache_kind"
 const FIXTURE_META := "site_fixture_index"
-# Exactly one secondary cache is assigned to an existing authored fixture.
+# The original secondary cache keeps its stable authored fixture.
 # Indices refer to the stable ordering in site_interiors/rural_houses/community_sites.
 const FIXTURE_SLOTS := {0:0,1:0,2:1,3:2,8:2,9:2,10:2,11:0,12:0}
+# Optional third cache: [fixture slot, original donor index, category, resource keys].
+# Only authored interiors may use these assignments. No new items are minted.
+const EXTRA_FIXTURES := {
+	0:[2,0,"wood",["wood"]],
+	1:[2,0,"food",["food"]],
+	3:[1,1,"food",["food"]],
+	8:[1,0,"seeds",["seed_greens","seed_carrot","seed_tomato"]],
+	9:[3,0,"food",["food"]],
+	10:[3,0,"food",["food"]],
+	11:[2,0,"food",["food"]],
+	12:[1,0,"food",["food"]]
+}
 const MODELS := {
 	"materials":"res://assets/furniture/cardboardBoxClosed.glb",
 	"fuel":"res://assets/survival/GasCan.fbx",
@@ -68,6 +80,34 @@ static func plan(site_id: int,reward: Dictionary,main_offset: Vector3) -> Array[
 		{"kind":"materials","at":main_offset,"loot":primary},
 		{"kind":str(spec[0]),"at":secondary_offset(site_id),"loot":secondary}
 	]
+
+# A third cache uses a different fallback from the original secondary cache.
+# This is only needed if the generated fixture cannot be recovered.
+static func fallback_offset(site_id: int,slot: int) -> Vector3:
+	if EXTRA_FIXTURES.has(site_id) and slot==int(EXTRA_FIXTURES[site_id][0]):
+		return Vector3(-0.55,0.08,0.0 if site_id in [9,10] else (-0.60 if site_id in [11,12] else -0.40))
+	return secondary_offset(site_id)
+
+static func split_extra(plan: Array[Dictionary],site_id: int,items: Array[Dictionary],fixture_labels: Dictionary) -> void:
+	if plan.size()!=2 or not EXTRA_FIXTURES.has(site_id): return
+	var spec: Array=EXTRA_FIXTURES[site_id]
+	var slot: int=int(spec[0])
+	if slot<0 or slot>=items.size() or not fixture_labels.has(items[slot].asset): return
+	if int(plan[1].get("fixture",-1))==slot or not plan[1].has("fixture"): return
+	var kind: String=str(spec[2])
+	for entry in plan:
+		if entry.kind==kind: return
+	var donor_index: int=int(spec[1])
+	var donor: Dictionary=plan[donor_index].loot.duplicate(true)
+	var extra: Dictionary={}
+	for key in spec[3]:
+		if int(donor.get(key,0))<=0: continue
+		extra[key]=donor[key]
+		donor.erase(key)
+	# Never erase an existing cache or change its identity.
+	if donor.is_empty() or extra.is_empty(): return
+	plan[donor_index].loot=donor
+	plan.append({"kind":kind,"at":items[slot].at,"loot":extra,"fixture":slot})
 
 static func count_remaining(crates: Array,site_id: int,excluding: Variant=null) -> int:
 	var count: int=0

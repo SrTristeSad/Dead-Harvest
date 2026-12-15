@@ -15,7 +15,22 @@ func _initialize() -> void:
 	pack.alive=false
 	assert(FURNITURE.transfer(pack,stock,"wood",5,false)==0)
 	var f=FURNITURE.new()
+	# An explicit empty graph distinguishes a new save from legacy auto-plumbing.
+	assert(f.record()=={"pieces":[],"bed":-1,"water_links":[]})
+	f.legacy_plumbing=true
 	assert(f.record()=={"pieces":[],"bed":-1})
+	f.legacy_plumbing=false
+	var origin:=Vector3(1,0,0)
+	var destination:=Vector3(4,0,0)
+	f.pieces.append({"kind":"rain_collector","at":origin,"stock":{"water":7},"smelt_left":0.0,"smelt_output":0})
+	f.pieces.append({"kind":"water_tank","at":destination,"stock":{"water":5},"smelt_left":0.0,"smelt_output":0,"pipe_source":origin,"pipe_open":false,"pipe_paid":true})
+	var plumbing_save: Dictionary=f.record()
+	assert(plumbing_save.water_links==[[origin,destination,false,true]])
+	assert(preload("res://game/water_network.gd").valid_links(plumbing_save.water_links,plumbing_save.pieces))
+	assert(plumbing_save.pieces[0][2].water==7 and plumbing_save.pieces[1][2].water==5)
+	f.pieces[1].erase("pipe_source")
+	assert(f.record().water_links.is_empty())
+	f.pieces.clear()
 	assert(f.respawn(Vector3(0,1,0))==Vector3(0,1,0))
 	var art=preload("res://game/furniture_art.gd")
 	for kind in FURNITURE.DECOR_COSTS:

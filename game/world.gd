@@ -2351,6 +2351,7 @@ func _physics_process(dt: float) -> void:
 		refresh()
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
+	if is_instance_valid(survival): survival.settlement.tick_doors(dt)
 	if navigation_dirty: rebuild_navigation()
 	cover_exclusion_clock+=dt
 	if cover_exclusion_clock>=0.5:
@@ -2563,7 +2564,10 @@ func refresh_interaction_hint() -> void:
 	if target.get("kind")=="site_door":
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:
 			highlight_candidate=target.node
-			interaction_hint.text=str(target.node.label)+" | Botão direito: "+("fechar" if target.node.open else "abrir")
+			if target.node.moving:
+				interaction_hint.text=str(target.node.label)+" | "+("Movimento bloqueado" if target.node.blocked else ("Abrindo..." if target.node.target_amount>0.5 else "Fechando..."))
+			else:
+				interaction_hint.text=str(target.node.label)+" | Botão direito: "+("fechar" if target.node.open else "abrir")
 			if target.node.hp<target.node.MAX_HP: interaction_hint.text+=" • Integridade %d%%" % ceili(float(target.node.hp)*100.0/float(target.node.MAX_HP))
 		return
 	if target.get("kind")=="furniture" and is_instance_valid(survival):

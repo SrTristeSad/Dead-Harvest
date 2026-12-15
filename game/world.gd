@@ -120,6 +120,7 @@ const PRESENTATION_CADENCE = preload("res://game/presentation_cadence.gd")
 var minimap_cadence := PRESENTATION_CADENCE.new()
 var boss_actor
 var mobs: Array = []
+var pending_environment_noise: Array[Dictionary]=[]
 const WILDLIFE = preload("res://game/wildlife_population.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const FISHING_LINE = preload("res://game/fishing_line.gd")
@@ -420,6 +421,7 @@ func start_match(replica: bool) -> bool:
 		saved=best.record
 		recovered=best.path!=SURVIVAL.SAVE_STORE.SAVE
 	started=true
+	pending_environment_noise.clear()
 	rules.survival_mode=true
 	if settings_open(): settings_menu.close()
 	client_mode=replica
@@ -1366,6 +1368,7 @@ func make_player() -> void:
 	add_child(player)
 	player.position=spawn
 func structure_sound(event: String, at: Vector3) -> void:
+	queue_environment_noise(at,ACTOR.PERCEPTION.environment_radius(event))
 	if is_instance_valid(structure_audio) and is_instance_valid(player):
 		structure_audio.emit_sound(event,at,player.global_position)
 
@@ -1576,6 +1579,9 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	# Capture the surface before harvesting can remove an exhausted resource.
 	# This also describes a bullet contact or a strike with an insufficient tool.
 	event.impact_material=impact_material_for(target)
+	# A real contact makes noise even if the selected tool cannot harvest it.
+	if pick:
+		queue_environment_noise(result.position+Vector3(result.normal)*0.12,ACTOR.PERCEPTION.impact_radius(str(event.impact_material)))
 	if pick and not rules.tool_matches(id,str(event.impact_material)):
 		event.wrong_tool=event.impact_material
 		return event
@@ -1649,6 +1655,22 @@ func impact_material_for(target: Node3D) -> String:
 	if target is ACTOR or target.is_in_group("wildlife") or target==player or remote_players.values().has(target):
 		return "flesh"
 	return "generic"
+
+func queue_environment_noise(at: Vector3,radius: float) -> bool:
+	if not rules.survival_mode or client_mode: return false
+	return ACTOR.PERCEPTION.enqueue_noise(pending_environment_noise,at,radius)
+
+func flush_environment_noise() -> void:
+	if pending_environment_noise.is_empty(): return
+	if not rules.survival_mode or client_mode:
+		pending_environment_noise.clear()
+		return
+	# Louder simultaneous events take precedence over quieter ones if both
+	# reach the same actor. Hearing still checks real barriers and range.
+	pending_environment_noise.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a.radius)<float(b.radius))
+	for stimulus in pending_environment_noise:
+		alert_zombies(stimulus.point,float(stimulus.radius))
+	pending_environment_noise.clear()
 
 func alert_zombies(at: Vector3,radius: float) -> void:
 	for mob in mobs:
@@ -2286,6 +2308,7 @@ func _physics_process(dt: float) -> void:
 		maintenance_request=""
 		message(maintain_aimed_piece(player,"local",command))
 		refresh()
+	flush_environment_noise()
 	tick_acc+=dt
 	if tick_acc>=0.05:
 		rules.tick(tick_acc)

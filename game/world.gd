@@ -2140,6 +2140,7 @@ func release_car(find_exit: bool) -> bool:
 
 func toggle_vehicle(actor, id: String) -> String:
 	if not is_instance_valid(actor) or rules.living(id).is_empty(): return "Jogador indisponível"
+	if actor==player and actor.crawling: return "Levante-se antes de entrar no veículo"
 	if is_instance_valid(actor.car):
 		return "Você saiu do carro" if release_vehicle(actor,true) else "Sem espaço para sair do carro"
 	var chosen: Node3D

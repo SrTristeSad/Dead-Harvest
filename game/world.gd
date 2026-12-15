@@ -355,6 +355,12 @@ const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const VEST_MODEL = preload("res://game/vest_model.gd")
 var loot_crates: Array[Node3D] = []
 var loot_requested := false
+var search_cache: Node3D
+var search_fixture: StaticBody3D
+var search_origin:=Vector3.ZERO
+var search_epoch: int=-1
+var search_elapsed: float=0.0
+var search_duration: float=0.0
 var evolution_panel: PanelContainer
 var evolution_title: Label
 var evolution_options: Array[Label] = []
@@ -431,6 +437,10 @@ func start_match(replica: bool) -> bool:
 		saved=best.record
 		recovered=best.path!=SURVIVAL.SAVE_STORE.SAVE
 	started=true
+	search_duration=0.0
+	search_elapsed=0.0
+	search_cache=null
+	search_fixture=null
 	pending_environment_noise.clear()
 	distraction_requested=""
 	distraction_cooldown=0.0
@@ -1542,6 +1552,9 @@ func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	register_resource(kind,n,body,p,30 if kind=="ore" else 24)
 # Same authoritative ray and outcomes for solo, host and remote humans.
 func attack(pick: bool) -> void:
+	if fixture_search_active():
+		cancel_fixture_search("Busca interrompida.")
+		return
 	if player.crawling: return
 	if resting():
 		survival.stop_rest("Descanso encerrado.")
@@ -1565,7 +1578,7 @@ func attack(pick: bool) -> void:
 	refresh()
 
 func can_attack_support() -> bool:
-	return rules.survival_mode and not client_mode and not resting() and is_instance_valid(player) and not player.swimming and not player.aquatic.underwater and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
+	return rules.survival_mode and not client_mode and not resting() and not fixture_search_active() and is_instance_valid(player) and not player.swimming and not player.aquatic.underwater and HAND_SLOTS.support_tool_id(rules.living("local"))>=0
 
 func attack_support() -> bool:
 	if player.crawling: return false
@@ -1954,6 +1967,7 @@ func harvest_zombie_cloth(corpse: Node3D) -> String:
 
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
 	if safe>0 or amount<=0: return
+	if fixture_search_active(): cancel_fixture_search("Busca interrompida pelo dano.")
 	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
 	if source!="bleeding" and is_instance_valid(survival) and survival.medical_active(): survival.cancel_medical("Tratamento interrompido pelo dano.",false)
 	damage_flash=0.22
@@ -2288,6 +2302,9 @@ func interact_local(alternate: bool=false) -> void:
 # Returns true only when the click is reserved for an interaction.
 # Empty aim leaves ADS / support-hand actions available.
 func execute_contextual_interaction(alternate: bool=false) -> bool:
+	if fixture_search_active():
+		cancel_fixture_search("Busca interrompida.")
+		return true
 	if player.crawling: return false
 	if resting():
 		survival.stop_rest("Descanso encerrado.")
@@ -2422,6 +2439,7 @@ func _physics_process(dt: float) -> void:
 		loot_requested=false
 		message(collect_loot(player,"local"))
 		refresh()
+	tick_fixture_search(dt,Input.mouse_mode==Input.MOUSE_MODE_CAPTURED)
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.door_moving: piece.tick_door(dt)
 	if is_instance_valid(survival): survival.settlement.tick_doors(dt)
@@ -2572,6 +2590,10 @@ func update_interaction_hint(dt: float) -> void:
 
 func refresh_interaction_hint() -> void:
 	interaction_hint.text=""
+	if fixture_search_active():
+		if is_instance_valid(search_fixture): highlight_candidate=search_fixture
+		interaction_hint.text="Vasculhando %d%% | T / Esc: cancelar" % roundi(fixture_search_progress()*100.0)
+		return
 	if player.crawling: return
 	if resting():
 		interaction_hint.text=survival.rest_detail()
@@ -2613,7 +2635,7 @@ func refresh_interaction_hint() -> void:
 				heading=str(survival.SETTLEMENT.SITE_NAMES[index])
 				if is_instance_valid(fixture): heading+=" • "+str(fixture.get_meta("site_fixture_label"))
 				elif nearby.has_meta(SITE_SUPPLIES.META): heading+=" • "+SITE_SUPPLIES.label(str(nearby.get_meta(SITE_SUPPLIES.META)))
-		interaction_hint.text=heading+"\nBotão direito • "+("Vasculhar | " if is_instance_valid(fixture) else "Recolher | ")+LOOT.describe(nearby.get_meta("loot"))
+		interaction_hint.text=heading+"\n"+("Botão direito ou T • Vasculhar" if is_instance_valid(fixture) else "Botão direito • Recolher | "+LOOT.describe(nearby.get_meta("loot")))
 		if is_instance_valid(survival) and nearby.has_meta("site_id"):
 			var site_id: int=int(nearby.get_meta("site_id"))
 			var keys: Array[String]=survival.site_blueprints(site_id)
@@ -2830,7 +2852,7 @@ func update_support_hand(dt: float) -> void:
 	var own: Dictionary=rules.living("local") if rules.survival_mode and not client_mode else {}
 	var active: String=HAND_SLOTS.active_key(own)
 	var descriptor: Dictionary=HAND_SLOTS.support_item(own)
-	var visible: bool=not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.swimming and not player.aquatic.underwater and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+	var visible: bool=not fixture_search_active() and not descriptor.is_empty() and HAND_SLOTS.support_allowed(own,active) and not player.swimming and not player.aquatic.underwater and not player.build_mode and not furniture_placement_active() and not is_instance_valid(player.car) and not is_instance_valid(player.consumption_node) and not gameplay_ui_open() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 	if not visible:
 		player.support_swing_left=0.0
 		if is_instance_valid(player.support_rig): player.support_rig.hide()
@@ -2934,6 +2956,7 @@ func update_fishing_viewmodel() -> void:
 func update_viewmodel(dt: float = 0.0166667) -> void:
 	player.update_weapon_motion(dt)
 	player.update_consumption(dt)
+	player.update_search_visual()
 	update_support_hand(dt)
 	var resource: String=player.held_resource
 	var reloading: bool=bool(data.get("reloading",false)) and not player.tool_mode and not player.build_mode and not player.empty_hand
@@ -4332,7 +4355,76 @@ func submit_loot() -> void:
 		if network.client_ready: network.request_action.rpc_id(1,"loot")
 	else: loot_requested=true
 
-func collect_loot(actor: CharacterBody3D, id: String) -> String:
+# Searching is a short local transaction, not an inventory or save record.
+# Pin the actual crate/fixture pair and revalidate the ray before transferring.
+func fixture_search_active() -> bool:
+	return search_duration>0.0
+
+func fixture_search_progress() -> float:
+	return clampf(search_elapsed/search_duration,0.0,1.0) if fixture_search_active() else 0.0
+
+func fixture_search_seconds(fixture: StaticBody3D) -> float:
+	match str(fixture.get_meta("site_fixture_asset","")):
+		"kitchenFridge.glb","kitchenCabinet.glb": return 1.65
+		"bookcaseOpen.glb","desk.glb": return 1.35
+		_: return 0.95
+
+func fixture_search_allowed() -> bool:
+	if client_mode or not rules.survival_mode or not is_instance_valid(player) or rules.living("local").is_empty(): return false
+	if not is_instance_valid(survival) or resting() or survival.medical_active() or gameplay_ui_open(): return false
+	if player.crawling or player.swimming or player.aquatic.underwater or is_instance_valid(player.car) or player.build_mode or furniture_placement_active(): return false
+	if is_instance_valid(player.consumption_node) or survival.homestead.fishing>0.0 or survival.homestead.bite>0.0: return false
+	return true
+
+func begin_fixture_search(crate: Node3D,fixture: StaticBody3D) -> String:
+	if fixture_search_active():
+		cancel_fixture_search()
+		return "Busca interrompida."
+	if not fixture_search_allowed() or not is_instance_valid(crate) or not is_instance_valid(fixture): return "Não é possível vasculhar agora."
+	if SITE_SUPPLIES.linked_cache(fixture,loot_crates)!=crate: return "Nada para recolher neste móvel."
+	search_cache=crate
+	search_fixture=fixture
+	search_origin=player.global_position
+	search_epoch=player.pose_epoch
+	search_elapsed=0.0
+	search_duration=fixture_search_seconds(fixture)
+	player.suppress_attack_until_release=true
+	player.suppress_support_until_release=true
+	player.right_interaction_consumed=true
+	return "Vasculhando "+str(fixture.get_meta("site_fixture_label","móvel"))+"..."
+
+func cancel_fixture_search(reason: String="") -> void:
+	search_duration=0.0
+	search_elapsed=0.0
+	search_cache=null
+	search_fixture=null
+	search_epoch=-1
+	if is_instance_valid(player):
+		player.update_search_visual()
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): player.suppress_attack_until_release=true
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): player.suppress_support_until_release=true
+	if not reason.is_empty(): message(reason)
+
+func tick_fixture_search(dt: float,captured: bool) -> void:
+	if not fixture_search_active(): return
+	if not captured or not fixture_search_allowed() or player.pose_epoch!=search_epoch or player.global_position.distance_to(search_origin)>0.35:
+		cancel_fixture_search("Busca interrompida.")
+		return
+	if not is_instance_valid(search_cache) or not is_instance_valid(search_fixture) or SITE_SUPPLIES.linked_cache(search_fixture,loot_crates)!=search_cache:
+		cancel_fixture_search("Móvel indisponível.")
+		return
+	var aimed: Dictionary=local_interaction_target()
+	if aimed.get("kind")!="loot" or aimed.get("node")!=search_cache or aimed.get("highlight")!=search_fixture:
+		cancel_fixture_search("Busca interrompida: mantenha a mira no móvel.")
+		return
+	search_elapsed+=maxf(0.0,dt)
+	if search_elapsed+0.00001<search_duration: return
+	var pinned: Node3D=search_cache
+	cancel_fixture_search()
+	message(collect_loot(player,"local",pinned))
+	refresh()
+
+func collect_loot(actor: CharacterBody3D, id: String,completed_search: Node3D=null) -> String:
 	if client_mode or rules.living(id).is_empty(): return "Coleta indisponível"
 	var crate: Node3D
 	if actor==player and rules.survival_mode:
@@ -4340,6 +4432,10 @@ func collect_loot(actor: CharacterBody3D, id: String) -> String:
 		if target.get("kind")=="loot": crate=target.node
 	else: crate=nearest_loot(actor)
 	if not is_instance_valid(crate): return "Nenhum suprimento na mira e ao alcance"
+	if actor==player and rules.survival_mode:
+		if completed_search!=null and crate!=completed_search: return "Busca interrompida."
+		var linked: StaticBody3D=SITE_SUPPLIES.linked_body(crate)
+		if completed_search==null and is_instance_valid(linked): return begin_fixture_search(crate,linked)
 	var items: Dictionary=crate.get_meta("loot")
 	var state: Dictionary=rules.living(id)
 	var taken: Dictionary={}

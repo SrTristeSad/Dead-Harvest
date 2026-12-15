@@ -171,6 +171,29 @@ func apply_crawl(phase: float,effort: float) -> void:
 		arm.show()
 		cuff.show()
 
+# Alternating reach and rummage, with a short reach-in/retract envelope.
+# The fixed camera-space pose never changes aim, position or inventory.
+func apply_search(progress: float) -> void:
+	if equipment_key!="search" or not is_instance_valid(right_hand): return
+	var p: float=clampf(progress,0.0,1.0)
+	var envelope: float=ease_phase(p/0.16)*ease_phase((1.0-p)/0.18)
+	for side in [-1.0,1.0]:
+		var phase: float=p*TAU*2.0+(PI if side<0.0 else 0.0)
+		var sweep: float=(sin(phase)+1.0)*0.5
+		var reach: float=(cos(phase)+1.0)*0.5
+		var rest:=Vector3(side*0.23,-0.52,-0.24)
+		var working:=Vector3(side*(0.13+0.09*sweep),-0.20+0.035*sin(phase),-0.37-0.16*reach)
+		var wrist: Vector3=rest.lerp(working,envelope)
+		var hand: Node3D=left_hand if side<0.0 else right_hand
+		var arm: MeshInstance3D=left_arm if side<0.0 else right_arm
+		var cuff: MeshInstance3D=left_cuff if side<0.0 else right_cuff
+		hand.position=wrist
+		hand.rotation=Vector3(-0.55-0.25*reach*envelope,side*0.25*sweep,side*0.45)
+		link_arm(arm,cuff,wrist+Vector3(side*0.025,0.0,0.045),Vector3(side*0.29,-0.38,0.12))
+		hand.show()
+		arm.show()
+		cuff.show()
+
 # Absolute camera-local offset: repeated updates never accumulate drift.
 func apply_medical_hand(offset: Vector3,grip: Vector3) -> void:
 	if equipment_key not in ["resource:bandage","resource:medkit"] or not is_instance_valid(left_hand): return

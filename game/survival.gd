@@ -626,6 +626,7 @@ func return_to_backpack() -> void:
 	if is_instance_valid(world.inventory): world.inventory.open()
 
 func close_market() -> void:
+	if active_shop in ["storage","vehicle_storage"]: furniture.clear_storage_feedback()
 	if is_instance_valid(craft_panel): craft_panel.cancel_assembly()
 	market_open=false
 	active_shop=""

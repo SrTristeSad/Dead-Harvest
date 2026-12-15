@@ -4,6 +4,7 @@ const VIEW = preload("res://game/storage_view.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const RULES = preload("res://game/rules.gd")
 const VEHICLES = preload("res://game/vehicle_survival.gd")
+const FX=preload("res://game/storage_transfer_fx.gd")
 var checks: int=0
 var failures: int=0
 func check(ok: bool,label: String) -> void:
@@ -69,5 +70,30 @@ func _initialize() -> void:
 	check(result.moved==100 and dest.wood==100 and overflow.wood==0,"legacy reserve included in bulk")
 	overflow.alive=false
 	check(F.transfer_resources(overflow,dest,["wood"],false).moved==0 and dest.wood==100,"dead player rejected")
+	# The direction, arc and quantity are purely presentational. Rapid
+	# transactions cannot create an unbounded visual queue.
+	var start:=Vector2(150,200)
+	var finish:=Vector2(700,200)
+	var first: Dictionary=FX.sample(start,finish,0.0)
+	var middle: Dictionary=FX.sample(start,finish,0.5)
+	var last: Dictionary=FX.sample(start,finish,1.0)
+	check(first.at==start and last.at==finish and first.alpha==1.0 and last.alpha==0.0,"animation starts and ends at correct pane")
+	check(is_equal_approx(middle.at.x,425.0) and middle.at.y<200.0,"smooth curved flight")
+	check(FX.sample(finish,start,0.5).at.is_equal_approx(middle.at),"withdrawal reverses trajectory")
+	check(FX.sample(start,finish,0.85).arrival>0.0,"destination pulses near arrival")
+	var fx:=FX.new()
+	check(not fx.show_transfer(true,0,"wood",start,finish,"no transfer") and fx.flights.is_empty(),"failed transfer cannot animate")
+	for i in range(10):
+		check(fx.show_transfer(i%2==0,i+1,"wood",start,finish,"resource"),"positive receipt accepted")
+	check(fx.flights.size()==FX.MAX_FLIGHTS and fx.total_receipts==10 and fx.last_receipt.count==10,"rapid receipts use bounded flight buffer")
+	check(fx.flights.back().texture==fx.ITEMS.texture("wood"),"animation uses cached original inventory texture")
+	fx.advance(FX.DURATION*0.5)
+	check(fx.flights.size()==FX.MAX_FLIGHTS and is_equal_approx(float(fx.flights[0].elapsed),FX.DURATION*0.5),"effects advance independently")
+	fx.advance(FX.DURATION)
+	check(fx.flights.is_empty() and not fx.is_processing(),"finished effects stop processing")
+	fx.show_transfer(false,1,"eat",finish,start,"food")
+	fx.clear()
+	check(fx.flights.is_empty() and fx.last_receipt.is_empty() and not fx.is_processing(),"closing session removes every transient receipt")
+	fx.free()
 	print("Storage organization 0.79 checks: ",checks,"; failures: ",failures)
 	quit(1 if failures else 0)

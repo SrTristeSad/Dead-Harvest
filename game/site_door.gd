@@ -119,6 +119,7 @@ func hit(amount: int) -> bool:
 	hp=maxi(0,hp-amount)
 	update_wear()
 	if hp==0:
+		world.emit_structure_fx(leaves,"wood",true)
 		apply_open(true)
 		world.structure_sound("break",global_position+Vector3.UP)
 	else:

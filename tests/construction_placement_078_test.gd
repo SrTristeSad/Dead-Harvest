@@ -315,6 +315,15 @@ func run() -> void:
 	var falling=fx_script.new()
 	world.add_child(falling)
 	check(falling.configure_fall(falling_roof,0.0,0.15,"metal",1),"unsupported roof captures visual geometry")
+	var landings: Array[Dictionary]=[]
+	falling.structure_landed.connect(func(material: String,at: Vector3) -> void:
+		landings.append({"material":material,"at":at})
+	)
+	falling.structure_landed.connect(world.play_structure_landing)
+	world.pending_environment_noise.clear()
+	world.announce_structure_break("metal",falling_roof.global_position,false)
+	check(world.pending_environment_noise.size()==1 and world.pending_environment_noise[0].radius==18.0,"authority emits break stimulus even with delayed playback")
+	world.pending_environment_noise.clear()
 	check(is_instance_valid(falling.falling_art) and falling.falling_art.get_child_count()==original_meshes.size(),"fall snapshot includes original roof and both gables")
 	var copies_match: bool=true
 	for i in range(original_meshes.size()):
@@ -330,11 +339,19 @@ func run() -> void:
 	falling.tick_fall(0.30)
 	check(falling.falling_art.global_position.y<initial_fall_pose.origin.y and not falling.falling_art.global_basis.is_equal_approx(initial_fall_pose.basis),"unsupported roof descends and tilts")
 	check(falling.chips.is_empty(),"landing debris does not emit prematurely")
+	check(landings.is_empty(),"fall sound waits for actual landing")
 	falling.tick_fall(3.0)
 	check(not is_instance_valid(falling.falling_art) and falling.chips.size()==12 and falling.sounds.is_empty(),"landing emits one bounded debris burst without extra audio")
 	var landed_count: int=falling.chips.size()
 	falling.tick_fall(1.0)
 	check(falling.chips.size()==landed_count,"landing effect cannot emit twice")
+	check(landings.size()==1 and landings[0].material=="metal" and is_zero_approx(Vector3(landings[0].at).y),"one material-specific landing cue at ground contact")
+	check(world.pending_environment_noise.is_empty(),"cosmetic landing never emits a second zombie stimulus")
+	var contact_fx=fx_script.new()
+	world.add_child(contact_fx)
+	contact_fx.configure(Vector3.ZERO,Vector3.RIGHT,Vector3.LEFT,true,true,true,false,false,false,"wood",0,true)
+	check(contact_fx.sounds.is_empty() and not contact_fx.chips.is_empty(),"external structural audio suppresses duplicate tool playback but keeps particles")
+	contact_fx.free()
 	falling._process(1.1)
 	check(falling.is_queued_for_deletion(),"landing debris expires normally")
 	# Vertical walls topple rather than sinking below the sampled floor.

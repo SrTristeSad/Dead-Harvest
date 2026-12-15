@@ -448,6 +448,41 @@ func run() -> void:
 	check(door.hp==door.MAX_HP and not door.open and door.leaves[0].collision_layer==1,"legacy closed door restores full durability")
 	door.restore(broken)
 	check(door.hp==0 and door.open and door.nav_rects().is_empty(),"broken door remains destroyed after restoration")
+	# Authored tables retain the original fixture identity but provide a physical cavity.
+	var room:=Node3D.new()
+	world.add_child(room)
+	room.position=Vector3(-22,0,-22)
+	var interiors=preload("res://game/site_interiors.gd")
+	interiors.render_items(world,room,[interiors.entry("table.glb",0.0,0.0,Vector3(1.65,0.75,0.9))])
+	var table: StaticBody3D=room.get_node("SiteFixture_0")
+	check(table.get_meta("crawl_cover",false) and table.get_meta("site_fixture_index")==0,"table cavity retains fixture identity")
+	check(table.find_children("*","CollisionShape3D",false,false).size()==5,"tabletop and four legs have physical collision")
+	world.player.position=Vector3(-22,0.9,-22)
+	world.player.restore_posture("crawl")
+	mob.position=Vector3(-22,0.9,-23)
+	mob.home=mob.position
+	mob.rotation.y=0.0
+	await physics_frame
+	await physics_frame
+	var crawl_body: CollisionShape3D=world.player.get_node("BodyCollision")
+	var crawl_capsule: CapsuleShape3D=crawl_body.shape
+	check(world.player.crawling and world.player.crouching and world.player.posture()=="crawl","restored low posture remains active")
+	check(is_equal_approx(crawl_capsule.height,0.5) and is_equal_approx(crawl_capsule.radius,0.22) and is_equal_approx(crawl_body.position.y-crawl_capsule.height*0.5,-0.9),"crawl shrinks capsule without moving feet")
+	var low_query:=PhysicsShapeQueryParameters3D.new()
+	low_query.shape=crawl_capsule
+	low_query.transform=Transform3D(Basis.IDENTITY,world.player.global_position+Vector3(0,crawl_body.position.y+0.035,0))
+	low_query.collision_mask=1
+	low_query.exclude=[world.player.get_rid()]
+	check(world.get_world_3d().direct_space_state.intersect_shape(low_query,1).is_empty(),"low capsule fits beneath tabletop")
+	check(not world.player.set_crawling(false) and world.player.crawling,"cannot stand through tabletop")
+	check(not world.clear_shot(mob,world.player,true),"solid tabletop occludes lowered camera from close standing zombie")
+	check(is_equal_approx(world.combat_aim(world.player).y,world.player.global_position.y+crawl_body.position.y),"combat aims at real low body center")
+	check(PERCEPTION.movement_noise(Vector3(0,0,2),true,false,0.0,true,true)==0.8,"crawl movement quieter than normal crouch")
+	check(is_equal_approx(movement.pace(5.0,0.0,true,true,true),1.25),"crawl speed overrides sprint")
+	world.player.position=Vector3(-20,0.9,-22)
+	await physics_frame
+	await physics_frame
+	check(world.player.set_crawling(false) and world.player.posture()=="stand" and crawl_body.shape==world.walking_shape,"standing restored outside furniture")
 	world.free()
 	await process_frame
 	print("Zombie perception 0.71 checks: ",checks,"; failures: ",failures)

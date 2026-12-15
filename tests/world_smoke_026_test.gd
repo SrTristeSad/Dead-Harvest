@@ -970,6 +970,40 @@ func run() -> void:
 		world.player.global_position=Vector3(note_center.x,0.9,note_center.z-1.25)
 		world.player.camera.look_at(note_center,Vector3.UP)
 		check(world.local_interaction_target().get("kind")!="site_note","solid exterior wall prevents reading note through wall")
+	# Local ambient adaptation uses the actual generated room without changing
+	# the shared sky, the exterior environment or the underwater override.
+	var workshop: Vector3=world.survival.settlement.sites[0].at
+	var previous_environment: Environment=world.player.camera.environment
+	var exterior_energy: float=world.daylight_environment.ambient_light_energy
+	var previous_time: float=world.rules.time
+	var previous_flash: bool=world.player.flashlight_enabled
+	world.player.global_position=workshop+Vector3(0.35,0.9,0)
+	world.player.flashlight_enabled=false
+	world.rules.time=0.0
+	world.update_interior_shelter(1.0)
+	check(world.indoor_shelter>0.2,"actual workshop roof and walls reduce sky exposure")
+	world.update_interior_view(0.1)
+	check(world.indoor_blend>0.0 and world.indoor_blend<world.indoor_shelter,"camera ambient transitions instead of snapping")
+	world.update_interior_view(1.0)
+	check(world.player.camera.environment==world.indoor_environment and world.indoor_environment.ambient_light_energy<exterior_energy,"interior uses reduced camera-local ambient fill")
+	check(world.daylight_environment.ambient_light_energy==exterior_energy and world.indoor_environment.sky==world.daylight_environment.sky,"outdoor environment and sky remain authoritative")
+	world.sight_sample_frame=-1
+	var daylight_exposure: float=world.ZOMBIE_VISIBILITY.ambient_exposure(world.rules.time,world.map_seed)
+	check(world.player_light_exposure()<daylight_exposure,"shelter also reduces ambient zombie acquisition")
+	world.player.flashlight_enabled=true
+	world.sight_sample_frame=-1
+	check(world.player_light_exposure()==1.0,"active flashlight remains visible inside shelter")
+	world.update_underwater_view(true)
+	world.update_interior_view(0.1)
+	check(world.player.camera.environment==world.underwater_environment,"underwater environment retains precedence")
+	world.update_underwater_view(false)
+	world.player.global_position=workshop+Vector3(0,0.9,6.0)
+	world.update_interior_shelter(1.0)
+	world.update_interior_view(2.0)
+	check(world.indoor_shelter==0.0 and world.indoor_blend==0.0 and world.player.camera.environment==previous_environment,"leaving building restores the original camera atmosphere")
+	world.rules.time=previous_time
+	world.player.flashlight_enabled=previous_flash
+
 	world.free()
 	await process_frame
 	print("World smoke 0.26 checks: ", checks, "; failures: ", failures)

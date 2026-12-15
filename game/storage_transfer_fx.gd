@@ -46,6 +46,14 @@ func point_for(grid: GridContainer,card: Dictionary={},left_side: bool=false) ->
 func show_transfer(deposit: bool,count: int,icon_key: String,from: Vector2,to: Vector2,label: String) -> bool:
 	if count<=0 or not from.is_finite() or not to.is_finite() or is_queued_for_deletion(): return false
 	if flights.size()>=MAX_FLIGHTS: flights.pop_front()
+	# Containers may not have completed their first layout pass yet.
+	# Preserve the semantic direction when both panes report stale geometry.
+	if (deposit and from.x>=to.x) or (not deposit and from.x<=to.x):
+		var viewport: Vector2=get_viewport_rect().size
+		var left: Vector2=get_global_transform().affine_inverse()*Vector2(viewport.x*0.25,viewport.y*0.5)
+		var right: Vector2=get_global_transform().affine_inverse()*Vector2(viewport.x*0.75,viewport.y*0.5)
+		from=left if deposit else right
+		to=right if deposit else left
 	var receipt: Dictionary={"deposit":deposit,"count":count,"icon":icon_key,"label":label,"from":from,"to":to}
 	last_receipt=receipt.duplicate()
 	total_receipts+=1

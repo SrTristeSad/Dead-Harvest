@@ -588,6 +588,8 @@ func run() -> void:
 	player_state.clear()
 	player_state.merge(salvage_state,true)
 	world.refresh()
+	var component_fixture: Dictionary=world.VEHICLE_SURVIVAL.clean_components({"engine":72.5,"battery":81.0,"tank":59.0,"tire_fl":41.0})
+	world.cars[0].set_meta("components",component_fixture.duplicate(true))
 	world.cars[0].set_meta("fuel", 57.0)
 	world.cars[0].set_meta("cargo", {"iron": 4, "ammo": 2})
 	# Exercise the same real storage view against a parked vehicle, preserving
@@ -600,6 +602,7 @@ func run() -> void:
 	storage.selected_chest_node=null
 	check(storage.vehicle_access(),"parked vehicle cargo access valid")
 	storage.open_storage(true)
+	check(is_instance_valid(storage.component_status) and storage.component_status.text.contains("Motor 73%") and storage.component_status.text.contains("Pneu DE 41%"),"vehicle inspection shows actual individual component condition")
 	var trunk_fx=storage.storage_fx
 	check(is_instance_valid(trunk_fx) and trunk_fx.total_receipts==0 and storage.storage_target_name=="Porta-malas","new trunk opens independent transfer animation session")
 	var trunk_cards: Array[Dictionary]=storage.stock_cards(world.cars[0].get_meta("cargo"))
@@ -867,6 +870,7 @@ func run() -> void:
 	check(is_equal_approx(float(world.survival.furniture.pieces[2].smelt_left), float(saved.furniture.pieces[2][3])), "furnace remaining processing time restored")
 	check(is_equal_approx(float(world.cars[0].get_meta("fuel")), 57.0), "vehicle fuel restored")
 	check(world.cars[0].get_meta("cargo") == {"iron": 4, "ammo": 2}, "vehicle cargo restored")
+	check(world.cars[0].get_meta("components")==component_fixture,"individual component condition restored exactly")
 	check(int(world.cars[0].get_meta("salvage_left"))==expected_salvage_left,"partial salvage restored")
 	check(world.cars.size() == world.CAR_COUNT, "vehicles not duplicated during restore")
 	var loaded_drops: int=0

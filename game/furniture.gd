@@ -51,6 +51,7 @@ var storage_signature := ""
 var storage_session: int=0
 var selected_car: Node3D
 var refuel_button: Button
+var component_status: Label
 var summary: Label
 var furnace_panel_status: Label
 var furnace_selected: int=-1
@@ -994,7 +995,13 @@ func open_storage(vehicle: bool) -> void:
 		refuel_button.text="Abastecer (+25% por galão da mochila)"
 		refuel_button.pressed.connect(refuel_vehicle)
 		col.add_child(refuel_button)
-	else: refuel_button=null
+		component_status=Label.new()
+		component_status.add_theme_font_size_override("font_size",13)
+		component_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(component_status)
+	else:
+		refuel_button=null
+		component_status=null
 	storage_notice=Label.new()
 	storage_notice.text="Clique ou arraste uma pilha ou equipamento para o outro painel."
 	col.add_child(storage_notice)
@@ -1093,6 +1100,8 @@ func update_ui() -> void:
 		var fuel: float=float(selected_car.get_meta("fuel",0.0))
 		summary.text+="   |   Tanque: %d%%" % ceili(fuel)
 		refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
+		if is_instance_valid(component_status):
+			component_status.text="Estado mecânico: "+VEHICLES.component_summary(selected_car.get_meta("components",{}))
 	var left: Array[Dictionary]=player_cards(pack)
 	var all_cards: Array[Dictionary]=stock_cards(stock)
 	var right: Array[Dictionary]=visible_stock(all_cards)

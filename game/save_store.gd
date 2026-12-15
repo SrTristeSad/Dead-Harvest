@@ -19,6 +19,7 @@ const WOUNDS = preload("res://game/wounds.gd")
 const ILLNESS = preload("res://game/illness.gd")
 const WATER_STATION = preload("res://game/water_station.gd")
 const WATER_NETWORK = preload("res://game/water_network.gd")
+const VEHICLE_CONDITION = preload("res://game/vehicle_survival.gd")
 
 static func paths() -> Array[String]:
 	return [SAVE,TEMP,WRITING,BACKUP]
@@ -89,6 +90,7 @@ static func valid_record(record: Variant) -> bool:
 		if item.size()>4 and not item[4] is Dictionary: return false
 		if item.size()>5 and (not item[5] is int or int(item[5])<1 or int(item[5])>8): return false
 		if item.size()>6 and (not item[6] is int or int(item[6])< -1 or int(item[6])>5): return false
+		if item.size()>7 and not VEHICLE_CONDITION.valid_components(item[7]): return false
 	for item in record.ores:
 		if point(item): continue
 		if not item is Array or item.size()!=2 or not point(item[0]) or item[1] not in ["ore","coal","copper"]: return false

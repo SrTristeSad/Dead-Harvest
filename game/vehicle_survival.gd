@@ -51,6 +51,88 @@ static func transmission_step(previous: Dictionary,signed_speed: float,throttle:
 	return {"gear":gear,"rpm":rpm}
 
 
+# Independent persistent component condition, not fuel quantity or salvage progress.
+const COMPONENT_KEYS := ["engine","battery","tank","tire_fl","tire_fr","tire_rl","tire_rr"]
+const COMPONENT_NAMES := ["Motor","Bateria","Tanque","Pneu DE","Pneu DD","Pneu TE","Pneu TD"]
+
+static func components_default() -> Dictionary:
+	var result: Dictionary={}
+	for key in COMPONENT_KEYS: result[key]=100.0
+	return result
+
+static func valid_components(value: Variant) -> bool:
+	if not value is Dictionary: return false
+	for key in value:
+		if key not in COMPONENT_KEYS: return false
+		var condition: Variant=value[key]
+		if not (condition is int or condition is float) or not is_finite(float(condition)): return false
+		if float(condition)<0.0 or float(condition)>100.0: return false
+	return true
+
+static func clean_components(value: Variant) -> Dictionary:
+	var result: Dictionary=components_default()
+	if not value is Dictionary: return result
+	for key in COMPONENT_KEYS:
+		var condition: Variant=value.get(key,100.0)
+		if (condition is int or condition is float) and is_finite(float(condition)):
+			result[key]=clampf(float(condition),0.0,100.0)
+	return result
+
+static func degrade(state: Dictionary,key: String,amount: float) -> void:
+	state[key]=maxf(0.0,float(state[key])-maxf(0.0,amount))
+
+static func component_start(previous: Dictionary) -> Dictionary:
+	var state: Dictionary=clean_components(previous)
+	degrade(state,"battery",0.15)
+	return state
+
+# Distance is measured by actual displacement; collisions are supplied once
+# per new contact, not every physics tick. All results remain in [0,100].
+# No traction or ignition penalties until a repair mechanic exists.
+static func component_step(previous: Dictionary,meters: float,throttle: float,running: bool,dt: float,impact: float=0.0,normal: Vector3=Vector3.ZERO) -> Dictionary:
+	var state: Dictionary=clean_components(previous)
+	var travel: float=absf(meters) if is_finite(meters) else 0.0
+	var elapsed: float=maxf(0.0,dt) if is_finite(dt) else 0.0
+	var load: float=clampf(absf(throttle),0.0,1.0) if is_finite(throttle) else 0.0
+	if running: degrade(state,"engine",elapsed*(0.002+load*0.010))
+	for key in ["tire_fl","tire_fr","tire_rl","tire_rr"]:
+		degrade(state,key,travel*0.003)
+	if not is_finite(impact) or impact<3.0 or not normal.is_finite(): return state
+	var damage: float=minf(18.0,(impact-3.0)*1.5)
+	if absf(normal.x)>absf(normal.z):
+		var side: String="l" if normal.x>0.0 else "r"
+		degrade(state,"tire_f"+side,damage)
+		degrade(state,"tire_r"+side,damage*0.6)
+	elif normal.z>0.0:
+		degrade(state,"engine",damage)
+		degrade(state,"battery",damage*0.35)
+		degrade(state,"tire_fl",damage*0.25)
+		degrade(state,"tire_fr",damage*0.25)
+	elif normal.z<0.0:
+		degrade(state,"tank",damage)
+		degrade(state,"tire_rl",damage*0.25)
+		degrade(state,"tire_rr",damage*0.25)
+	return state
+
+static func component_summary(previous: Dictionary) -> String:
+	var state: Dictionary=clean_components(previous)
+	var parts:=PackedStringArray()
+	for i in range(COMPONENT_KEYS.size()):
+		parts.append("%s %d%%" % [COMPONENT_NAMES[i],ceili(float(state[COMPONENT_KEYS[i]]))])
+	return "  |  ".join(parts)
+
+static func component_warning(previous: Dictionary) -> String:
+	var state: Dictionary=clean_components(previous)
+	var lowest: float=26.0
+	var name: String=""
+	for i in range(COMPONENT_KEYS.size()):
+		var condition: float=float(state[COMPONENT_KEYS[i]])
+		if condition<lowest:
+			lowest=condition
+			name=COMPONENT_NAMES[i]
+	if lowest>25.0: return ""
+	return "%s: %d%%" % [name,ceili(lowest)]
+
 static func capacity(kind: int) -> int:
 	return CAPACITIES[clampi(kind,0,CAPACITIES.size()-1)]
 

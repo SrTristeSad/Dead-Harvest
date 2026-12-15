@@ -60,6 +60,7 @@ var search_index: int=0
 var search_goal:=Vector3.INF
 var search_revision: int=-1
 var path_revision: int=-1
+var path_partial: bool=false
 var distant_idle: bool=false
 var activity := ACTIVITY.new()
 var perception_scans: int=0
@@ -275,11 +276,12 @@ func face(direction: Vector3, dt: float) -> void:
 	if direction.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), minf(dt * 10.0, 1.0))
 
-func path_direction(goal: Vector3, dt: float) -> Vector3:
+func path_direction(goal: Vector3, dt: float, allow_partial: bool=false) -> Vector3:
 	var nav=world.boss_navigation if boss else world.navigation
 	repath -= dt
-	if repath <= 0.0 or path_goal==Vector3.INF or goal.distance_to(path_goal)>2.0 or path_revision!=nav.revision:
-		path=nav.route(global_position,goal)
+	if repath <= 0.0 or path_goal==Vector3.INF or goal.distance_to(path_goal)>2.0 or path_revision!=nav.revision or path_partial!=allow_partial:
+		path_partial=allow_partial
+		path=nav.route(global_position,goal,allow_partial)
 		path_revision=nav.revision
 		path_goal=goal
 		path_index = 0
@@ -382,8 +384,7 @@ func _physics_process(dt: float) -> void:
 			windup = 0.0
 			# No hits through walls, or if the player dodges during the animation.
 			if is_instance_valid(barrier_target):
-				if not barrier_target.is_queued_for_deletion() and not ((barrier_target.kind==6 or world.BUILD.is_door(barrier_target.kind)) and barrier_target.gate_open) and flat_delta(barrier_target.global_position).length()<=reach+0.35 and world.clear_shot(self,barrier_target):
-					barrier_target.hit(barrier_damage)
+				world.strike_barrier(self,barrier_target,reach+0.35,barrier_damage)
 				barrier_target=null
 			else:
 				strike_prey(prey,reach+0.25)
@@ -414,7 +415,15 @@ func _physics_process(dt: float) -> void:
 		direction=search_direction(dt)
 	elif memory > 0:
 		var obstruction: Node3D=world.pursuit_barrier(self,last_seen,reach) if not visible and distance>0.45 else null
-		if is_instance_valid(obstruction) and (stuck_time>0.15 or route_only>0 or flat_delta(last_seen).length()<1.1):
+		# Site entrances prefer a reachable detour; a partial route brings the
+		# infected to the last accessible point when the room is sealed.
+		var planned: Vector3=Vector3.ZERO
+		if not visible or not direct_route_clear or route_only>0:
+			planned=path_direction(last_seen,dt,not visible)
+		var blocked: bool=stuck_time>0.15 or route_only>0 or distance<1.1
+		if is_instance_valid(obstruction) and obstruction.has_meta("site_door"):
+			blocked=planned.length_squared()<0.01 or route_only>0
+		if is_instance_valid(obstruction) and blocked:
 			barrier_target=obstruction
 			face(flat_delta(obstruction.global_position),dt)
 			windup=attack_windup
@@ -426,7 +435,7 @@ func _physics_process(dt: float) -> void:
 		elif visible and direct_route_clear and route_only<=0 and not is_on_wall():
 			direction=delta.normalized()
 		else:
-			direction=path_direction(last_seen,dt)
+			direction=planned
 	else:
 		wander_time -= dt
 		if wander_time <= 0:

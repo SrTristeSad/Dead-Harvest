@@ -34,6 +34,9 @@ var crouch_shape: CapsuleShape3D
 var crawling: bool=false
 var crawl_requested: bool=false
 var crawl_shape: CapsuleShape3D
+var crawl_rig: Node3D
+var crawl_phase: float=0.0
+var crawl_effort: float=0.0
 var swimming: bool = false
 const AQUATIC = preload("res://game/aquatic_movement.gd")
 var aquatic := AQUATIC.new()
@@ -440,6 +443,7 @@ func _physics_process(dt: float) -> void:
 	var x := ((1.0 if Input.is_physical_key_pressed(KEY_D) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_A) else 0.0)) if captured else 0.0
 	var z := ((1.0 if Input.is_physical_key_pressed(KEY_S) else 0.0)-(1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0)) if captured else 0.0
 	var driving := is_instance_valid(car)
+	var measured_crawl_speed: float=0.0
 	var jump_down: bool = Input.is_physical_key_pressed(KEY_SPACE)
 	if locomotion_epoch != pose_epoch:
 		locomotion.reset(jump_down)
@@ -491,11 +495,16 @@ func _physics_process(dt: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = 0.0
 		var falling_speed: float=maxf(0.0,-velocity.y)
+		var before_move: Vector3=global_position
 		move_and_slide()
+		if crawling:
+			var offset: Vector3=global_position-before_move
+			measured_crawl_speed=Vector2(offset.x,offset.z).length()/maxf(dt,0.001)
 		if not swimming and not grounded and is_on_floor() and locomotion_epoch==pose_epoch:
 			landing_weight=maxf(landing_weight,MOTION.landing_impulse(falling_speed))
 		viewmodel.visible=not crawling and not world.resting() and not swimming and not build_mode and not world.furniture_placement_active() and (not empty_hand or not held_resource.is_empty())
 	update_aquatic(dt,driving)
+	update_crawl_visual(dt,measured_crawl_speed)
 	attack_timer=maxf(0,attack_timer-dt)
 	if not crawling and not world.resting() and not swimming and not aquatic.underwater and not world.furniture_placement_active() and not driving and not empty_hand and not build_mode and captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not suppress_attack_until_release and attack_timer<=0 and (switch_left<=0.0 or not bool(world.rules.survival_mode)):
 		world.attack(tool_mode)
@@ -566,6 +575,9 @@ func set_crouching(value: bool) -> bool:
 
 # Called only after a checked stand, respawn, or an accepted vehicle transition.
 func reset_crouch() -> void:
+	if is_instance_valid(crawl_rig): crawl_rig.hide()
+	crawl_phase=0.0
+	crawl_effort=0.0
 	crawling=false
 	crawl_requested=false
 	var body: CollisionShape3D=get_node("BodyCollision")
@@ -608,3 +620,22 @@ func restore_posture(value: String) -> void:
 	if value=="crawl": set_crawling(true,true)
 	elif value=="crouch": set_crouching(true)
 	else: reset_crouch()
+
+# Only the measured displacement advances the crawl cycle. Keep the cosmetic
+# rig independent of the equipment viewmodel, collider, camera and attack ray.
+func update_crawl_visual(dt: float,measured_speed: float) -> void:
+	if not crawling or swimming or aquatic.underwater or is_instance_valid(car):
+		if is_instance_valid(crawl_rig): crawl_rig.hide()
+		crawl_effort=0.0
+		return
+	if not is_instance_valid(crawl_rig):
+		crawl_rig=CONSUMPTION_HANDS.new()
+		crawl_rig.name="CrawlHands"
+		camera.add_child(crawl_rig)
+		crawl_rig.configure("crawl")
+	var speed: float=maxf(0.0,measured_speed)
+	var pace: float=maxf(0.1,world.rules.walk_speed("local")*MOVEMENT.CRAWL_MULTIPLIER)
+	crawl_effort=move_toward(crawl_effort,clampf(speed/pace,0.0,1.0),maxf(0.0,dt)*8.0)
+	crawl_phase=fposmod(crawl_phase+speed*TAU*maxf(0.0,dt)/0.80,TAU)
+	crawl_rig.show()
+	crawl_rig.apply_crawl(crawl_phase,crawl_effort)

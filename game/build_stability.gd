@@ -38,7 +38,7 @@ static func rating(world,cell: Vector2i,kind: int,turn: int,owner: String,level:
 static func summary(percent: int) -> String:
 	var basis: String
 	match percent:
-		100: basis="apoio direto em paredes"
+		100: basis="apoio direto"
 		75: basis="apoio lateral reforçado"
 		50: basis="limite de extensão"
 		_: basis="falta apoio"

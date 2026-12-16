@@ -7,9 +7,13 @@
 
 **Comece pelo B.** Escolha uma fundação em terreno seco e confirme com o botão esquerdo. Mire na borda para estender o piso. Com uma parede selecionada, a mira escolhe a lateral da fundação. Mire na ponta de uma parede para virar o canto. Para ampliar um cômodo, selecione a fundação e mire na base da parede que separa os dois espaços.
 
+**Garagem aberta.** Em **B**, selecione **Pilar** e coloque um em cada canto do módulo. Escolha **Viga**, mire em um pilar e aponte para a extremidade vizinha. Ligue os pilares em dois lados opostos e coloque o teto. Deixe a entrada livre. O carro atravessa a borda baixa de uma fundação em solo plano. Para uma garagem mais comprida, repita o módulo aproveitando os pilares compartilhados.
+
+**Varanda coberta.** No andar da varanda, coloque pilares e vigas sobre o piso. A **Meia parede** da lista aparece como **Mureta** na roda. Ela tem 1,40 m, pode ficar sob uma viga e serve de guarda-corpo. Para construir uma casa suspensa, use um piso no andar acima das vigas e deixe livre o vão de acesso da escada. Cada pilar, viga ou meia parede de madeira custa 2 tábuas ou 4 madeiras.
+
 **Casas na encosta.** Comece pela parte mais alta. A fundação cobre o desnível até o solo e as vizinhas mantêm a mesma altura. O limite é de 1,60 m entre a base do piso e o ponto mais baixo de cada peça. Se a prévia ficar vermelha, ajuste o local antes de construir. Para entrar a pé, deixe a porta do lado alto da encosta.
 
-**Cantos em diagonal.** Em **B → Térreo**, escolha **Base triangular**. Ela ocupa metade do quadrado de 4 × 4 m e reserva o módulo inteiro. Gire com **Q** e confirme. Volte ao encaixe automático com **R**. Use paredes comuns nos dois lados retos e **Parede diagonal** no lado comprido. Para cobrir esse canto, suba um andar com **X**, selecione **Piso triangular** e mire na base ou no topo da parede. São necessárias duas paredes de apoio.
+**Cantos em diagonal.** Em **B → Térreo**, escolha **Base triangular**. Ela ocupa metade do quadrado de 4 × 4 m e reserva o módulo inteiro. Gire com **Q** e confirme. Volte ao encaixe automático com **R**. Use paredes comuns nos dois lados retos e **Parede diagonal** no lado comprido. Para cobrir esse canto, suba um andar com **X**, selecione **Piso triangular** e mire na base ou no topo da parede. São necessários dois apoios entre paredes inteiras e vigas.
 
 **Telhados conectados.** Com o encaixe automático ativo, coloque telhados de duas águas em módulos quadrados vizinhos da mesma altura. A cumeeira se alinha e as divisórias triangulares internas desaparecem na junção. Desmontar um trecho fecha de novo a extremidade exposta. Use **Q** se preferir escolher a direção manualmente.
 
@@ -19,14 +23,14 @@
 
 **Andares.** **X** sobe um andar na prévia e **Z** desce. Com o piso do andar superior selecionado, mire nos últimos degraus da escada para encaixar o piso no cômodo à frente. Deixe a abertura sobre a escada livre.
 
-**Varandas e salas abertas.** Primeiro, apoie um piso ou teto plano em duas paredes. Com o piso do mesmo andar selecionado, mire na borda para estender a área por mais um módulo de 4 m, sem construir uma parede debaixo da varanda. Para avançar novamente, dê apoio direto ao trecho novo com duas paredes. O telhado de duas águas e o piso triangular continuam exigindo duas paredes.
+**Varandas e salas abertas.** Primeiro, apoie um piso ou teto plano em duas paredes, duas vigas ou uma de cada. Com o piso do mesmo andar selecionado, mire na borda para estender a área por mais um módulo de 4 m, sem construir uma parede debaixo da varanda. Para avançar novamente, dê apoio direto ao trecho novo com paredes ou vigas. O telhado de duas águas e o piso triangular continuam exigindo dois apoios diretos.
 
 **Estabilidade.** A prévia, a mira e o menu de reforma mostram o apoio dos pisos superiores e das coberturas. A porcentagem indica a forma de sustentação da peça. A vida em HP indica os danos.
 
 | Indicador | Significado |
 | --- | --- |
-| Verde · 100% | Duas ou mais paredes de apoio. Um piso nessa condição pode sustentar uma extensão. |
-| Amarelo · 75% | Apoio lateral reforçado por uma parede ou por outro piso com apoio direto. |
+| Verde · 100% | Duas ou mais paredes ou vigas de apoio. Um piso nessa condição pode sustentar uma extensão. |
+| Amarelo · 75% | Apoio lateral reforçado por uma parede, uma viga ou outro piso com apoio direto. |
 | Laranja · 50% | Um piso vizinho sustenta a extensão. Ela já está no limite. |
 | Vermelho · 0% | Falta apoio. A construção fica bloqueada. |
 

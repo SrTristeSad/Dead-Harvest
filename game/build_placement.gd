@@ -72,6 +72,18 @@ static func guide_lines(cell: Vector2i,kind: int,turn: int,level: int) -> Packed
 		for i in 3: points[i]=center+Vector3.UP*y+points[i].rotated(Vector3.UP,turn*PI/2)
 		if kind==BUILD.DIAGONAL: return PackedVector3Array([points[1],points[2],points[2],points[2]+Vector3.UP*2.55,points[1],points[1]+Vector3.UP*2.55,points[1]+Vector3.UP*2.55,points[2]+Vector3.UP*2.55])
 		return PackedVector3Array([points[0],points[1],points[1],points[2],points[2],points[0],points[0].lerp(points[1],0.18),points[0].lerp(points[2],0.18)])
+	if kind in [BUILD.POST,BUILD.BEAM,BUILD.HALF_WALL]:
+		var area:=BUILD.footprint(cell,kind,turn).grow(0.035)
+		var top:=level*BUILD.HEIGHT+(BUILD.HEIGHT*0.5 if kind==BUILD.HALF_WALL else BUILD.HEIGHT)
+		var bottom:=top-BUILD.BEAM_HEIGHT if kind==BUILD.BEAM else y
+		var lower:=rectangle(area,bottom)
+		var upper:=rectangle(area,top)
+		result.append_array(lower)
+		result.append_array(upper)
+		for i in range(0,8,2):
+			result.append(lower[i])
+			result.append(upper[i])
+		return result
 	if is_edge(kind):
 		result.append_array(rectangle(BUILD.footprint(cell,kind,turn).grow(0.05),y+0.015))
 		if BUILD.is_door(kind):

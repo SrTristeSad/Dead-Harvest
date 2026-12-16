@@ -4,7 +4,12 @@ const CELL := 4.0
 const HEIGHT := 2.8
 const LIMIT := 29
 const MAX_LEVEL := 2
-const LEVEL_STRIDE := 64
+const LEVEL_STRIDE := 76
+const POST := 16
+const BEAM := 17
+const HALF_WALL := 18
+const POST_WIDTH := 0.28
+const BEAM_HEIGHT := 0.26
 const TRIANGLE := 14
 const DIAGONAL := 15
 const STAIRS := 13
@@ -27,9 +32,9 @@ const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada","Base triangular","Parede diagonal"]
-const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12, 10, 4, 12]
-const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160, 140, 75, 180]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada","Base triangular","Parede diagonal","Pilar","Viga","Meia parede"]
+const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12, 10, 4, 12, 4, 4, 4]
+const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160, 140, 75, 180, 160, 140, 90]
 
 static func is_door(kind: int) -> bool:
 	return kind in [DOOR, REINFORCED_DOOR]
@@ -58,7 +63,7 @@ static func edited_health(old_kind: int, new_kind: int, hp: int, material: int=0
 	return clampi(floori(float(hp)*max_health(new_kind,material)/max_health(old_kind,material)),1,max_health(new_kind,material))
 
 static func valid(cell: Vector2i, kind: int, turn: int, level: int=0) -> bool:
-	return level>=0 and level<=MAX_LEVEL and (kind<5 or kind in [STAIRS,TRIANGLE,DIAGONAL] or is_wall(kind) or is_roof(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
+	return level>=0 and level<=MAX_LEVEL and (kind<5 or kind in [STAIRS,TRIANGLE,DIAGONAL,POST,BEAM,HALF_WALL] or is_wall(kind) or is_roof(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
 
 static func encode(cell: Vector2i) -> int:
 	return (cell.x+LIMIT)*(LIMIT*2+1)+cell.y+LIMIT
@@ -75,15 +80,27 @@ static func edge(cell: Vector2i, turn: int) -> Vector2i:
 	var directions := [Vector2i(0,-1),Vector2i(-1,0),Vector2i(0,1),Vector2i(1,0)]
 	return cell*2+directions[turn]
 
+# Corners share coordinates across all four adjoining cells. Corner 0
+# is north-west; the north beam runs between corners 0 and 3.
+static func corner(cell: Vector2i,turn: int) -> Vector2i:
+	return edge(cell,turn)+edge(Vector2i.ZERO,(turn+1)%4)
+
 static func location(cell: Vector2i, kind: int, turn: int, level: int=0) -> Vector3:
+	if kind==POST:
+		var vertex:=corner(cell,turn)
+		return Vector3(vertex.x*CELL*0.5,level*HEIGHT,vertex.y*CELL*0.5)
 	if is_edge(kind):
 		var e := edge(cell,turn)
 		return Vector3(e.x*CELL/2.0,level*HEIGHT,e.y*CELL/2.0)
 	return center(cell)+Vector3.UP*level*HEIGHT
 
 static func key(cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
+	if kind==POST:
+		var vertex:=corner(cell,turn)
+		return "post:%d:%d:%d" % [vertex.x,vertex.y,level]
 	if is_edge(kind):
 		var e := edge(cell,turn)
+		if kind==BEAM: return "beam:%d:%d:%d" % [e.x,e.y,level]
 		return "edge:%d:%d:%d" % [e.x,e.y,level]
 	if kind==DIAGONAL: return "diagonal:%d:%d:%d" % [cell.x,cell.y,level]
 	if is_floor(kind) or is_roof(kind): return "slab:%d:%d:%d" % [cell.x,cell.y,level+(1 if is_roof(kind) else 0)]
@@ -115,6 +132,9 @@ static func door_transform(angle: float) -> Transform3D:
 static func parts(kind: int) -> Array:
 	# [local center, box dimensions, slope angle]. One solid box per structural part.
 	match kind:
+		POST: return [[Vector3.UP*HEIGHT*0.5,Vector3(POST_WIDTH,HEIGHT,POST_WIDTH),0.0]]
+		BEAM: return [[Vector3.UP*(HEIGHT-BEAM_HEIGHT*0.5),Vector3(CELL-POST_WIDTH,BEAM_HEIGHT,0.24),0.0]]
+		HALF_WALL: return [[Vector3.UP*HEIGHT*0.25,Vector3(3.78,HEIGHT*0.5,0.20),0.0]]
 		DIAGONAL: return [[Vector3(0,1.4,0),Vector3(CELL*sqrt(2.0)-0.28,2.8,0.22),0.0]]
 		0: return [[Vector3(0,1.4,0),Vector3(3.78,2.8,0.22),0.0]]
 		1, DOOR, REINFORCED_DOOR: return [[Vector3(-1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(0,2.56,0),Vector3(1.70,0.48,0.22),0.0]]
@@ -132,7 +152,9 @@ static func parts(kind: int) -> Array:
 static func footprint(cell: Vector2i, kind: int, turn: int) -> Rect2:
 	var p := location(cell,kind,turn)
 	var size := Vector2(3.98,3.98)
-	if is_wall(kind) or kind==5: size=Vector2(3.78,0.22) if turn%2==0 else Vector2(0.22,3.78)
+	if kind==POST: size=Vector2.ONE*POST_WIDTH
+	elif kind==BEAM: size=Vector2(CELL-POST_WIDTH,0.24) if turn%2==0 else Vector2(0.24,CELL-POST_WIDTH)
+	elif is_wall(kind) or kind in [5,HALF_WALL]: size=Vector2(3.78,0.22) if turn%2==0 else Vector2(0.22,3.78)
 	elif is_edge(kind) and kind>=6: size=Vector2(3.8,0.35) if turn%2==0 else Vector2(0.35,3.8)
 	elif kind==STAIRS: size=Vector2(2.1,4.0) if turn%2==0 else Vector2(4.0,2.1)
 	elif kind==PITCHED_ROOF: size=Vector2.ONE*4.12
@@ -170,7 +192,7 @@ static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2
 # Preserve legacy piece IDs and costs. Alternative materials apply to house
 # pieces only; special defensive fences and reinforced gates keep their recipes.
 static func supports_material(kind: int) -> bool:
-	return kind in [0,1,2,3,4,DOOR,WINDOW,PITCHED_ROOF,STAIRS,TRIANGLE,DIAGONAL]
+	return kind in [0,1,2,3,4,DOOR,WINDOW,PITCHED_ROOF,STAIRS,TRIANGLE,DIAGONAL,POST,BEAM,HALF_WALL]
 
 static func normalize_material(kind: int,material: int) -> int:
 	return clampi(material,0,2) if supports_material(kind) else 0
@@ -199,7 +221,7 @@ static func is_roof(kind: int) -> bool:
 	return kind in [3,PITCHED_ROOF]
 
 static func is_edge(kind: int) -> bool:
-	return is_wall(kind) or kind in [5,6,7,8]
+	return is_wall(kind) or kind in [5,6,7,8,BEAM,HALF_WALL]
 
 # Two joined slopes. Their collision meets at the ridge and at the eaves.
 # Exact module length prevents coplanar overlap at ridge extensions.

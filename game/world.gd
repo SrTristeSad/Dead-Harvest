@@ -102,6 +102,7 @@ var car_requested := false
 var interaction_requested: int=0
 const BUILD = preload("res://game/build_layout.gd")
 const SITE = preload("res://game/build_site.gd")
+const FRAME = preload("res://game/build_frame.gd")
 const STABILITY = preload("res://game/build_stability.gd")
 const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
@@ -110,6 +111,8 @@ var interaction_highlight := INTERACTION_HIGHLIGHT.new()
 var highlight_candidate: Node3D
 const PIECE = preload("res://game/build_piece.gd")
 var build_pieces: Array[Node3D] = []
+# Ground slabs only. Wheel contact must not pick up upper floors or roofs.
+var drive_slabs: Dictionary={}
 const COTTAGE=preload("res://game/cottage.gd")
 var build_preview: Node3D
 var build_preview_key := -1
@@ -2255,9 +2258,19 @@ func set_vehicle_wheels(car: Node3D, spin: float, steering: float) -> void:
 			var turn := -steering*0.35 if "front" in str(wheel.name).to_lower() else 0.0
 			wheel.basis=Basis(Vector3.UP,turn)*rest*Basis(Vector3.RIGHT,spin)
 
+func surface_height_at(x: float,z: float) -> float:
+	var natural: float=terrain.surface_height_at(x,z)
+	if drive_slabs.is_empty(): return natural
+	var at:=Vector3(x,0,z)
+	var cell:=BUILD.snap_cell(at,2,0)
+	var slab=drive_slabs.get(cell)
+	if not is_instance_valid(slab) or slab.is_queued_for_deletion(): return natural
+	if slab.kind==BUILD.TRIANGLE and BUILD.triangle_distance(at-slab.position,slab.turn)>0.0: return natural
+	return maxf(natural,slab.position.y+0.18)
+
 func vehicle_contact(car: Node3D, origin: Vector3, yaw: float) -> Dictionary:
 	var size: Vector3=car.get_meta("size")
-	return VEHICLE_GROUND.contact(terrain,origin,yaw,float(car.get_meta("half_track",size.x*0.35)),float(car.get_meta("half_wheelbase",size.z*0.35)),size,float(car.get_meta("axle_offset",0.0)))
+	return VEHICLE_GROUND.contact(self,origin,yaw,float(car.get_meta("half_track",size.x*0.35)),float(car.get_meta("half_wheelbase",size.z*0.35)),size,float(car.get_meta("axle_offset",0.0)))
 
 func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void:
 	var pose := vehicle_contact(car,car.global_position,car.rotation.y)
@@ -2290,7 +2303,7 @@ func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void
 		var contact: Vector3=visual.to_global(anchor-Vector3.UP*radius)
 		var travel := 0.0
 		if pose.near:
-			travel=VEHICLE_GROUND.suspension_travel(terrain.surface_height_at(contact.x,contact.z),contact.y)
+			travel=VEHICLE_GROUND.suspension_travel(surface_height_at(contact.x,contact.z),contact.y)
 		# Convert world-up suspension travel to the scaled model parent's space.
 		var parent_basis: Basis=wheel.get_parent().global_transform.basis
 		var target: Vector3=rest+parent_basis.inverse()*Vector3(0,travel,0)
@@ -2345,6 +2358,11 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	var old_pos: Vector3=actor.global_position
 	var driving_body: CollisionShape3D=actor.get_node("BodyCollision")
 	driving_body.transform=VEHICLE_GROUND.driver_shape(terrain_contact.tilt,car_size.y)
+	if actor==player and not drive_slabs.is_empty() and actor.is_on_floor():
+		if actor.step_onto_building(Vector3(actor.velocity.x,0,actor.velocity.z)*dt):
+			# Clear the floor lip before applying downforce on the next tick.
+			actor.global_position.y+=0.004
+			actor.velocity.y=0.0
 	actor.move_and_slide()
 	var size: Vector3=car.get_meta("size")
 	car.global_position=actor.global_position-Vector3(0,size.y/2,0)
@@ -2437,7 +2455,7 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 		var end:=size.z/2+0.95
 		for offset in [Vector3(side,0,0),Vector3(-side,0,0),Vector3(0,0,end),Vector3(0,0,-end)]:
 			var candidate: Vector3=car.global_position+Vector3(0,1.0,0)+actor.transform.basis*offset
-			candidate.y=maxf(candidate.y,terrain.surface_height_at(candidate.x,candidate.z)+1.0)
+			candidate.y=maxf(candidate.y,surface_height_at(candidate.x,candidate.z)+1.0)
 			var query:=PhysicsShapeQueryParameters3D.new()
 			query.shape=walking_shape
 			query.transform=Transform3D(Basis.IDENTITY,candidate)
@@ -2518,7 +2536,7 @@ func toggle_vehicle(actor, id: String) -> String:
 	for x in [-0.5,0.0,0.5]:
 		for z in [-0.5,0.0,0.5]:
 			var offset: Vector3=rotation_basis*Vector3(x*size.x,0,z*size.z)
-			base.y=maxf(base.y,terrain.surface_height_at(base.x+offset.x,base.z+offset.z)-offset.y)
+			base.y=maxf(base.y,surface_height_at(base.x+offset.x,base.z+offset.z)-offset.y)
 	base.y+=0.06
 	var entry_position := base+Vector3.UP*size.y*0.5
 	query.transform=Transform3D(rotation_basis,base+rotation_basis.y*size.y*0.5)
@@ -4006,6 +4024,10 @@ func roof_supports(cell: Vector2i, owner: String, level: int=0,excluded: Node3D=
 		var wall := piece_at(BUILD.key(cell,0,turn,level),excluded)
 		if is_instance_valid(wall) and BUILD.is_wall(wall.kind) and wall.builder_id==owner:
 			if base==INF or absf(wall.base_y-base)<0.005: total+=1
+		else:
+			var beam=piece_at(BUILD.key(cell,BUILD.BEAM,turn,level),excluded)
+			if is_instance_valid(beam) and beam.builder_id==owner and (base==INF or absf(beam.base_y-base)<0.005):
+				if FRAME.post_count(self,cell,turn,level,owner,beam.base_y,excluded)==2: total+=1
 	var diagonal:=piece_at(BUILD.key(cell,BUILD.DIAGONAL,0,level),excluded)
 	if is_instance_valid(diagonal) and diagonal.builder_id==owner:
 		if base==INF or absf(diagonal.base_y-base)<0.005: total+=1
@@ -4016,6 +4038,13 @@ func has_owned_slab(cell: Vector2i, owner: String, level: int,excluded: Node3D=n
 	return is_instance_valid(slab) and int(slab.kind) in [2,3,BUILD.TRIANGLE] and slab.get("builder_id")==owner
 
 func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int,excluded: Node3D=null,base: float=INF) -> bool:
+	if kind in [BUILD.POST,BUILD.BEAM]:
+		if base==INF:
+			var existing=piece_at(BUILD.key(cell,kind,turn,level))
+			if is_instance_valid(existing): base=existing.base_y
+		if kind==BUILD.BEAM: return FRAME.post_count(self,cell,turn,level,owner,base,excluded)==2
+		var site:=FRAME.post_site(self,cell,turn,level,owner,excluded)
+		return site.error.is_empty() and (base==INF or absf(base-site.base)<0.005)
 	if STABILITY.overhead(kind,level):
 		if base==INF:
 			var existing=piece_at(BUILD.key(cell,kind,turn,level))
@@ -4033,8 +4062,8 @@ func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int,e
 		if not is_instance_valid(current) and SITE.terrain_range(terrain,cell).y<=0.04: return true
 	var slab=piece_at(BUILD.key(cell,2,0,level),excluded)
 	if is_instance_valid(slab) and slab.builder_id==owner and (BUILD.is_floor(slab.kind) or slab.kind==3):
-		if slab.kind!=BUILD.TRIANGLE or (BUILD.is_wall(kind) and BUILD.solid_edge(slab.turn,turn)): return true
-	if BUILD.is_wall(kind):
+		if slab.kind!=BUILD.TRIANGLE or ((BUILD.is_wall(kind) or kind==BUILD.HALF_WALL) and BUILD.solid_edge(slab.turn,turn)): return true
+	if BUILD.is_wall(kind) or kind==BUILD.HALF_WALL:
 		var neighbor:=BUILD.edge(cell,turn)-cell
 		var other=piece_at(BUILD.key(neighbor,2,0,level),excluded)
 		return is_instance_valid(other) and other.builder_id==owner and (other.kind==3 or SITE.covers(other,(turn+2)%4))
@@ -4050,6 +4079,8 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	var site:=SITE.profile(self,cell,kind,turn,level,id,cottage)
 	var low: float=site.base+level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
+	if kind==BUILD.BEAM: low=high-BUILD.BEAM_HEIGHT
+	if kind==BUILD.HALF_WALL: high=low+BUILD.HEIGHT*0.5
 	if kind==5: high=low+1.7
 	if kind==6: high=low+4.5
 	if kind in [7,8]: high=low+2.2
@@ -4074,10 +4105,15 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if count>=BUILD.MAX_PIECES or build_pieces.size()>=512: return "Limite de peças"
 	if is_instance_valid(piece_at(BUILD.key(cell,kind,turn,level))): return "Encaixe ocupado"
 	if not site.error.is_empty(): return site.error
+	if BUILD.is_edge(kind) and kind!=BUILD.BEAM:
+		var beam=piece_at(BUILD.key(cell,BUILD.BEAM,turn,level))
+		if is_instance_valid(beam) and (kind!=BUILD.HALF_WALL or beam.builder_id!=id or absf(beam.base_y-site.base)>0.005):
+			return "Já existe uma viga. Use meia parede ou remova a viga"
 	if not (cottage and level==0) and not supported(cell,kind,turn,id,level,null,site.base):
-		if kind in [2,3]: return "Use duas paredes ou estenda um piso com apoio direto"
+		if kind==BUILD.BEAM: return "Coloque um pilar em cada ponta, na mesma altura"
+		if kind in [2,3]: return "Use duas paredes, duas vigas ou um piso vizinho com apoio direto"
 		if kind==BUILD.DIAGONAL: return "Encaixe na diagonal da base triangular"
-		return "Teto/piso precisa de duas paredes suas abaixo" if BUILD.is_floor(kind) or BUILD.is_roof(kind) else "Precisa de piso ou teto seu neste andar"
+		return "Use duas paredes ou vigas de apoio" if BUILD.is_floor(kind) or BUILD.is_roof(kind) else "Precisa de piso ou teto seu neste andar"
 	# Keep the stairwell clear. A slab above a ramp blocks the exit.
 	if kind in [4,BUILD.STAIRS] and is_instance_valid(piece_at(BUILD.key(cell,2,0,level+1))): return "Deixe livre a saída da escada" if kind==BUILD.STAIRS else "Rampa precisa de saída livre"
 	if BUILD.is_roof(kind) or (BUILD.is_floor(kind) and level>0):
@@ -4145,6 +4181,7 @@ func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, leve
 	piece.set_site(site.base,site.depth)
 	add_child(piece)
 	build_pieces.append(piece)
+	if level==0 and BUILD.is_floor(kind): drive_slabs[cell]=piece
 	if kind==BUILD.PITCHED_ROOF: refresh_roof_joint(cell,level)
 	return piece
 
@@ -4156,6 +4193,7 @@ func refresh_roof_joint(cell: Vector2i,level: int) -> void:
 func discard_piece(piece: Node3D) -> void:
 	if interaction_highlight.focused==piece: interaction_highlight.clear()
 	build_pieces.erase(piece)
+	if drive_slabs.get(piece.cell)==piece: drive_slabs.erase(piece.cell)
 	if piece.kind==BUILD.PITCHED_ROOF: refresh_roof_joint(piece.cell,piece.level)
 	piece.collision_layer=0
 	piece.hide()
@@ -4309,7 +4347,7 @@ func demolition_error(piece: Node3D) -> String:
 	if piece.door_moving: return "Aguarde a porta parar"
 	if piece.locked: return "Destranque a porta primeiro"
 	# A shared wall can anchor a deck one cell away plus its cantilever.
-	if BUILD.is_wall(piece.kind) or piece.kind in [2,3,BUILD.TRIANGLE,BUILD.DIAGONAL]:
+	if BUILD.is_wall(piece.kind) or piece.kind in [2,3,BUILD.TRIANGLE,BUILD.DIAGONAL,BUILD.POST,BUILD.BEAM]:
 		for other in build_pieces:
 			if not is_instance_valid(other) or other==piece or other.is_queued_for_deletion(): continue
 			if absi(other.cell.x-piece.cell.x)+absi(other.cell.y-piece.cell.y)>2 or absi(other.level-piece.level)>1: continue
@@ -4467,6 +4505,14 @@ func aimed_site_cell(kind: int, turn: int, level: int) -> Vector2i:
 		var piece = hit.collider
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			point=hit.position
+			if player.build_auto_snap and kind==BUILD.BEAM and piece.kind==BUILD.POST and piece.level==level:
+				var span:=FRAME.beam_from_post(self,piece,point)
+				if not span.is_empty():
+					player.build_turn=span.turn
+					return span.cell
+			if player.build_auto_snap and piece.level==level and ((piece.kind==BUILD.BEAM and kind==BUILD.HALF_WALL) or (piece.kind==BUILD.HALF_WALL and kind==BUILD.BEAM)):
+				player.build_turn=piece.turn
+				return piece.cell
 			# The upper landing is one cell forward. Keep the stairwell open.
 			if player.build_auto_snap and piece.kind in [4,BUILD.STAIRS] and kind==2 and level==piece.level+1:
 				if piece.to_local(point).z < -BUILD.CELL*0.2:
@@ -4487,13 +4533,13 @@ func aimed_site_cell(kind: int, turn: int, level: int) -> Vector2i:
 					for side in BUILD_PLACEMENT.roof_candidates(piece.cell,piece.turn):
 						var lower=piece_at(BUILD.key(side,2,0,level-1))
 						if is_instance_valid(lower) and lower.kind==BUILD.TRIANGLE: return side
-			if player.build_auto_snap and BUILD.is_roof(kind):
-				if BUILD.is_wall(piece.kind) and piece.level==level and hit.position.y>=piece.position.y+BUILD.HEIGHT*0.64:
+			if player.build_auto_snap and (BUILD.is_roof(kind) or (kind==2 and level==piece.level+1)):
+				if (BUILD.is_wall(piece.kind) or piece.kind==BUILD.BEAM) and piece.level==(level if BUILD.is_roof(kind) else level-1) and hit.position.y>=piece.position.y+BUILD.HEIGHT*0.64:
 					var best: Vector2i=piece.cell
 					var score: float=-INF
 					for candidate in BUILD_PLACEMENT.roof_candidates(piece.cell,piece.turn):
 						var occupied: bool=is_instance_valid(piece_at(BUILD.key(candidate,kind,turn,level)))
-						var value: float=BUILD_PLACEMENT.roof_snap_score(point,candidate,roof_supports(candidate,"local",level),occupied)
+						var value: float=BUILD_PLACEMENT.roof_snap_score(point,candidate,roof_supports(candidate,"local",piece.level),occupied)
 						if value>score:
 							best=candidate
 							score=value
@@ -4502,6 +4548,9 @@ func aimed_site_cell(kind: int, turn: int, level: int) -> Vector2i:
 					if kind==BUILD.PITCHED_ROOF: player.build_turn=piece.turn
 					return BUILD.slab_extension(point,piece.cell)
 			if piece.kind in [2,3,BUILD.TRIANGLE]:
+				if player.build_auto_snap and kind==BUILD.POST and level==BUILD_PLACEMENT.slab_height(piece.kind,piece.level):
+					player.build_turn=FRAME.nearest_corner(point,piece)
+					return piece.cell
 				if player.build_auto_snap and kind==BUILD.TRIANGLE and level==0:
 					var extension:=BUILD.slab_extension(point,piece.cell)
 					if extension!=piece.cell:
@@ -4509,12 +4558,12 @@ func aimed_site_cell(kind: int, turn: int, level: int) -> Vector2i:
 						var offset: Vector3=(point-BUILD.center(piece.cell)).rotated(Vector3.UP,-back*PI/2)
 						player.build_turn=back if offset.x<=0 else posmod(back-1,4)
 					return extension
-				if player.build_auto_snap and piece.kind==BUILD.TRIANGLE and BUILD.is_wall(kind):
+				if player.build_auto_snap and piece.kind==BUILD.TRIANGLE and (BUILD.is_wall(kind) or kind in [BUILD.BEAM,BUILD.HALF_WALL]):
 					var local: Vector3=piece.to_local(point)
 					player.build_turn=posmod(piece.turn+(1 if local.x<local.z else 0),4)
 					return piece.cell
 				if player.build_auto_snap and BUILD_PLACEMENT.is_edge(kind) and level==BUILD_PLACEMENT.slab_height(piece.kind,piece.level):
-					player.build_turn=BUILD_PLACEMENT.free_edge(self,point,piece.cell,level,turn)
+					player.build_turn=BUILD.nearest_edge_turn(point,piece.cell,turn) if kind==BUILD.BEAM else BUILD_PLACEMENT.free_edge(self,point,piece.cell,level,turn)
 					return piece.cell
 				return BUILD_PLACEMENT.snap_on_slab(point,kind,turn,level,piece.cell,piece.kind,piece.level)
 	return BUILD.snap_cell(point,kind,turn)
@@ -4604,6 +4653,10 @@ func update_build_preview() -> void:
 	if STABILITY.overhead(kind,level):
 		rating=STABILITY.rating(self,cell,kind,turn,"local",level,site.base)
 		stability=STABILITY.summary(rating)
+	elif kind==BUILD.BEAM:
+		stability="Pilares alinhados %d/2" % FRAME.post_count(self,cell,turn,level,"local",site.base)
+	elif kind==BUILD.HALF_WALL:
+		stability="Guarda-corpo de 1,40 m • Não sustenta o teto"
 	elif level>0:
 		stability=BUILD_PLACEMENT.support_text(kind,level,0,supported(cell,kind,turn,"local",level))
 	build_preview.set_valid(valid)

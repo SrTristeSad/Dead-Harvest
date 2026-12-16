@@ -80,7 +80,7 @@ static func material_hint(state: Dictionary,kind: String) -> String:
 	return "Equipe o %s (1–8 ou E) e clique em %s." % [tool_label,"uma árvore" if kind=="wood" else "uma pedra"]
 
 # Read-only view of player-owned structural pieces. Shared edges count from either cell.
-# A basic rain shelter needs two wall supports and a slab above the same ground cell.
+# A shelter needs two supports (load-bearing walls or beams) and a cover.
 # This milestone does not claim that an open shelter is secure against zombies.
 static func shelter_progress(records: Array) -> Dictionary:
 	var edges: Dictionary={}
@@ -93,8 +93,8 @@ static func shelter_progress(records: Array) -> Dictionary:
 		var turn: int=record.turn
 		var level: int=record.level
 		if not BUILD.valid(cell,kind,turn,level): continue
-		if level==0 and BUILD.is_wall(kind):
-			edges[BUILD.key(cell,kind,turn,level)]=true
+		if level==0 and (BUILD.is_wall(kind) or kind==BUILD.BEAM):
+			edges[BUILD.key(cell,0,turn,level)]=true
 			cells[cell]=true
 			cells[cell+directions[turn]]=true
 		elif level==0 and kind==BUILD.DIAGONAL:
@@ -142,7 +142,7 @@ func update(state: Dictionary,facilities: Array,camp_exists: bool,hunger: float,
 		if amount<int(costs[kind]) and missing.is_empty(): missing=str(kind)
 	var hint: String=action_for(id) if missing.is_empty() else material_hint(state,missing)
 	if id=="shelter":
-		quantities.insert(0,"Paredes %d/2 | Teto %d/1" % [int(shelter.walls),int(shelter.roof)])
+		quantities.insert(0,"Paredes %d/2 (ou vigas) | Teto %d/1" % [int(shelter.walls),int(shelter.roof)])
 		var next_cost: int=BUILD.COSTS[0] if int(shelter.walls)<2 else BUILD.COSTS[3]
 		# Do not require collecting every remaining material at once.
 		if int(state.get("wood",0))>=next_cost:

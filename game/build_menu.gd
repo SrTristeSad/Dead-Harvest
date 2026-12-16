@@ -104,7 +104,7 @@ func setup(w) -> void:
 			saw_buttons.append(saw)
 	else: plank_row.free()
 	var grid := GridContainer.new()
-	grid.columns=4
+	grid.columns=5
 	grid.add_theme_constant_override("h_separation",5)
 	grid.add_theme_constant_override("v_separation",5)
 	construction.add_child(grid)
@@ -219,6 +219,10 @@ func refresh() -> void:
 			price="\n".join(rows)
 		button.text="%s\n%s" % [BUILD.display_name(i,floor_level),"Livre" if world.creative_mode else price]
 		button.tooltip_text=BUILD.NAMES[i] if world.creative_mode else GUIDE.material_text(i,state,m)
+		match i:
+			BUILD.POST: button.tooltip_text+="\nMire em um canto do piso ou coloque em terreno plano."
+			BUILD.BEAM: button.tooltip_text+="\nLigue dois pilares. Duas vigas sustentam um teto ou piso."
+			BUILD.HALF_WALL: button.tooltip_text+="\nGuarda-corpo de 1,40 m. Cabe sob uma viga."
 		button.disabled=not BUILD.valid(Vector2i.ZERO,i,0,floor_level) or m!=material
 		var enough: bool=world.creative_mode or BUILD.affords(cost,state)
 		button.modulate=Color.WHITE if enough else Color("d1b19a")

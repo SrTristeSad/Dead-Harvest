@@ -120,6 +120,8 @@ func run() -> void:
 			else:
 				if not w.build_error(w.player,"local",cell,w.BUILD.TRIANGLE,2,0,2).is_empty(): continue
 				check(w.try_build_piece(w.player,"local",cell,w.BUILD.TRIANGLE,2,0,2).contains("construída"),"real hillside triangular foundation")
+				for form in [[w.BUILD.POST,1],[w.BUILD.POST,2],[w.BUILD.BEAM,2],[w.BUILD.HALF_WALL,2]]:
+					check(w.try_build_piece(w.player,"local",cell,form[0],form[1],0,2).contains("construída"),"place metal frame "+str(form))
 			var placed=w.piece_at(w.BUILD.key(cell,2,0))
 			sites.append([cell,placed.kind,placed.turn,placed.material_kind,placed.base_y,placed.footing_depth])
 			if sites.size()==2: break
@@ -157,6 +159,11 @@ func run() -> void:
 		var slab=w.piece_at(w.BUILD.key(site[0],2,0))
 		check(is_instance_valid(slab) and slab.kind==site[1] and slab.turn==site[2] and slab.material_kind==site[3],"restored footing shape and material")
 		check(is_instance_valid(slab) and is_equal_approx(slab.base_y,site[4]) and is_equal_approx(slab.footing_depth,site[5]),"restored slope elevation and depth")
+		if site[1]==w.BUILD.TRIANGLE:
+			for form in [[w.BUILD.POST,1],[w.BUILD.POST,2],[w.BUILD.BEAM,2],[w.BUILD.HALF_WALL,2]]:
+				var member=w.piece_at(w.BUILD.key(site[0],form[0],form[1]))
+				check(is_instance_valid(member) and member.kind==form[0] and member.turn==form[1] and member.material_kind==2 and is_equal_approx(member.base_y,site[4]),"saved frame "+str(form))
+			check(w.supported(site[0],w.BUILD.BEAM,2,"local",0),"restored beam carries loads")
 		if site[1]==2:
 			var roof=w.piece_at(w.BUILD.key(site[0],w.BUILD.PITCHED_ROOF,0))
 			check(is_instance_valid(roof) and is_equal_approx(roof.position.y,site[4]),"cottage roof remains at its original height")

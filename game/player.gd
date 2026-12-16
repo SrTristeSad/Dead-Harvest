@@ -717,6 +717,7 @@ func step_onto_building(motion: Vector3) -> bool:
 	if not test_move(global_transform,motion,hit): return false
 	var piece=hit.get_collider()
 	if piece not in world.build_pieces or piece.kind not in [2,3,4,BUILD.STAIRS,BUILD.TRIANGLE]: return false
+	if is_instance_valid(car) and (piece.level!=0 or not BUILD.is_floor(piece.kind)): return false
 	if hit.get_normal().y>0.82: return false
 	var up:=Vector3.UP*0.29
 	var raised:=global_transform

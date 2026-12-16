@@ -2,6 +2,7 @@ extends RefCounted
 ## Construction height is independent of storey number. Grid vertices match
 ## Terrain.height_at, including the diagonal intersections at metre intervals.
 const B=preload("res://game/build_layout.gd")
+const FRAME=preload("res://game/build_frame.gd")
 const STABILITY=preload("res://game/build_stability.gd")
 const MAX_DROP:=1.60
 const MAX_INTRUSION:=0.075
@@ -23,6 +24,8 @@ static func covers(slab,side: int) -> bool:
 	return slab.kind!=B.TRIANGLE or B.solid_edge(slab.turn,side)
 
 static func profile(world,cell: Vector2i,kind: int,turn: int,level: int,owner: String,cottage: bool=false) -> Dictionary:
+	if kind==B.POST: return FRAME.post_site(world,cell,turn,level,owner)
+	if kind==B.BEAM: return FRAME.beam_site(world,cell,turn,level,owner)
 	var ground=world.piece_at(B.key(cell,2,0))
 	var placing:=B.is_floor(kind) and level==0
 	var triangle: bool=kind==B.TRIANGLE if placing else (is_instance_valid(ground) and ground.kind==B.TRIANGLE)
@@ -54,9 +57,9 @@ static func profile(world,cell: Vector2i,kind: int,turn: int,level: int,owner: S
 			error="Terreno acima do piso"
 	# Only a shared, solid edge can transfer elevation. Reject a join between
 	# two different heights instead of silently inserting a step.
-	if placing or cottage or B.is_wall(kind):
+	if placing or cottage or B.is_wall(kind) or kind==B.HALF_WALL:
 		for side in 4:
-			if B.is_wall(kind) and not cottage and side!=turn: continue
+			if (B.is_wall(kind) or kind==B.HALF_WALL) and not cottage and side!=turn: continue
 			if triangle and not B.solid_edge(orientation,side): continue
 			var adjacent:=B.edge(cell,side)-cell
 			var neighbor=world.piece_at(B.key(adjacent,2,0))
@@ -75,15 +78,23 @@ static func profile(world,cell: Vector2i,kind: int,turn: int,level: int,owner: S
 			if triangle and (is_instance_valid(world.piece_at(B.key(cell,4,0))) or is_instance_valid(world.piece_at(B.key(cell,2,0,1)))):
 				error="Já existe uma escada, rampa ou cobertura neste módulo"
 			for side in 4:
+				if triangle and not B.solid_edge(orientation,side): continue
 				var wall=world.piece_at(B.key(cell,0,side))
 				if is_instance_valid(wall) and absf(wall.base_y-base)>0.005:
 					error="A parede existente está em outra altura"
 					break
-	elif not fixed and raised:
+	if B.is_floor(kind) or kind==3:
+		for index in 4:
+			if triangle and index==(orientation+2)%4: continue
+			var post=world.piece_at(B.key(cell,B.POST,index,level+1 if kind==3 else level))
+			if is_instance_valid(post) and absf(post.base_y-base)>0.005:
+				error="O pilar existente está em outra altura"
+				break
+	if not placing and not cottage and not fixed and raised:
 		error="Coloque uma fundação primeiro"
 	elif kind in [5,6,7,8] and raised:
 		error="Defesa apenas em solo plano"
-	if B.is_wall(kind) and level==0 and fixed and not cottage:
+	if (B.is_wall(kind) or kind==B.HALF_WALL) and level==0 and fixed and not cottage:
 		var neighbor=world.piece_at(B.key(B.edge(cell,turn)-cell,2,0))
 		if not covers(ground,turn) and not covers(neighbor,(turn+2)%4):
 			error="Use a parede diagonal na borda do triângulo"

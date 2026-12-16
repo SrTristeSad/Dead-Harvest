@@ -11,6 +11,7 @@ static var geometry_cache: Dictionary={}
 
 
 static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -> Array:
+	if kind in [BUILD.POST,BUILD.BEAM]: return framing(kind,size,material)
 	if kind==BUILD.PITCHED_ROOF: return roof_boards(size,material)
 	if kind==BUILD.STAIRS:
 		# Inclined stringers share the smooth walkable collision plane.
@@ -19,7 +20,7 @@ static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -
 	if material==2: return metal_panels(kind,size)
 	var result: Array=[]
 	if kind in [2,3,4]: return timber_deck(kind,size)
-	if BUILD.is_wall(kind) or kind==BUILD.DIAGONAL: return timber_siding(size)
+	if BUILD.is_wall(kind) or kind in [BUILD.DIAGONAL,BUILD.HALF_WALL]: return timber_siding(size)
 	if kind==6 and not is_zero_approx(center.x):
 		# Gate posts are continuous columns, not floating horizontal boards.
 		return [[Vector3.ZERO,size,TRIM]]
@@ -237,3 +238,31 @@ static func gable_mesh(points: PackedVector3Array) -> ArrayMesh:
 		st.add_vertex(p)
 	st.generate_normals()
 	return st.commit()
+
+# Inset timber core, masonry courses or steel web with paired flanges.
+# Keep the caps and collars inside the physical dimensions of the piece.
+static func framing(kind: int,size: Vector3,material: int) -> Array:
+	var entries: Array=[]
+	var upright:=kind==BUILD.POST
+	var length:=size.y if upright else size.x
+	var cross_section:=size.x if upright else size.y
+	var axis:=Vector3.UP if upright else Vector3.RIGHT
+	var transverse:=Vector3.RIGHT if upright else Vector3.UP
+	var cap:=0.095
+	var inner:=length-2*cap
+	var depth:=Vector3.BACK*size.z
+	for sign in [-1,1]:
+		entries.append([axis*sign*(length-cap)*0.5,axis*cap+transverse*cross_section+depth,TRIM])
+	if material==2:
+		entries.append([Vector3.ZERO,axis*inner+transverse*(cross_section-0.06)+depth*0.24,1])
+		for sign in [-1,1]:
+			entries.append([transverse*sign*(cross_section-0.03)*0.5,axis*inner+transverse*0.03+depth*0.94,0])
+		return entries
+	var count:=maxi(1,roundi(inner/0.38)) if material==1 else 1
+	var stride:=inner/count
+	for i in count:
+		var offset:=axis*(stride*(i+0.5)-inner/2)
+		entries.append([offset,axis*(stride-0.004)+transverse*(cross_section-0.038)+depth*0.86,i%3])
+	for sign in [-1,1]:
+		entries.append([axis*sign*(inner*0.5-0.14),axis*0.052+transverse*(cross_section-0.014)+depth*0.95,TRIM])
+	return entries

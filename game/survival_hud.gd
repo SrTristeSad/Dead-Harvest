@@ -150,6 +150,11 @@ static func status_rings(data: Dictionary,own: Dictionary) -> Array[Dictionary]:
 		{"id":"health","pct":data.health_pct,"tone":data.health_pct},
 		{"id":"food","pct":data.food,"tone":data.food},
 		{"id":"water","pct":data.water,"tone":data.water}]
+	if float(own.get("hygiene",100))<80.0:
+		var value:=float(own.hygiene)
+		rings.append({"id":"hygiene","pct":value,"tone":value})
+	if float(own.get("contaminated",0))>0:
+		rings.append({"id":"ill_hygiene","pct":float(own.contaminated)*100/90,"tone":0.0})
 	if data.show_air: rings.append({"id":"air","pct":data.air_pct,"tone":0.0 if data.air<=5 else 100.0})
 	var wound: Dictionary=WOUNDS.state(own)
 	if not wound.is_empty():
@@ -169,6 +174,8 @@ func setup() -> void:
 func update_view(state: Dictionary,own: Dictionary,needs: Vector2,xp: float,equipment: Dictionary) -> void:
 	if state.is_empty(): return
 	var data: Dictionary=view(state,own,needs,xp,equipment)
+	data.hygiene=roundi(float(own.get("hygiene",100)))
+	data.contamination=ceili(float(own.get("contaminated",0)))
 	data.rings=status_rings(data,own)
 	if data==last_view: return
 	last_view=data
@@ -211,6 +218,9 @@ func icon_line(points: Array,color: Color) -> void:
 func draw_symbol(id: String,at: Vector2,color: Color) -> void:
 	draw_set_transform(at)
 	match id:
+		"hygiene","ill_hygiene":
+			draw_rect(Rect2(-7,-1,14,7),color,false,1.7)
+			for bubble in [Vector2(-4,-5),Vector2(2,-7),Vector2(6,-4)]: draw_circle(bubble,1.8,color,false,1.2)
 		"health":
 			icon_line([Vector2(-8,-2),Vector2(-8,-5),Vector2(-5,-7),Vector2(-2,-7),Vector2(0,-4),Vector2(2,-7),Vector2(5,-7),Vector2(8,-5),Vector2(8,-2),Vector2(0,7),Vector2(-8,-2)],color)
 		"food","ill_food":
@@ -332,6 +342,10 @@ func _draw() -> void:
 		var col: int=i%4
 		var row: int=floori(float(i)/4.0)
 		draw_ring(rings[i],Vector2(size.x-20.0-(3-col)*42.0-18.0,size.y-24.0-row*42.0-18.0))
+	if not building and float(last_view.get("contamination",0))>0.0:
+		caption(Vector2(20,size.y-68),"Contaminação • %d s" % ceili(last_view.contamination),14,CRITICAL)
+	elif not building and last_view.get("hygiene",100.0)<=25.0:
+		caption(Vector2(20,size.y-68),"Higiene baixa • Tome um banho",14,LOW)
 	if building: return
 	var equipment: String=str(last_view.equipment)
 	var detail: String=str(last_view.detail)

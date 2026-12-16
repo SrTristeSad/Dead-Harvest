@@ -1304,6 +1304,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	at.y=maxf(terrain.surface_height_at(at.x,at.z),TERRAIN.WATER_Y)
 	var payout:=grant_salvage(state,preload("res://game/recycling.gd").raw(reward),at)
 	if not payout.hit: return payout
+	if not creative_mode: preload("res://game/hygiene.gd").soil(state,8.0)
 	if interaction_highlight.focused==car: interaction_highlight.clear()
 	var body: StaticBody3D=car.get_meta("parked_body")
 	if is_instance_valid(body): body.collision_layer=0
@@ -1312,7 +1313,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	car.queue_free()
 	navigation_dirty=true
 	structure_sound("break",car.global_position)
-	return {"hit":true,"message":"Leve à recicladora • "+str(payout.message)}
+	return {"hit":true,"message":"Leve à fornalha • "+str(payout.message)}
 
 # Keep the original object intact until both backpack and ground rewards fit.
 func grant_salvage(state: Dictionary,reward: Dictionary,at: Vector3) -> Dictionary:
@@ -3013,7 +3014,7 @@ func refresh_interaction_hint() -> void:
 			if not fault.is_empty(): interaction_hint.text+="\n"+fault
 			if is_instance_valid(vehicle_rest_bed(car)): interaction_hint.text+="\nF3: dormir ou descansar na cama instalada"
 			if float(target.distance)<=3.5 and player.tool_mode:
-				interaction_hint.text+="\nDesmontar com picareta de pedra ou melhor (%d golpes) • Sucata para a recicladora" % int(car.get_meta("salvage_left",1))
+				interaction_hint.text+="\nDesmontar com picareta de pedra ou melhor (%d golpes) • Sucata para a fornalha" % int(car.get_meta("salvage_left",1))
 		return
 	if target.get("kind")=="site_door":
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:

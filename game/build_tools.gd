@@ -8,6 +8,10 @@ const HOLD_SECONDS:=0.5
 const EDIT:="Reformar"
 const MOVE:="Mover móvel"
 const REMOVE:="Desmontar"
+const WIRES:="Fios"
+const PIPES:="Canos"
+var origin: Node3D
+var unlink:=false
 var mode:=""
 var world
 var heading:=Label.new()
@@ -67,6 +71,7 @@ func _notification(what: int) -> void:
 func select(value: String) -> void:
 	cancel_press()
 	focus.clear()
+	origin=null
 	mode=value
 	checked_piece=null
 	hide()
@@ -93,6 +98,7 @@ func handle(event: InputEventMouseButton) -> bool:
 	if event.button_index!=MOUSE_BUTTON_LEFT or mode.is_empty(): return false
 	if event.pressed:
 		cancel_press()
+		unlink=event.shift_pressed
 		pinned=focus.focused
 		pressed=is_instance_valid(pinned)
 	elif mode==REMOVE: cancel_press()
@@ -113,7 +119,8 @@ func tick(dt: float) -> void:
 			display(title,f.placement_status,"Clique  Confirmar     •     Roda  Girar     •     B  Catálogo     •     Direito ou Esc  Cancelar",f.placement_ok)
 		else: hide()
 		return
-	if mode.is_empty(): placement_status(p)
+	if mode in [WIRES,PIPES]: network_tool()
+	elif mode.is_empty(): placement_status(p)
 	else: target_tool(dt)
 
 func placement_status(p) -> void:
@@ -202,3 +209,47 @@ func target_tool(dt: float) -> void:
 	else:
 		cancel_press()
 		if f.begin_placement(furniture.kind,false,furniture): select("")
+
+func network_tool() -> void:
+	var f=world.survival.furniture
+	var electric:=mode==WIRES
+	var target: Dictionary=world.local_interaction_target(B.MAINTENANCE_REACH)
+	var item: Dictionary={}
+	if target.get("kind")=="furniture":
+		var index: int=f.aimed_index(target.hit)
+		if index>=0 and index<f.pieces.size(): item=f.pieces[index]
+	var source: Dictionary=f.water_piece_at(origin.position) if is_instance_valid(origin) else {}
+	var first:=source.is_empty()
+	var label: String=("Gerador ou interruptor" if electric else "Bomba, coletor ou reservatório") if first else "Selecione o destino"
+	var action: String="Clique na origem" if first else "Clique no destino"
+	var error: String=""
+	var valid:=not item.is_empty()
+	if valid:
+		label=f.LABELS["furniture_"+item.kind]
+		if first:
+			var output: bool=item.kind in f.POWER.OUTPUTS if electric else f.WATER_NETWORK.source_kind(item.kind)
+			if not output: action="Escolha a origem primeiro"
+			if electric and item.kind in f.POWER.INPUTS: action+="  •  "+f.power_status(item)
+			if not electric and f.WATER_NETWORK.capacity(item.kind)>0: action+="  •  "+str(item.stock.get("water",0))+" água"
+		else:
+			label=f.LABELS["furniture_"+source.kind]+" → "+label+"   %.1f m" % source.at.distance_to(item.at)
+			if electric: error=f.POWER.wire_error(source,item)
+			elif not f.WATER_NETWORK.can_connect(source,item): error="Conexão incompatível ou acima de 6 m"
+			elif item.has("pipe_source"): error="Já existe uma entrada"
+			elif not f.water_pipe_clear(source,item): error="Caminho bloqueado"
+	var pack: Dictionary=world.rules.living("local")
+	var stock: String="Livre" if world.creative_mode else ("%d fios" % pack.get("wire",0) if electric else "%d kits" % pack.get("pipe_kit",0))
+	focus.overlay.albedo_color=Color(0.9,0.57,0.15,0.38) if electric else Color(0.15,0.69,0.92,0.38)
+	focus.focus(item.get("node"))
+	display(mode.to_upper()+"   /   "+label,stock+"    •    "+(action if error.is_empty() else error),"Clique  Conectar     •     Shift + clique  Retirar entrada     •     B  Menu     •     Esc  Sair",error.is_empty())
+	if not pressed: return
+	var same: bool=valid and is_instance_valid(pinned) and pinned==item.node
+	cancel_press()
+	if not same: return
+	if first and not unlink:
+		if (electric and item.kind in f.POWER.OUTPUTS) or (not electric and f.WATER_NETWORK.source_kind(item.kind)): origin=item.node
+		else: world.message("Primeiro escolha a origem da conexão")
+		return
+	var result: String=f.utility_link(source,item,electric,unlink)
+	world.message(result)
+	if unlink or item.has("wire_source" if electric else "pipe_source"): origin=null

@@ -3,6 +3,24 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
+# Dead Harvest — Fundição e instalações da casa
+
+Abra **B → Móveis** para instalar a **fornalha** (20 pedras) e a **recicladora** (8 madeiras e 6 pedras). Deixe até **5 m** entre as duas. Use o botão direito para abrir cada painel.
+
+1. Na fornalha, escolha a sucata de ferro, aço ou cobre. Cada lote usa 2 madeiras e até 12 unidades do mesmo metal. Também dá para fundir barras guardadas. Escolha **Separar outros restos** para recuperar vidro, tecido, madeira e peças de veículos.
+2. Aguarde a fundição. O metal líquido fica na fornalha até ser usado. A recicladora busca automaticamente a fornalha mais próxima que tenha metal suficiente para o molde escolhido.
+3. Molde uma barra por unidade de metal, uma engrenagem por 2 ferros líquidos, uma placa por 1 ferro líquido ou 4 fios por 1 cobre líquido. Se a mochila estiver cheia, o metal continua na fornalha.
+
+## Como ligar a casa
+
+- **B → Fios**. Clique no gerador e depois no destino, a até 15 m. Cada ligação usa um fio. Para controlar várias luzes juntas, ligue o gerador ao interruptor e o interruptor a cada luz. Na fornalha, 4 madeiras produzem 1 carvão. Abasteça o gerador com o botão direito para receber 120 segundos de energia por carvão.
+- **Luz**. O botão direito liga ou desliga. **Shift + botão direito** alterna entre quente, fria e suave. A luminária ilumina ao redor. Gire o refletor com a roda do mouse antes de instalar para apontar o feixe. Luminárias e irrigadores de partidas antigas continuam funcionando por proximidade até receberem o primeiro fio.
+- **B → Canos**. Instale a bomba em solo seco e plano a até 6 m da água e conecte um fio. Clique na bomba e depois no chuveiro, reservatório ou outro receptor a até 6 m. Cada ligação usa um kit de tubulação. Coletores e reservatórios também podem alimentar o chuveiro.
+- **Desconexão**. Na ferramenta de fios ou canos, use **Shift + clique esquerdo** no destino para retirar a entrada e recuperar o material pago. No Criativo as ligações são gratuitas.
+- **Chuveiro**. Use o botão direito para gastar 3 porções de água e recuperar toda a higiene. Use **Shift + botão direito** para abastecer com água bruta da mochila ou retirar a sobra quando estiver sem água na mochila. Na bomba, esse comando retira a reserva.
+
+Na Sobrevivência, a higiene cai com o tempo e ao desmontar carros e objetos de casas. O indicador aparece abaixo de 80%. Ficar um minuto com 25% ou menos provoca contaminação, que aumenta o consumo de comida e água por 90 segundos. O banho previne outra contaminação. Se o efeito já estiver ativo, ele termina ao fim do tempo indicado.
+
 # Dead Harvest — Construção modular
 
 Abra **B** para escolher estruturas e móveis ou trabalhar em uma peça existente. O painel inferior substitui a barra rápida durante a obra. Mostra andar, peça, material, custo e o motivo de uma posição estar bloqueada. **Esc** encerra a ferramenta.
@@ -14,10 +32,10 @@ Abra **B** para escolher estruturas e móveis ou trabalhar em uma peça existent
 | Mudar de nível | Selecione o andar no catálogo, use **Shift + rolagem** ou **Z / X**. |
 | Reformar | Em **B → Reformar**, clique na peça para reparar, trocar o material ou mudar a abertura. |
 | Abrir e fechar portas | Fora da obra, use o botão direito. Em **Reformar**, também dá para abrir, fechar, trancar e destrancar. |
-| Mover móvel | Em **B → Mover móvel**, clique no móvel e depois confirme no destino. O botão direito cancela. O conteúdo acompanha o móvel. Desconecte os canos primeiro. |
+| Mover móvel | Em **B → Mover móvel**, clique no móvel e depois confirme no destino. O botão direito cancela. O conteúdo acompanha o móvel. Desconecte os canos e fios primeiro. |
 | Desmontar | Em **B → Desmontar**, mantenha o clique esquerdo no mesmo alvo por meio segundo. Solte ou desvie a mira para cancelar. Esvazie os móveis e reforce as peças que sustentam outras. |
 
-**Móveis e estações.** Em **B → Móveis**, pesquise entre as 18 opções. A mesa guarda 40 unidades, a estante 120 e o baú 240. Use o botão direito nas cadeiras e sofás para descansar. Na Sobrevivência, a instalação usa o móvel pronto da mochila ou cobra os materiais ao confirmar. No Criativo, é gratuita.
+**Móveis e estações.** Em **B → Móveis**, pesquise entre as 22 opções. A mesa guarda 40 unidades, a estante 120 e o baú 240. Use o botão direito nas cadeiras e sofás para descansar. Na Sobrevivência, a instalação usa o móvel pronto da mochila ou cobra os materiais ao confirmar. No Criativo, é gratuita.
 
 **Comece pelo B.** Escolha uma fundação em terreno seco e confirme com o botão esquerdo. Mire na borda para estender o piso. Com uma parede selecionada, a mira escolhe a lateral da fundação. Mire na ponta de uma parede para virar o canto. Para ampliar um cômodo, selecione a fundação e mire na base da parede que separa os dois espaços.
 
@@ -67,7 +85,7 @@ A prévia também fica vermelha quando outro impedimento bloqueia a construção
 
 # Dead Harvest — Reciclagem, fabricação livre e veículos
 
-- **Recicladora**. Reúna 8 madeiras e 6 pedras. Abra o inventário com **E**, fabrique a recicladora e selecione o móvel para instalar. Com o botão direito na máquina, processe um lote de até uma pilha de cada tipo de sucata carregada. Os materiais e as peças que não couberem ficam no chão. Se faltar espaço também no chão, a operação é cancelada.
+- **Recicladora**. Use os moldes com o metal líquido da fornalha. Consulte [Fundição e instalações da casa](#dead-harvest--fundição-e-instalações-da-casa).
 - **Grade livre**. No inventário, use a grade 2×2. Na bancada física, use a grade 3×3. Escolha o material e a quantidade e clique nas casas. O botão direito limpa uma casa. O livro é opcional e permite levar uma receita para a grade. Só a confirmação consome os recursos. Para fazer a recicladora manualmente na grade 2×2, coloque 8 madeiras no canto superior esquerdo e 6 pedras no canto superior direito.
 - **Progressão**. A fabricação independe do nível do personagem. Ferramentas, estações, materiais e projetos descobertos continuam valendo. XP e habilidades permanecem disponíveis.
 - **Direção**. Um zumbi isolado cede espaço quando o carro arranca. A partir de cinco zumbis encostados, a pressão do grupo pode deslocar o carro. Ataques externos atingem o motor e a bateria. Fome, sede e sangramento continuam afetando o motorista.
@@ -118,7 +136,7 @@ Os pneus e a colisão acompanham o relevo ao entrar, dirigir e estacionar. Os te
 
 As jazidas de ferro, cobre e carvão saíram do terreno e do minimapa. Partidas antigas mantêm os materiais da mochila, dos recipientes e das caixas de suprimentos. Árvores e pedras comuns continuam disponíveis. Ainda há carvão na pedreira e na estação elétrica.
 
-Para desmontar um carro vazio, retire os módulos, esvazie o porta-malas e use uma picareta de pedra ou melhor. O último golpe entrega sucata. Passe o lote pela recicladora para obter materiais e recuperar as peças em bom estado. O excedente fica no chão. Cada grau de Desmontagem acrescenta sucata para recuperar 2 ferros extras. A tabela mostra o rendimento depois de reciclar.
+Para desmontar um carro vazio, retire os módulos, esvazie o porta-malas e use uma picareta de pedra ou melhor. O último golpe entrega sucata. Separe os restos na fornalha, funda a sucata metálica e use os moldes da recicladora. Cada grau de Desmontagem acrescenta sucata para recuperar 2 ferros extras. A tabela mostra o rendimento depois de reciclar.
 
 | Veículo | Golpes | Ferro | Cobre | Aço | Vidro |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -49,7 +49,7 @@ func show_transfer(deposit: bool,count: int,icon_key: String,from: Vector2,to: V
 	# Containers may not have completed their first layout pass yet.
 	# Preserve the semantic direction when both panes report stale geometry.
 	if (deposit and from.x>=to.x) or (not deposit and from.x<=to.x):
-		var viewport: Vector2=get_viewport_rect().size
+		var viewport: Vector2=get_viewport_rect().size if is_inside_tree() else from+to
 		var left: Vector2=get_global_transform().affine_inverse()*Vector2(viewport.x*0.25,viewport.y*0.5)
 		var right: Vector2=get_global_transform().affine_inverse()*Vector2(viewport.x*0.75,viewport.y*0.5)
 		from=left if deposit else right

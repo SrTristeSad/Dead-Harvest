@@ -87,6 +87,9 @@ static func valid_record(record: Variant) -> bool:
 		if not number(item[4]) or float(item[4])<=0.0 or float(item[4])>180.0: return false
 	if not record.get("player") is Dictionary: return false
 	var p: Dictionary=record.player
+	var limits: Dictionary={"hygiene":100.0,"dirty_time":60.0,"contaminated":90.0}
+	for key in limits:
+		if p.has(key) and (not number(p[key]) or p[key]<0 or p[key]>limits[key]): return false
 	if p.has(WOUNDS.KEY) and not WOUNDS.valid(p[WOUNDS.KEY]): return false
 	if p.has(ILLNESS.KEY) and not ILLNESS.valid(p[ILLNESS.KEY]): return false
 	for key in ["hp","iron","wood","food","xp","score","level","ammo","clip","legend_clip","stone","last_shot","reload_at","reload_duration","evolution_stage"]:
@@ -154,17 +157,20 @@ static func valid_record(record: Variant) -> bool:
 		if item.size()>=8 and not number(item[6]): return false
 		if item.size()>8 and (not item[8] is int or int(item[8])<0 or int(item[8])>3): return false
 		if item.size()>9 and (not number(item[9]) or float(item[9])<0.0 or float(item[9])>=1.0): return false
+		if item[0]=="furnace" and item.size()>5 and str(item[5]).begins_with("liquid_"):
+			if item[5] not in ["liquid_iron","liquid_steel","liquid_copper"] or int(item[4])<1 or int(item[4])>12 or float(item[3])<0 or float(item[3])>16: return false
 		if item[0]=="water_station" and not WATER_STATION.valid_saved(item): return false
 		if item[0]=="sprinkler":
 			for key in item[2]:
 				if key!="water" or not item[2][key] is int or item[2][key]<0 or item[2][key]>WATER_NETWORK.SPRINKLER_CAPACITY: return false
 			if item.size()>=5 and (float(item[3])<0.0 or float(item[3])>WATER_NETWORK.WATER_SECONDS): return false
-		if item[0] in ["trough_feed","trough_water","rain_collector","water_tank"]:
+		if item[0] in ["trough_feed","trough_water","rain_collector","water_tank","pump","shower"]:
 			var total: int=0
 			for key in item[2]:
 				if (key not in ["greens","carrot","tomato"] if item[0]=="trough_feed" else key!="water") or not item[2][key] is int or int(item[2][key])<0: return false
 				total+=int(item[2][key])
 			if total>(WATER_NETWORK.TANK_CAPACITY if item[0]=="water_tank" else (36 if item[0]=="rain_collector" else 12)): return false
+	if not preload("res://game/power.gd").valid_grid(furniture.get("grid",[]),furniture.get("pieces",[])): return false
 	if furniture.has("water_links") and not WATER_NETWORK.valid_links(furniture.water_links,furniture.get("pieces",[])): return false
 	var homestead: Dictionary=record.get("homestead",{})
 	if not homestead.get("pens",[]) is Array: return false

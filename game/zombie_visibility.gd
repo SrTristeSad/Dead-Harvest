@@ -38,19 +38,23 @@ static func furniture_exposure(target: Vector3,pieces: Array,space: PhysicsDirec
 	for item in pieces:
 		if not item is Dictionary: continue
 		var kind: String=str(item.get("kind",""))
-		if kind not in ["lamp","torch"]: continue
+		if kind not in ["lamp","torch","floodlight"]: continue
 		var at: Vector3=item.get("at",Vector3.INF)
 		if not at.is_finite(): continue
-		var radius: float=LAMP_RADIUS if kind=="lamp" else TORCH.LIGHT_RANGE
+		var radius: float=16.0 if kind=="floodlight" else (LAMP_RADIUS if kind=="lamp" else TORCH.LIGHT_RANGE)
 		var origin: Vector3=at+Vector3.UP*(2.08 if kind=="lamp" else 1.20)
 		# Only nearby sources can affect the target. Prefer the strongest
 		# unobstructed source rather than stacking arbitrarily many lamps.
 		var strength: float=light_strength(origin.distance_to(target),radius)
 		if strength<=exposure: continue
-		if kind=="lamp" and not POWER.is_powered(item,pieces): continue
+		if kind!="torch" and not POWER.is_powered(item,pieces): continue
 		if kind=="torch" and not TORCH.burning(item): continue
 		var node: Variant=item.get("node")
 		if not is_instance_valid(node) or node.is_queued_for_deletion(): continue
+		if kind=="floodlight":
+			var light=node.get_node_or_null("ElectricLight")
+			if not is_instance_valid(light) or (-light.global_basis.z).dot(light.global_position.direction_to(target))<cos(deg_to_rad(light.spot_angle)): continue
+			origin=light.global_position
 		var excluded: Array[RID]=[]
 		var body: Variant=item.get("body")
 		if is_instance_valid(body) and body is CollisionObject3D: excluded.append(body.get_rid())

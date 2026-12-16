@@ -7,6 +7,14 @@ const TOOL_PARTS = preload("res://game/tool_parts.gd")
 const TOOL_VISUAL = preload("res://game/tool_visual.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const COLORS := {
+	"gear":Color("8c978f"),
+	"plate":Color("a3a8ac"),
+	"wire":Color("cb773d"),
+	"furniture_pump":Color("488091"),
+	"furniture_shower":Color("86afbe"),
+	"furniture_switch":Color("8a9951"),
+	"furniture_floodlight":Color("e6ca86"),
+
 	"scrap_iron":Color("787879"),
 	"scrap_steel":Color("53646a"),
 	"scrap_copper":Color("b37049"),
@@ -67,6 +75,21 @@ func configure(kind: String,consuming: bool=false) -> void:
 	if not COLORS.has(kind): return
 	if PACK_ART.held(self,kind,consuming): return
 	var tint: Color=COLORS[kind]
+	if kind=="wire":
+		for x in [-0.055,-0.02,0.015,0.05]:
+			cylinder(Vector3(x,0,-0.05),0.086,0.032,tint).rotation.z=PI/2
+		block(Vector3(0,0,-0.05),Vector3(0.03,0.19,0.18),Color("303330"))
+		return
+	if kind=="gear":
+		cylinder(Vector3(0,0,-0.05),0.093,0.036,tint)
+		for i in 10:
+			var r:=i*TAU/10.0
+			block(Vector3(0,0,-0.05)+Vector3.RIGHT.rotated(Vector3.UP,r)*0.10,Vector3(0.04,0.036,0.028),tint).rotation.y=r
+		cylinder(Vector3(0,0,-0.05),0.032,0.044,Color("333638"))
+		return
+	if kind=="plate":
+		for y in [-0.022,0.0,0.022]: block(Vector3(0,y,-0.065),Vector3(0.21,0.018,0.15),tint)
+		return
 	if kind.begins_with("scrap_"):
 		for i in range(4):
 			var shard:=block(Vector3(0,-0.05+i*0.027,-0.045),Vector3(0.18-0.013*i,0.031,0.093),tint.lightened(0.055*i))

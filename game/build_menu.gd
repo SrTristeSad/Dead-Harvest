@@ -54,8 +54,9 @@ func setup(w) -> void:
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
-	for mode in [TOOLS.EDIT,TOOLS.MOVE,TOOLS.REMOVE]:
+	for mode in [TOOLS.WIRES,TOOLS.PIPES,TOOLS.EDIT,TOOLS.MOVE,TOOLS.REMOVE]:
 		var tool:=Button.new()
+		tool.add_theme_font_size_override("font_size",14)
 		tool.text=mode
 		tool.pressed.connect(choose_tool.bind(mode))
 		if mode==TOOLS.REMOVE: tool.add_theme_color_override("font_color",Color("ffad8a"))

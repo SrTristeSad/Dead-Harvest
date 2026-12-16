@@ -9,7 +9,8 @@ const FURNITURE=preload("res://game/furniture.gd")
 const USES:={
 	"table":"Guardar até 40 itens", "chair":"Descansar e recuperar vida", "sofa":"Descansar e recuperar vida",
 	"bed":"Dormir e renascer", "chest":"Guardar até 240 itens", "shelf":"Guardar até 120 itens",
-	"bench":"Fabricar na grade 3 × 3", "furnace":"Fundir materiais", "recycler":"Processar sucata",
+	"bench":"Fabricar na grade 3 × 3", "furnace":"Fundir materiais", "recycler":"Moldar metal líquido",
+	"pump":"Captar água na margem", "shower":"Tomar banho", "switch":"Controlar um circuito", "floodlight":"Iluminar à distância",
 	"generator":"Gerar energia com carvão", "lamp":"Iluminar com energia", "torch":"Iluminar com madeira",
 	"rain_collector":"Captar chuva", "water_tank":"Armazenar água", "water_station":"Tratar água",
 	"sprinkler":"Irrigar plantações", "trough_feed":"Alimentar animais", "trough_water":"Dar água aos animais"

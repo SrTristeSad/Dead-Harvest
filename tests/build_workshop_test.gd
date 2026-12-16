@@ -48,7 +48,7 @@ func run() -> void:
 	menu.groups[1].pressed.emit()
 	check(menu.piece_buttons[B.DOOR].visible and not menu.piece_buttons[B.STAIRS].visible,"wall page")
 	menu.catalog.tabs[1].pressed.emit()
-	check(menu.catalog.entries.size()==18 and menu.catalog.tabs.size()==2,"paid furniture only")
+	check(menu.catalog.entries.size()==22 and menu.catalog.tabs.size()==2,"paid furniture only")
 	menu.catalog.select_page(4)
 	check(menu.catalog.page==1,"no free resource page")
 	for entry in menu.catalog.entries:

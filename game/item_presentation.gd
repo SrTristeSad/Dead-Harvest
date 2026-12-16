@@ -3,9 +3,17 @@ extends RefCounted
 const LOOT=preload("res://game/loot.gd")
 const PROTECTION=preload("res://game/protection.gd")
 const RESOURCE_CARDS := [
+	["gear","Engrenagem","tool"],
+	["plate","Placa de ferro","metal"],
+	["wire","Fio elétrico","pipe_kit"],
+	["furniture_pump","Bomba de água","water_station"],
+	["furniture_shower","Chuveiro","water"],
+	["furniture_switch","Interruptor","light"],
+	["furniture_floodlight","Refletor","light"],
+
 	["scrap_iron","Sucata de ferro","metal"],
 	["scrap_steel","Sucata de aço","metal"],
-	["scrap_copper","Fios de cobre","metal"],
+	["scrap_copper","Sucata de cobre","metal"],
 	["scrap_glass","Cacos de vidro","glass"],
 	["scrap_wood","Restos de madeira","wood"],
 	["scrap_cloth","Retalhos","cloth"],

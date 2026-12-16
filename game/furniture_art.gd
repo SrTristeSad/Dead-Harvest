@@ -2,6 +2,8 @@ extends RefCounted
 ## Reusable low-poly furniture geometry. Sizes are in world meters.
 ## No collision, gameplay, or state is owned here.
 const SIZES := {
+	"pump":Vector3(1.12,0.97,0.76),"shower":Vector3(1.12,2.23,1.12),
+	"switch":Vector3(0.36,1.20,0.30),"floodlight":Vector3(0.78,2.10,0.58),
 	"recycler":Vector3(1.25,1.25,0.9),
 	"bench":Vector3(1.4,1.0,0.8),"chest":Vector3(1.1,0.65,0.8),
 	"bed":Vector3(0.95,0.48,1.8),"furnace":Vector3(1.1,1.2,1.1),
@@ -72,6 +74,30 @@ static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3
 		return
 	var parts: Array=[]
 	match kind:
+		"pump":
+			parts.append([Vector3(0,0.08,0),Vector3(1.12,0.16,0.76),DARK])
+			parts.append([Vector3(-0.21,0.42,0),Vector3(0.58,0.54,0.58),Color("397b89"),true])
+			for y in [0.23,0.35,0.47,0.59]:
+				parts.append([Vector3(-0.21,y,0),Vector3(0.67,0.04,0.67),METAL,true])
+			parts.append([Vector3(0.30,0.43,0),Vector3(0.42,0.55,0.55),Color("bb8537")])
+			parts.append([Vector3(0.30,0.78,0),Vector3(0.18,0.36,0.18),METAL,true])
+			parts.append([Vector3(0.30,0.87,0.16),Vector3(0.20,0.18,0.42),METAL])
+		"shower":
+			parts.append([Vector3(0,0.05,0),Vector3(1.12,0.10,1.12),METAL])
+			for i in 8: parts.append([Vector3(i*0.13-0.455,0.12,0),Vector3(0.119,0.045,1.04),WOOD])
+			parts.append([Vector3(0,1.13,0.48),Vector3(0.09,2.13,0.09),Color("adbfc0"),true])
+			parts.append([Vector3(0,2.15,0.24),Vector3(0.09,0.09,0.55),METAL])
+			parts.append([Vector3(0,2.07,0),Vector3(0.37,0.11,0.37),Color("8aaeb4"),true])
+			parts.append([Vector3(0,1.12,0.4),Vector3(0.38,0.10,0.12),METAL])
+			for x in [-0.13,0.13]: parts.append([Vector3(x,1.13,0.32),Vector3(0.10,0.10,0.07),Color("4299dc") if x>0 else Color("c55b41")])
+		"switch","floodlight":
+			var bright:=kind=="floodlight"
+			var h:=1.83 if bright else 1.03
+			parts.append([Vector3(0,0.055,0),SIZES[kind]*Vector3(1,0,1)+Vector3.UP*0.11,DARK])
+			parts.append([Vector3(0,h*0.5,0),Vector3(0.083,h,0.083),METAL,true])
+			parts.append([Vector3(0,h,0),Vector3(0.76,0.48,0.38) if bright else Vector3(0.31,0.34,0.18),Color("c18c41")])
+			parts.append([Vector3(0,h,-0.20 if bright else -0.11),Vector3(0.67,0.36,0.03) if bright else Vector3(0.13,0.22,0.065),Color("ddd7ae") if bright else DARK])
+			for x in [-0.11,0.11]: parts.append([Vector3(x,h+0.11,0.10),Vector3.ONE*0.036,METAL])
 		"recycler":
 			var ochre:=Color("c1843c")
 			parts.append([Vector3(0,0.12,0),Vector3(1.22,0.24,0.86),DARK])

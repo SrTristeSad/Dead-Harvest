@@ -489,7 +489,7 @@ func collect_smelting(id: String, station: Dictionary) -> bool:
 	var amount := int(station.get("smelt_output",0))
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or amount<=0: return false
 	var key: String=str(station.get("smelt_kind","iron"))
-	if key not in ["iron","steel","copper"]: key="iron"
+	if key not in ["iron","steel","copper"]: return false
 	if CARRY.space_for(p,key)<amount: return false
 	station.smelt_output=0
 	p[key]=int(p.get(key,0))+amount

@@ -195,7 +195,7 @@ func refresh_objectives() -> void:
 	for item in furniture.pieces:
 		if not is_instance_valid(item.get("node")): continue
 		facilities.append(str(item.kind))
-		if item.kind=="lamp" and POWER.is_powered(item,furniture.pieces): powered=true
+		if item.kind in ["lamp","floodlight"] and POWER.is_powered(item,furniture.pieces): powered=true
 	objective_progress=objectives.values(state,facilities,harvested,recovered_sites.size(),powered)
 	var result: Dictionary=objectives.evaluate(objective_progress)
 	var structure: Array=[]
@@ -658,6 +658,7 @@ func on_death() -> void:
 	hunger=80.0
 	thirst=80.0
 	world.rules.players.get("local",{}).erase(ILLNESS.KEY)
+	for key in ["hygiene","dirty_time","contaminated"]: world.rules.players.get("local",{}).erase(key)
 
 func tick(dt: float) -> void:
 	if market_open and active_shop=="sleep":
@@ -723,6 +724,11 @@ func tick(dt: float) -> void:
 		var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
 		hunger=maxf(0.0,hunger-dt*0.045*consumption)
 		thirst=maxf(0.0,thirst-dt*0.075*consumption)
+		var body: Dictionary=world.rules.living("local")
+		if preload("res://game/hygiene.gd").advance(body,dt): world.message("Contaminação • Sede e fome aumentam por 90 s")
+		if body.get("contaminated",0)>0:
+			hunger=maxf(0.0,hunger-dt*0.08)
+			thirst=maxf(0.0,thirst-dt*0.14)
 		var illness_drain: Vector2=ILLNESS.advance(world.rules.living("local"),dt)
 		hunger=maxf(0.0,hunger-illness_drain.x)
 		thirst=maxf(0.0,thirst-illness_drain.y)

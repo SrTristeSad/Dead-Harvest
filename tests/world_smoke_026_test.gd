@@ -585,7 +585,15 @@ func run() -> void:
 	check(world.salvage_vehicle("local",test_car).hit and test_car not in world.cars,"final strike removes vehicle")
 	check(int(player_state.iron)==before_salvage_iron and int(player_state.get("scrap_iron",0))==12,"car pays unprocessed scrap")
 	var recycled: Dictionary=world.survival.furniture.RECYCLING.process_batch(world,player_state,world.player.position)
-	check(recycled.hit,"scrap converted at recycler")
+	check(recycled.hit and int(player_state.iron)==before_salvage_iron,"separation leaves metals untouched")
+	var furnace_fixture: Dictionary={"kind":"furnace","at":world.player.position,"node":world.player,"smelt_left":0.0,"smelt_output":0}
+	var mold_fixture: Dictionary={"kind":"recycler","at":world.player.position}
+	player_state.wood+=6
+	for metal in ["iron","steel","copper"]:
+		world.survival.furniture.RECYCLING.start(player_state,furnace_fixture,metal)
+		furnace_fixture.smelt_left=0.0
+		for unit in furnace_fixture.smelt_output:
+			world.survival.furniture.RECYCLING.cast(player_state,mold_fixture,[furnace_fixture],metal)
 	check(int(player_state.iron)==before_salvage_iron+12 and int(player_state.steel)==before_salvage_steel+2 and int(player_state.copper)==before_salvage_copper+1,"finite salvage awards exact metals")
 	var recovered_glass: int=int(player_state.glass)-before_glass
 	for drop in world.loot_crates:

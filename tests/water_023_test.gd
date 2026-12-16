@@ -11,8 +11,9 @@ func run() -> void:
 	var terrain := TERRAIN.new()
 	var copy := TERRAIN.new()
 	for seed_value in [12345,54321,971,0]:
-		terrain.generate(seed_value)
-		copy.generate(seed_value)
+		# Keep the original shallow-basin checks for legacy maps.
+		terrain.generate(seed_value,false,false)
+		copy.generate(seed_value,false,false)
 		check(terrain.heights==copy.heights,"same seed shares river and lake")
 		check(terrain.flat_area(Rect2(-6,-6,12,12)),"central spawn remains flat")
 		check(terrain.dry_area(Vector2.ZERO,6),"central spawn dry")
@@ -29,5 +30,13 @@ func run() -> void:
 		check(is_equal_approx(terrain.movement_factor(Vector3(0,0.9,0),0.9),1.0),"dry land full speed")
 		for z in range(-118,119,4):
 			check(terrain.water_depth(terrain.river_x(z),z)>0.40,"continuous river")
+		# Current maps deepen the interior. Measure clearance from the surface.
+		copy.generate(seed_value)
+		check(copy.water_depth(lake.x,lake.y)>copy.SWIM_DEPTH,"modern lake supports swimming")
+		var above:=Vector3(lake.x,copy.WATER_Y+2.0,lake.y)
+		check(is_equal_approx(copy.movement_factor(above,0.9),1.0),"above modern lake")
+		for x in range(-110,111):
+			var bank:=Vector2(x,0)
+			check(terrain.dry_area(bank,0.6)==copy.dry_area(bank,0.6),"pump bank preserved")
 	print("Water 0.23 failures: ",failures)
 	quit(1 if failures else 0)

@@ -65,7 +65,7 @@ func run() -> void:
 	check(w.notice.text.contains("Retire") and food.get_meta("loot").food==3,"partially looted fridge protected")
 	w.transfer_loot(food,"local")
 	w.refresh_interaction_hint()
-	check(w.interaction_hint.text.contains("F4") and w.interaction_hint.text.contains("3 Fios de cobre"),"empty fridge preview")
+	check(w.interaction_hint.text.contains("F4") and w.interaction_hint.text.contains("3 Sucata de cobre"),"empty fridge preview")
 	var bounds: Rect2=fridge.get_meta("fixture_bounds")
 	check(bounds in w.building_bounds,"fridge initially blocks navigation")
 	var receipt: Dictionary=w.local_interaction_target().hit

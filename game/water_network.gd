@@ -13,13 +13,14 @@ const TANK_COST := {"wood":8,"iron":12,"stone":8}
 static func capacity(kind: String) -> int:
 	match kind:
 		"water_station": return STATION.RAW_CAPACITY
+		"shower": return 12
 		"sprinkler": return SPRINKLER_CAPACITY
 		"trough_water": return 12
 		"water_tank": return TANK_CAPACITY
 	return 0
 
 static func source_kind(kind: String) -> bool:
-	return kind in ["rain_collector","water_tank"]
+	return kind in ["rain_collector","water_tank","pump"]
 
 static func can_connect(source: Dictionary,target: Dictionary) -> bool:
 	if source.is_empty() or target.is_empty(): return false
@@ -39,15 +40,15 @@ static func craft_kit(pack: Dictionary,drop: Callable=Callable()) -> String:
 	CARRY.try_change(pack,cost)
 	return "Kit de tubulação fabricado | no chão"
 
-static func connect_pipe(pack: Dictionary,source: Dictionary,target: Dictionary,clear_path: Callable=Callable()) -> String:
+static func connect_pipe(pack: Dictionary,source: Dictionary,target: Dictionary,clear_path: Callable=Callable(),creative: bool=false) -> String:
 	if not pack.get("alive",false): return "Jogador indisponível"
 	if not can_connect(source,target): return "Conexão incompatível ou acima de 6 m"
 	if target.has("pipe_source"): return "Desconecte a tubulação existente primeiro"
 	if clear_path.is_valid() and not bool(clear_path.call(source,target)): return "Há um obstáculo entre os equipamentos"
-	if not CARRY.try_change(pack,{"pipe_kit":-1}): return "Precisa de 1 kit de tubulação"
+	if not creative and not CARRY.try_change(pack,{"pipe_kit":-1}): return "Precisa de 1 kit de tubulação"
 	target.pipe_source=source.at
 	target.pipe_open=true
-	target.pipe_paid=true
+	target.pipe_paid=not creative
 	return "Tubulação instalada | válvula aberta"
 
 static func disconnect_pipe(pack: Dictionary,target: Dictionary,drop: Callable=Callable()) -> bool:
@@ -85,7 +86,7 @@ static func advance_sprinklers(pieces: Array,dt: float) -> void:
 		if item.get("kind","")!="sprinkler": continue
 		item.irrigating_time=0.0
 		if dt<=0.0 or not item.get("enabled",true): continue
-		var powered: float=minf(dt,POWER.available_time(item.at,pieces))
+		var powered: float=minf(dt,POWER.supply(item,pieces))
 		var credit: float=clampf(float(item.get("smelt_left",0.0)),0.0,WATER_SECONDS)
 		var portions: int=maxi(0,int(item.stock.get("water",0)))
 		var used: float=minf(powered,credit+float(portions)*WATER_SECONDS)

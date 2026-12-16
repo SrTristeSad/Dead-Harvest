@@ -132,8 +132,9 @@ func dismantle(world,hit: Dictionary) -> String:
 	drop_at.y=world.terrain.surface_height_at(drop_at.x,drop_at.z)+0.08
 	var payout: Dictionary=world.grant_salvage(world.rules.living("local"),reward(body),drop_at)
 	if not payout.hit: return payout.message
+	if not world.creative_mode: preload("res://game/hygiene.gd").soil(world.rules.living("local"),3.0)
 	world.interaction_highlight.clear()
 	retire(world,key)
 	world.structure_sound("break",at)
 	world.refresh()
-	return "Desmontagem concluída • Leve à recicladora • "+str(payout.message)
+	return "Desmontagem concluída • Leve à fornalha • "+str(payout.message)

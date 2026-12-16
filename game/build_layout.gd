@@ -254,7 +254,7 @@ static func dismantle_yield(kind: int,material: int,hp: int) -> Dictionary:
 	return result
 
 static func resource_text(items: Dictionary) -> String:
-	var labels: Dictionary={"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre","cloth":"tecido","glass":"vidro","steel":"aço","hide":"couro","part_plank":"tábua" if items.get("part_plank")==1 else "tábuas"}
+	var labels: Dictionary={"gear":"engrenagem","plate":"placa","wire":"fio","wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre","cloth":"tecido","glass":"vidro","steel":"aço","hide":"couro","part_plank":"tábua" if items.get("part_plank")==1 else "tábuas"}
 	var parts := PackedStringArray()
 	for key in items:
 		if int(items[key])>0: parts.append("%d %s" % [items[key],labels.get(key,key)])

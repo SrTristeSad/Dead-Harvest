@@ -11,7 +11,7 @@ const WORKBENCH_TIMING = preload("res://game/workbench_timing.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const MEDICAL = preload("res://game/medical.gd")
 const WATER_NETWORK = preload("res://game/water_network.gd")
-const LABELS := {"water":"Água não tratada","clean_water":"Água potável","wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
+const LABELS := {"gear":"Engrenagem","plate":"Placa de ferro","wire":"Fio elétrico","furniture_pump":"Bomba de água","furniture_shower":"Chuveiro","furniture_switch":"Interruptor","furniture_floodlight":"Refletor","water":"Água não tratada","clean_water":"Água potável","wood":"Madeira","stone":"Pedra","iron":"Ferro","steel":"Aço","copper":"Cobre","greens":"Hortaliças","carrot":"Cenoura","tomato":"Tomate","fish":"Peixe","eggs":"Ovos","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico"}
 const CATEGORIES := [["base","Base e mochila"],["tools","Ferramentas"],["weapons","Armas"],["armor","Proteção"],["food","Alimentação e saúde"],["parts","Componentes"]]
 var survival
 var recipes: Array[Dictionary]=[]
@@ -66,6 +66,9 @@ static func catalogue() -> Array[Dictionary]:
 		row("place_water_tank","Reservatório de água","water_tank","base",FURNITURE.recipe_cost("water_tank")),
 		row("pipe_kit","Kit de tubulação","pipe_kit","base",WATER_NETWORK.KIT_COST)
 	]
+	for kind in FURNITURE.UTILITY_COSTS:
+		var icon: String="water" if kind in ["pump","shower"] else "light"
+		result.append(row("place_"+kind,FURNITURE.LABELS["furniture_"+kind],icon,"base",FURNITURE.recipe_cost(kind)))
 	for kind in FURNITURE.DECOR_COSTS:
 		result.append(row("place_"+str(kind),str(FURNITURE.LABELS["furniture_"+kind]),"furniture_"+str(kind),"base",FURNITURE.recipe_cost(kind)))
 	for key in RULES.GEAR:
@@ -349,7 +352,11 @@ func refresh() -> void:
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
 	if selected=="place_sprinkler": lines.append("Exige energia e água. Uma porção irriga por 20 s. Conecte um kit de tubulação.")
 	if selected=="pipe_kit": lines.append("Equipe. Clique na origem e depois no destino, até 6 m. Ctrl + botão direito no destino controla a válvula.")
-	if selected=="place_recycler": lines.append("Transforma sucata de carros e casas em materiais e peças. Instale e use o botão direito.")
+	if selected=="place_furnace": lines.append("Funde até 12 sucatas de um metal com 2 madeiras. Separe vidro, tecido e peças no mesmo painel.")
+	if selected=="place_pump": lines.append("Instale na margem a até 6 m da água. Conecte energia e canos no menu B.")
+	if selected=="place_shower": lines.append("Um banho consome 3 águas e restaura a higiene. Abasteça à mão ou por tubulação.")
+	if selected in ["place_switch","place_floodlight","place_lamp"]: lines.append("B → Fios liga o gerador aos aparelhos, diretamente ou por interruptor.")
+	if selected=="place_recycler": lines.append("Molda barras, engrenagens, placas e fios. Instale a até 5 m de uma fornalha.")
 	if selected=="place_water_tank": lines.append("Armazena 72 porções de água bruta. Recebe do coletor e abastece outras máquinas.")
 	if selected=="place_water_station": lines.append("Filtra e ferve 4 porções em 16 s. Usa 1 carvão, 1 tecido e 1 madeira por lote. Reserva: 24 porções.")
 	if selected=="place_rain_collector": lines.append("Armazena 36 porções de água não tratada. Instale ao ar livre para captar chuva.")

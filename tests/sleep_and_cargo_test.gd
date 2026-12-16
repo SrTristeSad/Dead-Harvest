@@ -116,12 +116,21 @@ func run() -> void:
 		world.free()
 		quit(1)
 		return
+	verify(not world.inventory.quick.visible and not world.starter_panel.visible and not world.interaction_panel.visible,"no on-foot overlays on entry")
+	verify(world.notice.offset_bottom<=-230.0,"notice clears dashboard")
+	for mode in range(player.DRIVE_CAMERA_NAMES.size()):
+		player.drive_camera_mode=mode
+		world.refresh()
+		world.inventory.update_view()
+		verify(world.survival_hud.last_view.vehicle.mode==mode and not world.inventory.quick.visible,"dashboard alone in camera mode "+str(mode))
 	car.set_meta("cargo",{"glass":3})
 	player.drive_speed=3.0
 	press(world,KEY_E)
 	verify(not sim.market_open and not storage.cabin_storage,"no moving access")
 	player.drive_speed=0
 	press(world,KEY_E)
+	world.refresh()
+	verify(not world.inventory.quick.visible and not world.survival_hud.visible,"trunk hides dashboard and hotbar")
 	verify(sim.active_shop=="vehicle_storage" and storage.cabin_storage and storage.selected_car==car,"E opens own stationary cargo")
 	verify(not is_instance_valid(storage.repair_component_button) and not is_instance_valid(storage.module_status) and not is_instance_valid(storage.refuel_button),"no cabin maintenance controls")
 	state.backpack=true
@@ -135,6 +144,8 @@ func run() -> void:
 	verify(car.get_meta("fuel")==old_fuel and state.fuel==1,"stale maintenance request blocked")
 	press(world,KEY_E)
 	verify(not sim.market_open and not storage.cabin_storage,"E closes trunk")
+	world.refresh()
+	verify(world.survival_hud.visible and not world.inventory.quick.visible,"only dashboard restored after trunk")
 	press(world,KEY_E)
 	car.set_meta("speed",1.0)
 	sim.tick(0.01)
@@ -145,6 +156,7 @@ func run() -> void:
 	verify(not sim.market_open,"cannot open another driver's vehicle")
 	car.set_meta("driver","local")
 	world.release_vehicle(player,false)
+	verify(world.inventory.quick.visible and world.survival_hud.last_view.vehicle.is_empty() and world.notice.offset_bottom==-128,"on-foot HUD restored on exit")
 	player.global_position=bed.node.global_position+Vector3(0,0.95,1.3)
 	verify(sim.begin_rest(bed,2),"sleep before teardown")
 	world.free()

@@ -24,6 +24,11 @@ var nickname: LineEdit
 var port_field: SpinBox
 var buttons: Array[Button] = []
 var quality_option: OptionButton
+var mode_picker: OptionButton
+var resume_button: Button
+var new_button: Button
+var description: Label
+var confirm: ConfirmationDialog
 var replicas: Dictionary = {}
 var my_server_id := ""
 var last_local_hp := 100
@@ -72,7 +77,7 @@ func menu() -> void:
 	panel.add_theme_constant_override("separation",12)
 	frame.add_child(panel)
 	var kicker := Label.new()
-	kicker.text="SOBREVIVÊNCIA  /  OFFLINE"
+	kicker.text="MODO DE JOGO  /  OFFLINE"
 	kicker.add_theme_font_size_override("font_size",14)
 	kicker.add_theme_color_override("font_color",UI.ACCENT)
 	panel.add_child(kicker)
@@ -80,10 +85,15 @@ func menu() -> void:
 	title.text="DEAD HARVEST"
 	title.add_theme_font_size_override("font_size",42)
 	panel.add_child(title)
-	var desc:=Label.new()
-	desc.text="Explore. Construa. Sobreviva.\n"+str(ProjectSettings.get_setting("application/config/name","Dead Harvest"))
-	desc.add_theme_color_override("font_color",UI.MUTED)
-	panel.add_child(desc)
+	mode_picker=OptionButton.new()
+	mode_picker.add_item("Sobrevivência")
+	mode_picker.add_item("Criativo")
+	mode_picker.item_selected.connect(select_mode)
+	panel.add_child(mode_picker)
+	description=Label.new()
+	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	description.add_theme_color_override("font_color",UI.MUTED)
+	panel.add_child(description)
 	panel.add_child(HSeparator.new())
 	var quality := OptionButton.new()
 	quality_option=quality
@@ -95,44 +105,52 @@ func menu() -> void:
 	settings_button.text="Configurações"
 	settings_button.pressed.connect(world.open_settings)
 	panel.add_child(settings_button)
-	var button:=Button.new()
-	button.text="Novo mundo"
-	button.custom_minimum_size.y=44
-	panel.add_child(button)
-	var slot: Dictionary=SAVE_STORE.inspect()
-	var confirm := ConfirmationDialog.new()
+	confirm=ConfirmationDialog.new()
 	lobby.add_child(confirm)
-	confirm.title="Novo mundo"
-	confirm.dialog_text="A partida atual será substituída no próximo salvamento. Criar um novo mundo?"
-	confirm.confirmed.connect(func():
-		world.resume_requested=false
-		start("solo"))
-	button.pressed.connect(func():
-		if int(SAVE_STORE.inspect().present)>0: confirm.popup_centered()
-		else:
-			world.resume_requested=false
-			start("solo"))
-	var resume:=Button.new()
-	resume.text="Continuar mundo salvo"
-	resume.custom_minimum_size.y=44
-	resume.disabled=slot.best.is_empty()
-	if not slot.best.is_empty() and slot.best.path!=SAVE_STORE.SAVE: resume.text="Recuperar mundo salvo"
-	resume.pressed.connect(func():
-		world.resume_requested=true
-		start("solo"))
-	panel.add_child(resume)
+	confirm.confirmed.connect(launch.bind(false))
+	new_button=Button.new()
+	new_button.custom_minimum_size.y=44
+	panel.add_child(new_button)
+	new_button.pressed.connect(func():
+		if SAVE_STORE.inspect(SAVE_STORE.paths(world.creative_mode)).present>0: confirm.popup_centered()
+		else: launch(false))
+	resume_button=Button.new()
+	resume_button.custom_minimum_size.y=44
+	resume_button.pressed.connect(launch.bind(true))
+	panel.add_child(resume_button)
 	var quit_button:=Button.new()
 	quit_button.text="Sair"
 	panel.add_child(quit_button)
 	quit_button.pressed.connect(func(): get_tree().quit())
 	status=Label.new()
-	status.text="F5 salva | F10 salva e retorna ao menu. Novo mundo substitui o slot quando salvo."
-	if int(slot.present)>0 and slot.best.is_empty(): status.text="Nenhum salvamento válido. Os arquivos existentes não foram alterados."
-	elif not slot.best.is_empty() and slot.best.path!=SAVE_STORE.SAVE: status.text="Cópia válida encontrada. Recuperar mundo salvo mantém a partida existente."
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size",13)
 	status.add_theme_color_override("font_color",UI.MUTED)
 	panel.add_child(status)
+	select_mode(0)
+
+func select_mode(index: int) -> void:
+	if world.started: return
+	world.creative_mode=index==1
+	var title: String=mode_picker.get_item_text(index)
+	var paths:=SAVE_STORE.paths(world.creative_mode)
+	var slot:=SAVE_STORE.inspect(paths)
+	description.text="Construa e pegue itens pelo B. Sem dano, fome ou sede. O mundo criativo é salvo à parte." if world.creative_mode else "Explore, construa e sobreviva. Cada modo tem seu próprio mundo."
+	new_button.text="Novo mundo • "+title
+	confirm.title=new_button.text
+	confirm.dialog_text="O próximo salvamento substituirá apenas a partida de "+title+". Criar um novo mundo?"
+	resume_button.disabled=slot.best.is_empty()
+	resume_button.text="Continuar • "+title
+	status.text="F5 salva  •  F10 salva e volta ao menu"
+	if slot.present>0 and slot.best.is_empty():
+		status.text="Nenhum salvamento válido neste modo. Os arquivos existentes foram preservados."
+	elif not slot.best.is_empty() and slot.best.path!=paths[0]:
+		resume_button.text="Recuperar • "+title
+		status.text="Cópia válida encontrada para este modo."
+
+func launch(resume: bool) -> void:
+	world.resume_requested=resume
+	start("solo")
 
 func clean_name(value: String) -> String:
 	var s:=value.strip_edges().replace("\n", " ").replace("\r", " ").replace("\t", " ").left(20)

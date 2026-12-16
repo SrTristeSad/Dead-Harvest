@@ -1,5 +1,5 @@
 extends RefCounted
-## Residential ruins for exploration layout 7. No player-built furniture or extra save state.
+## Residential ruins for exploration layout 7. Furniture slots also identify saved salvage.
 const FINISH = preload("res://game/site_finish.gd")
 const INTERIORS = preload("res://game/site_interiors.gd")
 const IDS := [9,10]
@@ -30,23 +30,27 @@ static func wall_parts() -> Array[Dictionary]:
 		result.append(wall(Vector3(side*2.5,2.4,3.8),Vector3(1.7,0.8,THICK),false))
 	return result
 
+static func with_object(item: Dictionary,asset: String) -> Dictionary:
+	item.loose=asset
+	return item
+
 static func furniture(site_id: int) -> Array[Dictionary]:
 	match site_id:
 		9:
 			# Living room / kitchen in front, bedroom and desk in back.
 			return [
 				INTERIORS.entry("loungeSofa.glb",-2.65,2.35,Vector3(1.9,0.85,0.9)),
-				INTERIORS.entry("tableCoffee.glb",-2.65,1.05,Vector3(1.0,0.5,0.65)),
+				with_object(INTERIORS.entry("tableCoffee.glb",-2.65,1.05,Vector3(1.0,0.5,0.65)),"Phone.fbx"),
 				INTERIORS.entry("kitchenCabinet.glb",2.65,2.55,Vector3(1.65,0.9,0.75),"Can_Closed.fbx"),
 				INTERIORS.entry("kitchenFridge.glb",2.8,1.05,Vector3(0.75,1.7,0.75)),
 				INTERIORS.entry("bedSingle.glb",-2.6,-2.1,Vector3(1.4,0.85,2.1)),
-				INTERIORS.entry("desk.glb",2.6,-2.7,Vector3(1.45,0.85,0.85),"Radio.fbx"),
+				with_object(INTERIORS.entry("desk.glb",2.6,-2.7,Vector3(1.45,0.85,0.85)),"Radio.fbx"),
 				INTERIORS.entry("bookcaseOpen.glb",2.7,-1.05,Vector3(0.85,1.65,0.65))
 			]
 		10:
 			# Farm family residence: dining area, kitchen and two beds.
 			return [
-				INTERIORS.entry("table.glb",-2.65,2.5,Vector3(1.65,0.75,0.9),"WaterBottle_1.fbx"),
+				with_object(INTERIORS.entry("table.glb",-2.65,2.5,Vector3(1.65,0.75,0.9)),"WaterBottle_1.fbx"),
 				INTERIORS.entry("chair.glb",-2.65,1.25,Vector3(0.65,0.95,0.65)),
 				INTERIORS.entry("kitchenCabinet.glb",2.65,2.55,Vector3(1.65,0.9,0.75)),
 				INTERIORS.entry("kitchenFridge.glb",2.8,1.05,Vector3(0.75,1.7,0.75)),

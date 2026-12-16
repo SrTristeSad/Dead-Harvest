@@ -2,6 +2,8 @@ extends CanvasLayer
 const BUILD = preload("res://game/build_layout.gd")
 const UI = preload("res://game/ui_identity.gd")
 const GUIDE = preload("res://game/build_placement.gd")
+const CREATIVE_CATALOG=preload("res://game/creative_catalog.gd")
+var catalog: CREATIVE_CATALOG
 var world
 var opened: bool=false
 var panel: Control
@@ -38,7 +40,7 @@ func setup(w) -> void:
 	var heading := HBoxContainer.new()
 	column.add_child(heading)
 	var title := Label.new()
-	title.text="CONSTRUÇÃO"
+	title.text="CRIATIVO" if world.creative_mode else "CONSTRUÇÃO"
 	title.add_theme_font_size_override("font_size",22)
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -47,8 +49,15 @@ func setup(w) -> void:
 	cancel.text="Sair (Esc)"
 	cancel.pressed.connect(close.bind(true))
 	heading.add_child(cancel)
+	var construction:=VBoxContainer.new()
+	construction.add_theme_constant_override("separation",7)
+	if world.creative_mode:
+		catalog=CREATIVE_CATALOG.new()
+		column.add_child(catalog)
+		catalog.setup(self,construction)
+	column.add_child(construction)
 	var materials := HBoxContainer.new()
-	column.add_child(materials)
+	construction.add_child(materials)
 	for i in range(BUILD.MATERIAL_NAMES.size()):
 		var button := Button.new()
 		button.text=BUILD.MATERIAL_NAMES[i]
@@ -59,7 +68,7 @@ func setup(w) -> void:
 		materials.add_child(button)
 		material_buttons.append(button)
 	var levels := HBoxContainer.new()
-	column.add_child(levels)
+	construction.add_child(levels)
 	for i in range(BUILD.MAX_LEVEL+1):
 		var button := Button.new()
 		button.text="Térreo" if i==0 else "Andar %d" % (i+1)
@@ -71,12 +80,12 @@ func setup(w) -> void:
 	balance=Label.new()
 	balance.add_theme_font_size_override("font_size",14)
 	balance.add_theme_color_override("font_color",UI.MUTED)
-	column.add_child(balance)
+	construction.add_child(balance)
 	var grid := GridContainer.new()
 	grid.columns=4
 	grid.add_theme_constant_override("h_separation",5)
 	grid.add_theme_constant_override("v_separation",5)
-	column.add_child(grid)
+	construction.add_child(grid)
 	for i in range(BUILD.NAMES.size()):
 		var button := Button.new()
 		button.custom_minimum_size=Vector2(158,54)
@@ -89,11 +98,11 @@ func setup(w) -> void:
 	auto_snap=CheckButton.new()
 	auto_snap.text="Encaixe automático nas bordas do piso"
 	auto_snap.button_pressed=true
-	column.add_child(auto_snap)
+	construction.add_child(auto_snap)
 	var tip := Label.new()
 	tip.text="Escolha a peça e mire • Clique esquerdo coloca • Botão direito troca peça • Q gira"
 	tip.add_theme_font_size_override("font_size",13)
-	column.add_child(tip)
+	construction.add_child(tip)
 	panel.hide()
 
 func open() -> void:
@@ -108,6 +117,7 @@ func open() -> void:
 	p.preview_tap=false
 	world.hide_build_preview()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	if is_instance_valid(catalog) and p.build_mode: catalog.select_page(0)
 	panel.show()
 	refresh()
 
@@ -133,6 +143,7 @@ func select_level(value: int) -> void:
 func refresh() -> void:
 	var state: Dictionary=world.rules.living("local")
 	balance.text="Disponível: %d madeira  •  %d pedra  •  %d ferro  •  %d cobre" % [int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
+	if world.creative_mode: balance.text="Construção livre • Sem custo de materiais"
 	for i in range(material_buttons.size()):
 		material_buttons[i].set_pressed_no_signal(i==material)
 	for i in range(level_buttons.size()):
@@ -140,13 +151,13 @@ func refresh() -> void:
 	for i in range(piece_buttons.size()):
 		var m: int=BUILD.normalize_material(i,material)
 		var button: Button=piece_buttons[i]
-		button.text="%s\n%s" % [BUILD.NAMES[i],BUILD.cost_text(i,m)]
-		button.tooltip_text=GUIDE.material_text(i,state,m)
+		button.text="%s\n%s" % [BUILD.NAMES[i],"Livre" if world.creative_mode else BUILD.cost_text(i,m)]
+		button.tooltip_text=BUILD.NAMES[i] if world.creative_mode else GUIDE.material_text(i,state,m)
 		button.disabled=not BUILD.valid(Vector2i.ZERO,i,0,floor_level) or m!=material
 		var enough: bool=true
 		var cost: Dictionary=BUILD.material_costs(i,m)
 		for key in cost:
-			if int(state.get(key,0))<int(cost[key]): enough=false
+			if not world.creative_mode and int(state.get(key,0))<int(cost[key]): enough=false
 		button.modulate=Color.WHITE if enough else Color("d1b19a")
 		if i==last_selection: button.add_theme_stylebox_override("normal",UI.panel_style(Color("4b4934"),UI.ACCENT,9.0))
 		else: button.remove_theme_stylebox_override("normal")

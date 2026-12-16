@@ -567,6 +567,8 @@ func _physics_process(dt: float) -> void:
 func update_aquatic(dt: float,driving: bool) -> void:
 	var submerged: bool=bool(world.rules.survival_mode) and not driving and AQUATIC.submerged(world.terrain,camera.global_position,aquatic.underwater)
 	var damage: int=aquatic.update_breath(submerged,dt)
+	if world.creative_mode:
+		aquatic.air=AQUATIC.MAX_AIR
 	if damage>0 and not world.rules.living("local").is_empty(): world.hurt_player(damage,"",false)
 	world.update_underwater_view(aquatic.underwater)
 	if not swimming or driving:

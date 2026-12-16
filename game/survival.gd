@@ -711,13 +711,17 @@ func tick(dt: float) -> void:
 	if trap_clock>=0.15:
 		trap_clock=0.0
 		check_traps()
-	var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
-	hunger=maxf(0.0,hunger-dt*0.045*consumption)
-	thirst=maxf(0.0,thirst-dt*0.075*consumption)
-	var illness_drain: Vector2=ILLNESS.advance(world.rules.living("local"),dt)
-	hunger=maxf(0.0,hunger-illness_drain.x)
-	thirst=maxf(0.0,thirst-illness_drain.y)
-	tick_wounds(dt)
+	if world.creative_mode:
+		hunger=100.0
+		thirst=100.0
+	else:
+		var consumption: float=1.0-0.1*world.rules.skill_rank("local","survival")
+		hunger=maxf(0.0,hunger-dt*0.045*consumption)
+		thirst=maxf(0.0,thirst-dt*0.075*consumption)
+		var illness_drain: Vector2=ILLNESS.advance(world.rules.living("local"),dt)
+		hunger=maxf(0.0,hunger-illness_drain.x)
+		thirst=maxf(0.0,thirst-illness_drain.y)
+		tick_wounds(dt)
 	tick_medical(dt)
 	tick_rest(dt)
 	damage_clock+=dt
@@ -791,7 +795,7 @@ func tick_electric_fences(dt: float) -> void:
 				break
 
 func read_save() -> Dictionary:
-	var best: Dictionary=SAVE_STORE.inspect().best
+	var best: Dictionary=SAVE_STORE.inspect(SAVE_STORE.paths(world.creative_mode)).best
 	return best.get("record",{})
 
 func save_world(notify: bool=true) -> bool:
@@ -822,6 +826,8 @@ func save_world(notify: bool=true) -> bool:
 	var trap_records: Array=[]
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
 	var record := {"version":21,"resource_layout":world.resource_layout,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"starter_guide":starter_guide.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"site_doors":settlement.door_record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"air":world.player.aquatic.air,"harvested":harvested,"last_night":last_night}
+	record.creative=world.creative_mode
+	record.house_salvage=settlement.salvage.removed.duplicate()
 	record.site_notes=settlement.read_notes.duplicate()
 	record.posture=world.player.posture() if not is_instance_valid(world.player.car) else "stand"
 	record.zombie_corpses=world.zombie_corpse_records()
@@ -829,11 +835,11 @@ func save_world(notify: bool=true) -> bool:
 		record.wildlife=world.wildlife.call("record")
 	if is_instance_valid(world.fish_population):
 		record.aquatic_fauna=world.fish_population.call("record")
-	var result: Dictionary=SAVE_STORE.save(record)
+	var result: Dictionary=SAVE_STORE.save(record,SAVE_STORE.paths(world.creative_mode))
 	if not bool(result.ok):
 		world.message(str(result.message))
 		return false
-	if notify: world.message("Mundo salvo")
+	if notify: world.message("Mundo criativo salvo" if world.creative_mode else "Mundo salvo")
 	return true
 
 func restore(record: Dictionary) -> void:
@@ -862,6 +868,7 @@ func restore(record: Dictionary) -> void:
 	harvested=int(record.harvested)
 	last_night=int(record.get("last_night",-1))
 	recovered_sites.assign(record.get("recovered_sites",[]))
+	settlement.salvage.restore(world,record.get("house_salvage",[]))
 	settlement.restore_notes(record.get("site_notes",[]))
 	BLUEPRINTS.migrate(world.rules.players["local"],recovered_sites,settlement.sites.size())
 	selected_crop=str(record.get("selected_crop","greens"))
@@ -1152,8 +1159,8 @@ func tick_rest(dt: float) -> void:
 	var result: Dictionary=REST_RECOVERY.step(rest_session.kind,int(p.hp),world.rules.max_health("local"),Vector2(hunger,thirst),float(rest_session.credit),dt)
 	rest_session.credit=result.credit
 	var needs: Vector2=result.needs
-	hunger=needs.x
-	thirst=needs.y
+	hunger=100.0 if world.creative_mode else needs.x
+	thirst=100.0 if world.creative_mode else needs.y
 	p.hp=result.hp
 	if sleeping():
 		var now: float=world.rules.time+world.tick_acc+dt

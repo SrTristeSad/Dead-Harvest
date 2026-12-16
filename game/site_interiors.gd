@@ -116,6 +116,8 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 			body.set_meta("site_fixture_label",FIXTURE_LABELS[item.asset])
 			body.set_meta("site_fixture_asset",str(item.asset))
 		world.mark_solid(parent.position+center,size)
+		body.set_meta("fixture_bounds",world.building_bounds.back())
+		if item.has("loose"): body.set_meta("surface_y",size.y*0.5)
 		if world.network.dedicated: continue
 		var base: Vector3=Vector3.DOWN*size.y*0.5
 		if raised_bed: base.y+=BED_CLEARANCE
@@ -129,6 +131,7 @@ static func render_items(world, parent: Node3D, items: Array[Dictionary]) -> voi
 			# Uniformly shrink to the reserved footprint; never intrude into the aisle.
 			var factor := minf(1.0,minf(size.x/maxf(dimensions.x,0.001),size.z/maxf(dimensions.z,0.001)))
 			model.scale*=factor
+			if item.has("loose"): body.set_meta("surface_y",base.y+dimensions.y*factor)
 			MOTION.attach(body,model,str(item.asset))
 			if FIXTURE_LABELS.has(item.asset): body.set_meta("fixture_model",model)
 			# Keep the surface prop on the actual scaled model, not the invisible envelope.

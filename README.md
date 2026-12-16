@@ -3,6 +3,28 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
+# Dead Harvest — Modo criativo e painel do carro
+
+No menu inicial, selecione **Sobrevivência** ou **Criativo** antes de criar ou continuar um mundo. Cada modo tem seu próprio salvamento, cópia de recuperação e salvamento automático. Os mundos antigos continuam em Sobrevivência. **F5** salva e **F10** salva e volta ao menu.
+
+No **Criativo**, você começa com a mochila grande, não sofre dano e não perde fome, sede ou fôlego. Pressione **B** para abrir o catálogo.
+
+- **Estruturas** permite construir sem gastar materiais. Reformar e reparar também é grátis. As regras de encaixe, apoio e espaço livre continuam valendo.
+- **Móveis** permite escolher e posicionar uma peça diretamente. Use **Q** para girar e o clique esquerdo para instalar.
+- **Recursos** e **Equipamentos** adicionam itens à mochila. Pegue mais quando precisar. **E** abre a mochila para organizar os espaços.
+
+Nos dois modos, a barra de atalhos some ao dirigir e volta ao sair. Os avisos ficam acima do painel analógico. Os alertas críticos do motorista ficam à esquerda, longe do minimapa. Com o carro parado, **E** abre o porta-malas.
+
+# Dead Harvest — Desmontagem nas casas
+
+Na **Casa rural abandonada** e na **Residência da fazenda**, aproxime-se e mire no objeto para conferir o que vai recuperar. Pressione **F4** para desmontar. Se houver suprimentos, use **T** ou o **botão direito** para vasculhar e retire tudo primeiro.
+
+- A geladeira rende 6 unidades de ferro, 3 de cobre e 2 de vidro. Armários e escrivaninhas rendem madeira e ferro.
+- Camas e sofás rendem madeira e tecido. Mesas, cadeiras e estantes rendem madeira.
+- Mire diretamente no rádio, celular ou garrafa para aproveitar só esse objeto. Se desmontar a mesa, o objeto que ainda estiver sobre ela entra na mesma coleta.
+
+O barulho pode atrair zumbis. O excedente fica no chão. Se também não houver espaço no chão, o objeto fica intacto. O mundo salvo registra cada desmontagem. O guarda-roupa usado como esconderijo continua disponível.
+
 # Dead Harvest — Sono por horas e acesso ao porta-malas
 
 Mire na cama do abrigo ou na caminhonete estacionada com cama instalada e pressione **F3**. Escolha entre 1 e 8 horas e confira o horário de despertar. Uma hora no jogo leva cerca de 3 segundos durante o sono. Para recuperar vida em tempo normal, escolha **Só descansar**.

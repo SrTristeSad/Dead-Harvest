@@ -2,6 +2,7 @@ extends Node3D
 const SURVIVAL = preload("res://game/survival.gd")
 var survival
 var resume_requested := false
+var creative_mode := false
 const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
 const AIM_MOTION = preload("res://game/aim_motion.gd")
@@ -449,10 +450,11 @@ func start_match(replica: bool) -> bool:
 	var saved: Dictionary={}
 	var recovered: bool=false
 	if resume_requested:
-		var best: Dictionary=SURVIVAL.SAVE_STORE.inspect().best
+		var paths:=SURVIVAL.SAVE_STORE.paths(creative_mode)
+		var best: Dictionary=SURVIVAL.SAVE_STORE.inspect(paths).best
 		if best.is_empty(): return false
 		saved=best.record
-		recovered=best.path!=SURVIVAL.SAVE_STORE.SAVE
+		recovered=best.path!=paths[0]
 	started=true
 	search_duration=0.0
 	search_elapsed=0.0
@@ -518,6 +520,9 @@ func start_match(replica: bool) -> bool:
 		elif int(saved.get("version",0))<13 and not local_state.get("backpack",false):
 			# Old saves may have two tools and reserves; never discard those.
 			local_state.backpack=true
+		if creative_mode and saved.is_empty():
+			local_state.backpack=true
+			local_state.backpack_tier=RULES.CARRY.PACK_SIZES.size()-1
 		survival.initialize_farm_inventory(local_state,saved.is_empty())
 		RULES.CARRY.sync(local_state,not saved.is_empty())
 		player.tool_mode=not rules.gun_owned("local")
@@ -541,7 +546,8 @@ func start_match(replica: bool) -> bool:
 		rebuild_navigation()
 	survival.refresh_objectives()
 	refresh()
-	message("Mundo recuperado de uma cópia válida | F5 salva" if recovered else "Dead Harvest | 1–2: mãos | E: mochila e receitas | botão direito: usar")
+	var welcome: String="Criativo • B abre construções, móveis e itens • E abre a mochila" if creative_mode else "Dead Harvest | 1–2: mãos | E: mochila e receitas | botão direito: usar"
+	message("Mundo recuperado de uma cópia válida | F5 salva" if recovered else welcome)
 	return true
 
 func roadside_vehicle_clear(point: Vector2) -> bool:
@@ -1188,11 +1194,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_graphics_quality((graphics_quality+1)%GRAPHICS.NAMES.size())
 		get_viewport().set_input_as_handled()
 
+# The hotbar is a second CanvasLayer above the dashboard. Both must follow
+# the same vehicle and menu state, even when the inventory did not change.
+func sync_play_hud() -> void:
+	if not is_instance_valid(survival_hud) or not is_instance_valid(player): return
+	var playing: bool=not gameplay_ui_open()
+	survival_hud.visible=rules.survival_mode and is_instance_valid(survival) and playing
+	if is_instance_valid(inventory): inventory.quick.visible=playing and not is_instance_valid(player.car)
+
 func _process(dt: float) -> void:
+	sync_play_hud()
 	if is_instance_valid(inventory): inventory.update_view()
 	if not started or not is_instance_valid(daylight_sun): return
 	if is_instance_valid(survival_hud) and survival_hud.visible and is_instance_valid(player) and is_instance_valid(player.camera):
-		survival_hud.update_heading(-player.camera.global_transform.basis.z,not evolution_panel.visible,daylight_clock.text)
+		var clock: String=daylight_clock.text
+		if creative_mode: clock+="  •  CRIATIVO" if is_instance_valid(player.car) else "  •  CRIATIVO  [B]"
+		survival_hud.update_heading(-player.camera.global_transform.basis.z,not evolution_panel.visible,clock)
 	if is_instance_valid(survival_hud):
 		survival_hud.update_rearview(player,dt)
 	var age: float=network.last_packet_age if client_mode else 0.0
@@ -1234,22 +1251,10 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 		return {"hit":true,"message":"Desmontando veículo: %d golpes restantes" % (left-1)}
 	var reward: Dictionary=VEHICLE_SURVIVAL.salvage_reward(kind,rules.skill_rank(id,"mining"))
 	reward.merge(VEHICLE_SURVIVAL.spare_reward(car.get_meta("components",{})))
-	var trial: Dictionary=state.duplicate(true)
-	var overflow: Dictionary={}
-	for key in reward:
-		var fit: int=mini(int(reward[key]),RULES.CARRY.space_for(trial,str(key)))
-		if fit>0:
-			var change: Dictionary={}
-			change[key]=fit
-			RULES.CARRY.try_change(trial,change)
-		if fit<int(reward[key]): overflow[key]=int(reward[key])-fit
-	if not overflow.is_empty():
-		expire_loot()
-		if loot_crates.size()>=LOOT.MAX_CRATES: return {"hit":false,"message":"Libere espaço ou recolha itens no chão antes de desmontar"}
-		var at: Vector3=car.global_position
-		at.y=maxf(terrain.surface_height_at(at.x,at.z),TERRAIN.WATER_Y)
-		spawn_loot_crate(at,overflow,0.0)
-	state.merge(trial,true)
+	var at: Vector3=car.global_position
+	at.y=maxf(terrain.surface_height_at(at.x,at.z),TERRAIN.WATER_Y)
+	var payout:=grant_salvage(state,reward,at)
+	if not payout.hit: return payout
 	if interaction_highlight.focused==car: interaction_highlight.clear()
 	var body: StaticBody3D=car.get_meta("parked_body")
 	if is_instance_valid(body): body.collision_layer=0
@@ -1258,7 +1263,25 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	car.queue_free()
 	navigation_dirty=true
 	structure_sound("break",car.global_position)
-	return {"hit":true,"message":"Veículo desmontado: "+LOOT.describe(reward)+(" | excedente no chão" if not overflow.is_empty() else "")}
+	return {"hit":true,"message":"Veículo desmontado: "+str(payout.message)}
+
+# Keep the original object intact until both backpack and ground rewards fit.
+func grant_salvage(state: Dictionary,reward: Dictionary,at: Vector3) -> Dictionary:
+	var trial: Dictionary=state.duplicate(true)
+	var overflow: Dictionary={}
+	for key in reward:
+		var fit: int=mini(int(reward[key]),RULES.CARRY.space_for(trial,str(key)))
+		if fit>0:
+			var change: Dictionary={}
+			change[key]=fit
+			if not RULES.CARRY.try_change(trial,change): return {"hit":false,"message":"Não foi possível guardar os materiais."}
+		if fit<int(reward[key]): overflow[key]=int(reward[key])-fit
+	if not overflow.is_empty():
+		expire_loot()
+		if loot_crates.size()>=LOOT.MAX_CRATES: return {"hit":false,"message":"Libere espaço ou recolha itens no chão antes de desmontar"}
+		spawn_loot_crate(at,overflow,0.0)
+	state.merge(trial,true)
+	return {"hit":true,"message":LOOT.describe(reward)+(" | excedente no chão" if not overflow.is_empty() else "")}
 
 func make_headlights(car: Node3D, size: Vector3) -> void:
 	# Kenney car faces +Z, while a Godot spotlight faces -Z.
@@ -2075,7 +2098,7 @@ func harvest_zombie_cloth(corpse: Node3D) -> String:
 	return "+%d tecido | %d restantes" % [amount,remaining-amount]
 
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
-	if safe>0 or amount<=0: return
+	if creative_mode or safe>0 or amount<=0: return
 	cancel_fixture_pickup()
 	if fixture_search_active(): cancel_fixture_search("Busca interrompida pelo dano.")
 	if loot_results_open():
@@ -2369,7 +2392,9 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 	actor.drive_speed=0.0
 	actor.steer=0.0
 	actor.vehicle_transition=true
-	if actor==player: actor.reset_driving_camera()
+	if actor==player:
+		actor.reset_driving_camera()
+		refresh()
 	else:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
@@ -2447,6 +2472,10 @@ func toggle_vehicle(actor, id: String) -> String:
 	if actor==player:
 		actor.drive_camera_snap=true
 		actor.camera.rotation.x=0.0
+		interaction_highlight.clear()
+		interaction_hint.text=""
+		sync_hint_panel()
+		refresh()
 	else:
 		actor.yaw=actor.rotation.y
 		actor.firing=false
@@ -2521,7 +2550,10 @@ func execute_contextual_interaction(alternate: bool=false) -> bool:
 		if not reading.is_empty(): message(reading,7.5)
 		return true
 	if kind=="site_fixture":
-		message("Nada para recolher neste móvel." if target.get("close",false) else "Aproxime-se do móvel.")
+		if target.node.has_meta("house_key"):
+			message(survival.settlement.salvage.hint(target.node,target.close))
+		else:
+			message("Nada para recolher neste móvel." if target.get("close",false) else "Aproxime-se do móvel.")
 		return true
 	if kind=="vehicle":
 		if alternate: survival.furniture.open_vehicle()
@@ -2838,6 +2870,10 @@ func refresh_interaction_hint() -> void:
 		return
 	if target.get("kind")=="site_fixture":
 		var body: Node3D=target.node
+		if body.has_meta("house_key"):
+			highlight_candidate=body
+			interaction_hint.text=survival.settlement.salvage.hint(body,target.close)
+			return
 		interaction_hint.text=str(body.get_meta("site_fixture_label"))+" | "+("Vazio" if target.get("close",false) and not is_instance_valid(SITE_SUPPLIES.linked_cache(body,loot_crates)) else "Aproxime-se para vasculhar")
 		return
 	if target.get("kind")=="vehicle":
@@ -2882,7 +2918,9 @@ func refresh_interaction_hint() -> void:
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
 			var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
-			if cost>0: interaction_hint.text+=" | H reparar (%d %s)" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]
+			if cost>0:
+				interaction_hint.text+=" | H reparar"
+				if not creative_mode: interaction_hint.text+=" (%d %s)" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
 				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
@@ -2890,7 +2928,9 @@ func refresh_interaction_hint() -> void:
 				else: interaction_hint.text+=" | Botão direito abrir | Shift+G trancar"
 			if is_instance_valid(structure_menu):
 				interaction_hint.text+="\nShift + botão direito: reformar" if (piece.kind==6 or BUILD.is_door(piece.kind) or RULES.CARRY.selected_stack_kind(rules.living("local"))=="food") else "\nBotão direito: reformar"
-			if piece.kind<=1: interaction_hint.text+="\nG %s (%d %s)" % ["abrir entrada" if piece.kind==0 else "fechar entrada",BUILD.EDIT_COST,BUILD.repair_label(piece.kind,piece.material_kind)]
+			if piece.kind<=1:
+				interaction_hint.text+="\nG abrir entrada" if piece.kind==0 else "\nG fechar entrada"
+				if not creative_mode: interaction_hint.text+=" (%d %s)" % [BUILD.EDIT_COST,BUILD.repair_label(piece.kind,piece.material_kind)]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
 	if rules.survival_mode and not player.swimming and not player.aquatic.underwater:
@@ -3469,7 +3509,7 @@ func update_starter_panel() -> void:
 	if not is_instance_valid(starter_panel): return
 	starter_panel.offset_top=202.0 if minimap.visible else 18.0
 	var active: bool=is_instance_valid(survival) and is_instance_valid(player) and bool(data.get("alive",false)) and not gameplay_ui_open() and not furniture_placement_active() and not is_instance_valid(player.car)
-	if not active or survival.starter_guide.current.is_empty():
+	if creative_mode or not active or survival.starter_guide.current.is_empty():
 		starter_panel.hide()
 		return
 	var view: Dictionary=survival.starter_guide.current
@@ -3511,7 +3551,11 @@ func refresh() -> void:
 	xp_bar.value=100.0 if lv>=thresholds.size() else 100.0*float(data.xp-start)/float(finish-start)
 	var legend_text = "\nLENDÁRIA | %ds restantes"%data.legend_left if data.legend else ""
 	var choices: Array=rules.next_evolution("local")
-	evolution_panel.visible=not choices.is_empty() and not network.dedicated
+	var driving: bool=is_instance_valid(player) and is_instance_valid(player.car)
+	evolution_panel.visible=not choices.is_empty() and not network.dedicated and not driving
+	# Clear the dials, including their two warning lines, even at maximum radius.
+	notice.offset_top=-274 if driving else -164
+	notice.offset_bottom=-238 if driving else -128
 	if choices.size()==2:
 		var stage := int(rules.players["local"].get("evolution_stage",1))+1
 		evolution_title.text="EVOLUÇÃO • NÍVEL %d | escolha uma melhoria" % stage
@@ -3555,7 +3599,7 @@ func refresh() -> void:
 	minimap.visible=not detailed or (map_on_demand and not gameplay_ui_open())
 	health_bar.visible=not detailed
 	hud.visible=not detailed
-	survival_hud.visible=detailed and not gameplay_ui_open()
+	sync_play_hud()
 	update_starter_panel()
 	if detailed:
 		var own: Dictionary=rules.players.get("local",{})
@@ -3900,7 +3944,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if material!=0 and (not rules.survival_mode or client_mode or network.dedicated): return "Material disponível no modo sobrevivência local"
 	var costs: Dictionary=BUILD.material_costs(kind,material)
 	for key in costs:
-		if int(rules.living(id).get(key,0))<int(costs[key]): return "Materiais insuficientes: "+BUILD.cost_text(kind,material)
+		if not creative_mode and int(rules.living(id).get(key,0))<int(costs[key]): return "Materiais insuficientes: "+BUILD.cost_text(kind,material)
 	var count := 0
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
@@ -3948,11 +3992,12 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	var state: Dictionary=rules.living(id)
 	var changes: Dictionary={}
 	for key in BUILD.material_costs(kind,material): changes[key]=-int(BUILD.material_costs(kind,material)[key])
-	if not RULES.CARRY.try_change(state,changes): return "Materiais insuficientes"
+	if not creative_mode and not RULES.CARRY.try_change(state,changes): return "Materiais insuficientes"
 	var placed := spawn_build_piece(cell,kind,turn,id,level,material)
 	if is_instance_valid(placed): structure_sound("place",placed.global_position+Vector3.UP*0.7)
-	if rules.survival_mode: rules.gain(rules.living(id),3,0)
+	if rules.survival_mode and not creative_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
+	if creative_mode: return BUILD.NAMES[kind]+" construída"
 	return "%s construída! -%s" % [BUILD.NAMES[kind],BUILD.cost_text(kind,material)]
 
 func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0,material: int=0) -> Node3D:
@@ -4163,7 +4208,7 @@ func change_piece_material(actor: CharacterBody3D,id: String,piece: Node3D,mater
 	for key in costs: payment[key]=-int(costs[key])
 	var state: Dictionary=rules.living(id)
 	var trial: Dictionary=state.duplicate(true)
-	if not RULES.CARRY.try_change(trial,payment): return "Materiais insuficientes"
+	if not creative_mode and not RULES.CARRY.try_change(trial,payment): return "Materiais insuficientes"
 	var replacement: Node3D=spawn_build_piece(piece.cell,piece.kind,piece.turn,id,piece.level,material)
 	if not is_instance_valid(replacement): return "Não foi possível substituir a peça"
 	replacement.set_health(BUILD.material_health(piece.kind,piece.material_kind,material,piece.hp))
@@ -4173,7 +4218,7 @@ func change_piece_material(actor: CharacterBody3D,id: String,piece: Node3D,mater
 	state.merge(trial,true)
 	discard_piece(piece)
 	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
-	return "Material alterado: "+BUILD.MATERIAL_NAMES[material]+" • -"+BUILD.cost_text(replacement.kind,material)
+	return "Material alterado: "+BUILD.MATERIAL_NAMES[material]+("" if creative_mode else " • -"+BUILD.cost_text(replacement.kind,material))
 
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
 	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
@@ -4195,9 +4240,10 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		var state: Dictionary=rules.living(id)
 		var payment: Dictionary={}
 		payment[material]=-cost
-		if not RULES.CARRY.try_change(state,payment): return "%s insuficiente" % BUILD.repair_label(piece.kind,piece.material_kind).capitalize()
+		if not creative_mode and not RULES.CARRY.try_change(state,payment): return "%s insuficiente" % BUILD.repair_label(piece.kind,piece.material_kind).capitalize()
 		piece.set_health(BUILD.max_health(piece.kind,piece.material_kind))
 		structure_sound("repair",piece.global_position+Vector3.UP*0.7)
+		if creative_mode: return "Estrutura reparada"
 		return "Reparada! -%d %s" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]
 	if command=="lock_piece":
 		if piece.kind!=6 and not BUILD.is_door(piece.kind): return "Esta estrutura não possui trava"
@@ -4223,7 +4269,7 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	var edit_material: String=BUILD.repair_material(piece.kind,piece.material_kind)
 	var edit_payment: Dictionary={}
 	edit_payment[edit_material]=-BUILD.EDIT_COST
-	if not RULES.CARRY.try_change(rules.living(id),edit_payment): return "Materiais insuficientes"
+	if not creative_mode and not RULES.CARRY.try_change(rules.living(id),edit_payment): return "Materiais insuficientes"
 	var original_material: int=piece.material_kind
 	var next_kind: int = 1 if piece.kind==0 else 0
 	var next_hp: int = BUILD.edited_health(piece.kind,next_kind,piece.hp,piece.material_kind)
@@ -4233,6 +4279,7 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	replacement.set_health(next_hp)
 	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
+	if creative_mode: return BUILD.NAMES[next_kind]+" editada"
 	return "%s editada! -%d %s" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST,BUILD.repair_label(next_kind,original_material)]
 
 # Physics-only query. Existing pieces are precise snap references; natural
@@ -4323,7 +4370,7 @@ func update_build_preview() -> void:
 	var walls: int=roof_supports(cell,"local",level if BUILD.is_roof(kind) else level-1) if BUILD.is_roof(kind) or (kind==2 and level>0) else 0
 	var has_slab: bool=true
 	if level>0 and kind!=2 and not BUILD.is_roof(kind): has_slab=supported(cell,kind,turn,"local",level)
-	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),walls,has_slab,build_preview_error,material)
+	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),walls,has_slab,build_preview_error,material,creative_mode)
 
 func submit_build() -> void:
 	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return

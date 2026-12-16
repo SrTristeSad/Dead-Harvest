@@ -137,18 +137,20 @@ func refresh() -> void:
 	title.text=BUILD.NAMES[kind]+" • "+BUILD.MATERIAL_NAMES[material]
 	condition.text="Condição: %d / %d HP" % [target.hp,BUILD.max_health(kind,material)]
 	balance.text="Disponível: %d madeira • %d pedra • %d ferro • %d cobre" % [int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
+	if world.creative_mode: balance.text="Criativo • Reformas sem custo"
 	var price: int=BUILD.repair_cost(kind,target.hp,material)
 	var key: String=BUILD.repair_material(kind,material)
 	repair.text="Reparar • %d %s" % [price,BUILD.repair_label(kind,material)] if price>0 else "Estrutura intacta"
-	repair.disabled=price==0 or int(state.get(key,0))<price
+	if world.creative_mode and price>0: repair.text="Reparar"
+	repair.disabled=price==0 or (not world.creative_mode and int(state.get(key,0))<price)
 	for i in range(material_buttons.size()):
 		var b: Button=material_buttons[i]
 		var cost: Dictionary=BUILD.material_costs(kind,i)
-		b.text=BUILD.MATERIAL_NAMES[i]+"\n"+("Atual" if i==material else BUILD.cost_text(kind,i))
+		b.text=BUILD.MATERIAL_NAMES[i]+"\n"+("Atual" if i==material else ("Livre" if world.creative_mode else BUILD.cost_text(kind,i)))
 		b.disabled=not BUILD.supports_material(kind) or i==material or target.door_moving
 		for resource in cost:
-			if int(state.get(resource,0))<int(cost[resource]): b.disabled=true
-		b.tooltip_text="Custo total da troca; não reembolsa o material anterior."
+			if not world.creative_mode and int(state.get(resource,0))<int(cost[resource]): b.disabled=true
+		b.tooltip_text="Sem custo" if world.creative_mode else "Custo total da troca; não reembolsa o material anterior."
 	var error: String=world.demolition_error(target)
 	var recovery: String=BUILD.resource_text(BUILD.dismantle_yield(kind,material,target.hp))
 	demolition.text="Desmontar • recuperar "+recovery

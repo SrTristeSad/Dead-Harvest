@@ -10,6 +10,7 @@ const RESIDENTIAL_LAYOUT := 7
 const COMMUNITY_LAYOUT := 8
 const FINISH = preload("res://game/site_finish.gd")
 const COMMUNITY = preload("res://game/community_sites.gd")
+const HOUSE_SALVAGE = preload("res://game/house_salvage.gd")
 const HOUSES = preload("res://game/rural_houses.gd")
 const SITE_DOOR = preload("res://game/site_door.gd")
 const SITE_WARDROBE = preload("res://game/site_wardrobe.gd")
@@ -42,6 +43,7 @@ static func reward_for(id: int) -> Dictionary:
 
 static func xp_for(id: int) -> int:
 	return int(SITE_XP[id]) if id>=0 and id<SITE_XP.size() else 0
+var salvage:=HOUSE_SALVAGE.new()
 var sites: Array[Dictionary]=[]
 var doors: Dictionary={}
 var wardrobes: Dictionary={}
@@ -174,6 +176,7 @@ func plan_sites(seed_value: int, layout_version: int=LEGACY_LAYOUT) -> void:
 				INTERIORS.STOCK.reserve(node.get_node_or_null("SiteFixture_%d" % int(cache.fixture)) as StaticBody3D)
 		add_site_door(node,int(site.id),layout_version)
 		if layout_version>=RESIDENTIAL_LAYOUT and int(site.id) in HOUSES.IDS:
+			if world.rules.survival_mode: salvage.attach(world,node,int(site.id))
 			wardrobes[int(site.id)]=SITE_WARDROBE.attach(world,node)
 		var note: Dictionary=SITE_NOTES.plan(int(site.id),layout_version)
 		if not note.is_empty(): notes[int(site.id)]=SITE_NOTES.render(world,node,note)
@@ -265,7 +268,7 @@ static func cache_plan(site_id: int,layout: int=COMMUNITY_LAYOUT) -> Array[Dicti
 func fixture_body(site_id: int,slot: int) -> StaticBody3D:
 	if site_id<0 or site_id>=sites.size() or slot<0: return null
 	var body: Node=world.get_node_or_null("ExplorationSite_%d/SiteFixture_%d" % [site_id,slot])
-	if not is_instance_valid(body) or not body is StaticBody3D or not body.has_meta("site_fixture_label"): return null
+	if not is_instance_valid(body) or not body is StaticBody3D or body.is_queued_for_deletion() or not body.has_meta("site_fixture_label"): return null
 	return body
 
 func spawn_site_loot() -> void:

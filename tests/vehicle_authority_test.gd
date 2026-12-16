@@ -29,7 +29,7 @@ func run() -> void:
 	b.set_physics_process(false)
 	await physics_frame
 	await physics_frame
-	check(world.toggle_vehicle(a,"p2")=="WASD dirige | E sai","nearby player can enter")
+	check(world.toggle_vehicle(a,"p2")=="WASD dirige | C câmera | Botão direito sai","nearby player can enter")
 	check(a.car==car and car.get_meta("driver")=="p2","owner reserved immediately")
 	check(world.toggle_vehicle(b,"p3")=="Carro ocupado","second driver denied")
 	await physics_frame

@@ -1,5 +1,5 @@
 extends RefCounted
-## Single offline slot, with checked staging files and a previous valid snapshot.
+## Separate offline slots, with checked staging files and a previous valid snapshot.
 ## The first length-prefixed Variant is still the original schema-21 dictionary.
 ## A SHA-256 trailer protects newly written files; legacy store_var files remain readable.
 const SAVE := "user://harvest_survival.save"
@@ -14,6 +14,7 @@ const WILDLIFE_STATE = preload("res://game/wildlife_state.gd")
 const FISH_POPULATION = preload("res://game/fish_population.gd")
 const SITE_SUPPLIES = preload("res://game/site_supplies.gd")
 const SITE_DOOR = preload("res://game/site_door.gd")
+const HOUSE_SALVAGE = preload("res://game/house_salvage.gd")
 const SITE_NOTES = preload("res://game/site_notes.gd")
 const WOUNDS = preload("res://game/wounds.gd")
 const ILLNESS = preload("res://game/illness.gd")
@@ -21,7 +22,9 @@ const WATER_STATION = preload("res://game/water_station.gd")
 const WATER_NETWORK = preload("res://game/water_network.gd")
 const VEHICLE_CONDITION = preload("res://game/vehicle_survival.gd")
 
-static func paths() -> Array[String]:
+static func paths(creative: bool=false) -> Array[String]:
+	if creative:
+		return ["user://harvest_creative.save","user://harvest_creative.tmp","user://harvest_creative.writing","user://harvest_creative.backup"]
 	return [SAVE,TEMP,WRITING,BACKUP]
 
 static func number(value: Variant) -> bool:
@@ -40,6 +43,7 @@ static func fields(value: Variant,types: Array) -> bool:
 # Optional fields retain the defaults/migrations of the actual restore routines.
 static func valid_record(record: Variant) -> bool:
 	if not record is Dictionary: return false
+	if not record.get("creative",false) is bool: return false
 	if not record.get("version") is int or int(record.version)<MIN_SCHEMA or int(record.version)>MAX_SCHEMA: return false
 	if not record.get("seed") is int or not point(record.get("at")): return false
 	for key in ["time","yaw","seeds","crops","hunger","thirst","harvested"]:
@@ -95,12 +99,15 @@ static func valid_record(record: Variant) -> bool:
 	for item in record.ores:
 		if point(item): continue
 		if not item is Array or item.size()!=2 or not point(item[0]) or item[1] not in ["ore","coal","copper"]: return false
+	var removed: Variant=record.get("house_salvage",[])
+	if not HOUSE_SALVAGE.valid_record(removed): return false
 	for item in record.loot:
 		if not item is Array or item.size()<4 or not point(item[0]) or not item[1] is Dictionary or not number(item[2]) or not item[3] is bool: return false
 		if item.size()>6 and (not item[6] is String or (item[6]!="" and (not item[3] or not SITE_SUPPLIES.valid_kind(item[6])))): return false
 		if item.size()>7:
 			if not item[7] is int or int(item[7])< -1 or int(item[7])>31: return false
 			if int(item[7])>=0 and (not item[3] or not item[4] is int or int(item[4])<0 or item[6]==""): return false
+			if int(item[7])>=0 and HOUSE_SALVAGE.key_for(item[4],item[7]) in removed: return false
 	for item in record.get("traps",[]):
 		if not item is Array or item.size()<2 or not point(item[0]): return false
 	if record.get("posture","stand") not in ["stand","crouch","crawl"]: return false
@@ -165,6 +172,12 @@ static func read_candidate(path: String) -> Dictionary:
 	if (extra==32)!=(revision>0): return {}
 	return {"record":record,"revision":revision,"path":path,"checked":extra==32}
 
+# Older saves have no mode marker and always belong to survival.
+static func matches_slot(record: Dictionary,slot_paths: Array[String]) -> bool:
+	if slot_paths==paths(true): return record.get("creative",false)
+	if slot_paths==paths(): return not record.get("creative",false)
+	return true # Custom paths used by isolated recovery tests.
+
 # Newest verified revision wins. For legacy ties retain the primary-first rule.
 # A validated temporary file can recover an interrupted promotion.
 static func inspect(slot_paths: Array[String]=paths()) -> Dictionary:
@@ -175,7 +188,7 @@ static func inspect(slot_paths: Array[String]=paths()) -> Dictionary:
 		if not FileAccess.file_exists(path): continue
 		present+=1
 		var candidate: Dictionary=read_candidate(path)
-		if candidate.is_empty():
+		if candidate.is_empty() or not matches_slot(candidate.record,slot_paths):
 			rejected+=1
 			continue
 		if best.is_empty() or int(candidate.revision)>int(best.revision): best=candidate
@@ -204,7 +217,7 @@ static func write_candidate(path: String,record: Dictionary) -> Error:
 # Never remove the only verified previous copy. A failed promotion leaves the new
 # verified staging file discoverable. No in-place overwrite of the primary.
 static func save(record: Dictionary,slot_paths: Array[String]=paths()) -> Dictionary:
-	if slot_paths.size()!=4 or not valid_record(record): return {"ok":false,"message":"Dados inválidos; salvamento anterior preservado."}
+	if slot_paths.size()!=4 or not valid_record(record) or not matches_slot(record,slot_paths): return {"ok":false,"message":"Dados inválidos; salvamento anterior preservado."}
 	var primary: String=slot_paths[0]
 	var temporary: String=slot_paths[1]
 	var alternate: String=slot_paths[2]

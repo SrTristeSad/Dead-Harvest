@@ -45,8 +45,8 @@ static func support_text(kind: int,level: int,walls: int,has_slab: bool) -> Stri
 	if level>0: return "Apoio: piso presente" if has_slab else "Apoio: precisa de piso neste andar"
 	return ""
 
-static func preview_text(kind: int,level: int,state: Dictionary,walls: int,has_slab: bool,error: String,material: int=0) -> String:
-	var lines := PackedStringArray(["%s • %s • andar %d" % [BUILD.NAMES[kind],BUILD.MATERIAL_NAMES[material],level+1],material_text(kind,state,material)])
+static func preview_text(kind: int,level: int,state: Dictionary,walls: int,has_slab: bool,error: String,material: int=0,creative: bool=false) -> String:
+	var lines := PackedStringArray(["%s • %s • andar %d" % [BUILD.NAMES[kind],BUILD.MATERIAL_NAMES[material],level+1],"Criativo • Sem custo" if creative else material_text(kind,state,material)])
 	var support: String=support_text(kind,level,walls,has_slab)
 	if not support.is_empty(): lines.append(support)
 	lines.append("Clique para construir" if error.is_empty() else "Não pode construir: "+error)

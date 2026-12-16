@@ -273,7 +273,7 @@ func dial(at: Vector2,r: float,value: float,maximum: float,steps: int,tint: Colo
 
 func draw_vehicle(vehicle: Dictionary) -> void:
 	var r: float=clampf(minf(size.x*0.10,size.y*0.15),28.0,74.0)
-	var center:=Vector2(size.x*0.5,size.y-r-26.0)
+	var center:=Vector2(size.x*0.5,size.y-r-36.0)
 	var small: float=r*0.73
 	var fuel_at:=center+Vector2(-r-small-12,8)
 	var rpm_at:=center+Vector2(r+small+12,8)
@@ -288,11 +288,11 @@ func draw_vehicle(vehicle: Dictionary) -> void:
 	caption(center+Vector2(0,r*0.74),"km/h",11,NORMAL,-1,true)
 	dial(fuel_at,small,fuel,100.0,8,fuel_color,false)
 	caption(fuel_at+Vector2(0,small*0.48),"%d%%" % ceili(fuel),12,fuel_color,-1,true)
-	caption(Vector2(fuel_at.x,size.y-17),"COMBUSTÍVEL",10,NORMAL,-1,true)
+	caption(Vector2(fuel_at.x,size.y-28),"COMBUSTÍVEL",10,NORMAL,-1,true)
 	dial(rpm_at,small,rpm/1000.0,TRANSMISSION.REDLINE_RPM/1000.0,12,rpm_color,small>=42.0)
 	draw_arc(rpm_at,small-3.0,dial_angle(0.90),dial_angle(1.0),12,CRITICAL,2.0,true)
 	caption(rpm_at+Vector2(0,small*0.48),"%.1f" % (rpm/1000.0),12,rpm_color,-1,true)
-	caption(Vector2(rpm_at.x,size.y-17),"RPM ×1000",10,NORMAL,-1,true)
+	caption(Vector2(rpm_at.x,size.y-28),"RPM ×1000",10,NORMAL,-1,true)
 	var warning: String=vehicle_warning(fuel)
 	var status: String="Faróis ligados" if bool(vehicle.get("lights",false)) else "Faróis desligados"
 	if not warning.is_empty(): status+="  •  "+warning
@@ -322,7 +322,7 @@ func _draw() -> void:
 		var index: int=0
 		for ring in rings:
 			if str(ring.id) not in ["health","food","water","air","wound","ill_food","ill_water"] or float(ring.tone)>LOW_THRESHOLD: continue
-			draw_ring(ring,Vector2(size.x-27.0,94.0+float(index)*40.0))
+			draw_ring(ring,Vector2(30.0,94.0+float(index)*40.0))
 			index+=1
 			if 94.0+float(index)*40.0>size.y-175.0: break
 		return

@@ -546,6 +546,9 @@ func use(kind: String) -> void:
 		if kind=="bed": survival.open_sleep(pieces[index])
 		else: interact_existing(index)
 		return
+	if w.creative_mode:
+		begin_placement(kind)
+		return
 	# Shortcuts obey the same portable-item workflow as crafting menus.
 	var pack: Dictionary=w.rules.living("local")
 	if int(pack.get("furniture_"+kind,0))>0:
@@ -573,6 +576,7 @@ func recipe_error(kind: String) -> String:
 	var pack: Dictionary=survival.world.rules.living("local")
 	if cost.is_empty() or pack.is_empty(): return "Receita indisponível"
 	if pieces.size()>=LIMIT: return "Limite de %d móveis" % LIMIT
+	if survival.world.creative_mode: return ""
 	for key in cost:
 		if int(pack.get(key,0))<int(cost[key]): return "Precisa de %d %s" % [int(cost[key]),LABELS.get(key,key)]
 	return ""
@@ -593,10 +597,10 @@ func place_piece(kind: String,hit: Dictionary,turn: int=0,precrafted: bool=false
 	if precrafted: changes["furniture_"+kind]=-1
 	else:
 		for key in recipe_cost(kind): changes[key]=-int(recipe_cost(kind)[key])
-	if not CARRY.try_change(pack,changes): return false
+	if not w.creative_mode and not CARRY.try_change(pack,changes): return false
 	add_piece(kind,at,{},turn)
 	w.structure_sound("place",at)
-	if kind in ["generator","lamp","sprinkler"]: w.rules.gain(pack,8,0)
+	if not w.creative_mode and kind in ["generator","lamp","sprinkler"]: w.rules.gain(pack,8,0)
 	if kind=="bed":
 		active_bed=pieces.size()-1
 		update_beds()
@@ -809,9 +813,13 @@ func bounds() -> Array:
 
 func dismantle() -> void:
 	var w=survival.world
-	var index := aimed_index(at_aim())
+	var hit:=at_aim()
+	if not hit.is_empty() and hit.collider.has_meta("house_key"):
+		w.message(survival.settlement.salvage.dismantle(w,hit))
+		return
+	var index := aimed_index(hit)
 	if index<0 or index>=pieces.size():
-		w.message("Mire no movel a desmontar")
+		w.message("Mire no móvel ou objeto a desmontar")
 		return
 	var item: Dictionary=pieces[index]
 	if item.has("pipe_source"):

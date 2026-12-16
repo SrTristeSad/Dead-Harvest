@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **Ponto de referência antes das próximas mudanças — 15/12/2026**
+>
+> O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
+
 # Dead Harvest 0.89.8 — Reforma de construções
 
 Botão direito nas estruturas próprias abre o menu de reforma; Shift+botão direito nas portas/portões. Troque o material mantendo posição e condição, repare ou desmonte com recuperação parcial e proteção dos apoios. [Notas da versão](docs/CHANGELOG_0.89.8.md).

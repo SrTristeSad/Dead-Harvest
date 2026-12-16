@@ -1,6 +1,7 @@
 extends MultiMeshInstance3D
 ## Compatibility-renderer rain: each vertical drop stops at the first solid surface.
 ## Only spawn/recycle rays, no ray per drop per frame. No gameplay collision bodies.
+const WATER_Y := preload("res://game/terrain.gd").WATER_Y
 const HALF_WIDTH := 11.0
 const HALF_DROP := 0.17
 const MIN_HEIGHT := -4.0
@@ -48,7 +49,8 @@ func set_budget(value: int) -> void:
 static func surface_y(space: PhysicsDirectSpaceState3D, point: Vector2, top: float) -> float:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(point.x,top,point.y),Vector3(point.x,MIN_HEIGHT,point.y),1)
 	var hit := space.intersect_ray(query)
-	return float(hit.position.y) if not hit.is_empty() else MIN_HEIGHT
+	# Water is rendered without a solid collider. A bridge or roof still wins.
+	return maxf(WATER_Y,float(hit.position.y)) if not hit.is_empty() else WATER_Y
 
 func new_drop(camera_at: Vector3, space: PhysicsDirectSpaceState3D) -> Dictionary:
 	var p := Vector2(camera_at.x+rng.randf_range(-HALF_WIDTH,HALF_WIDTH),camera_at.z+rng.randf_range(-HALF_WIDTH,HALF_WIDTH))

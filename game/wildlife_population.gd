@@ -167,6 +167,7 @@ func spawn_animal(kind: String, file_name: String, height: float, sick: bool, po
 	animal.corpse_size = shape.size
 	animal.body_collider = collider
 	animal.add_child(collider)
+	animal.parked_impact.connect(func(car,source): world.VEHICLE_CONTACT.bull_impact(world,car,source))
 	animal.attack_range = maxf(1.7,shape.size.z*0.55+0.85)
 	animal.animation = animal.find_animation(art)
 	animal.configure_clips({"idle":"Idle","walk":"Walk","run":"Gallop","attack":"Attack" if kind in ["wolf","fox","dog"] else "Attack_Headbutt","death":"Death"})
@@ -369,9 +370,12 @@ func choose_target(animal: Node3D, player_target: Node3D) -> void:
 func _on_attack(target: Node3D, damage: int, source: Node3D) -> void:
 	if not living_animal(source) or not is_instance_valid(target) or target.is_queued_for_deletion(): return
 	var offset: Vector3=target.global_position-source.global_position
-	if Vector2(offset.x,offset.z).length()>float(source.get("attack_range"))+0.15 or absf(offset.y)>=1.5: return
+	var driving: bool=target==world.player and is_instance_valid(world.player.car)
+	var distance: float=world.VEHICLE_CONTACT.gap(world.player.car,source.global_position) if driving else Vector2(offset.x,offset.z).length()
+	if distance>float(source.get("attack_range"))+0.15 or absf(offset.y)>=1.5: return
 	if not world.clear_shot(source,target): return
 	if target==world.player:
+		if driving: world.VEHICLE_CONTACT.bull_impact(world,world.player.car,source)
 		world.hurt_player(damage,"",true,"melee")
 		return
 	if target.is_in_group("zombie_human"):

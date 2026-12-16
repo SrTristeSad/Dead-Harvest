@@ -211,7 +211,10 @@ func hear_noise(point: Vector3,radius: float) -> bool:
 	return true
 
 func attack_contact(n: Variant,reach: float) -> bool:
-	return valid_prey(n) and flat_delta(n.global_position).length()<=reach and absf(n.global_position.y-global_position.y)<2.0 and world.clear_shot(self,n)
+	if not valid_prey(n): return false
+	if n==world.player and is_instance_valid(n.car):
+		return world.VEHICLE_CONTACT.gap(n.car,global_position)<=(1.05 if boss else 0.65) and world.clear_shot(self,n)
+	return flat_delta(n.global_position).length()<=reach and absf(n.global_position.y-global_position.y)<2.0 and world.clear_shot(self,n)
 
 func wildlife_candidates() -> Array:
 	if boss or not world.rules.survival_mode or not is_instance_valid(world.wildlife): return []
@@ -406,7 +409,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			direction=path_direction(raid_target.global_position,dt)
 			if direction.length_squared()<0.01: direction=raid_delta.normalized()
-	elif visible and distance <= reach and attack_contact(prey,reach):
+	elif visible and attack_contact(prey,reach):
 		face(delta, dt)
 		windup = attack_windup
 		play_anim("Idle_Attack", true)

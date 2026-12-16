@@ -65,33 +65,33 @@ func run() -> void:
 	check(w.notice.text.contains("Retire") and food.get_meta("loot").food==3,"partially looted fridge protected")
 	w.transfer_loot(food,"local")
 	w.refresh_interaction_hint()
-	check(w.interaction_hint.text.contains("F4") and w.interaction_hint.text.contains("3 cobre"),"empty fridge preview")
+	check(w.interaction_hint.text.contains("F4") and w.interaction_hint.text.contains("3 Fios de cobre"),"empty fridge preview")
 	var bounds: Rect2=fridge.get_meta("fixture_bounds")
 	check(bounds in w.building_bounds,"fridge initially blocks navigation")
 	var receipt: Dictionary=w.local_interaction_target().hit
 	var start_iron: int=pack.get("iron",0)
 	w.survival.pending="dismantle"
 	w.survival.tick(0.0)
-	check(pack.iron==start_iron+6 and pack.copper==3 and pack.glass==2,"one payout via queued F4 command")
+	check(pack.iron==start_iron and pack.scrap_iron==6 and pack.scrap_copper==3 and pack.scrap_glass==2,"one payout via queued F4 command")
 	check(fridge.is_queued_for_deletion() and fridge.collision_layer==0 and bounds not in w.building_bounds and w.navigation_dirty,"collision and navigation cleared")
-	check(salvage.dismantle(w,receipt).contains("indisponível") and pack.copper==3,"same frame replay rejected")
+	check(salvage.dismantle(w,receipt).contains("indisponível") and pack.scrap_copper==3,"same frame replay rejected")
 	check(9 not in w.survival.recovered_sites,"salvage does not award the location")
 	aim(w,"9/5/top")
 	w.survival.furniture.dismantle()
-	check(pack.copper==5 and salvage.reward(salvage.targets["9/5"])=={"wood":4,"iron":1},"radio removed without desk")
+	check(pack.scrap_copper==5 and salvage.reward(salvage.targets["9/5"])=={"scrap_wood":4,"scrap_iron":1},"radio removed without desk")
 	aim(w,"9/1/top")
 	aim(w,"9/1",Vector3(0.3,0,0))
 	w.survival.furniture.dismantle()
-	check(pack.copper==6 and pack.glass==3 and not salvage.targets.has("9/1/top"),"coffee table includes phone")
+	check(pack.scrap_copper==6 and pack.scrap_glass==3 and not salvage.targets.has("9/1/top"),"coffee table includes phone")
 	aim(w,"10/0/top")
-	var glass: int=pack.glass
+	var glass: int=pack.scrap_glass
 	w.survival.furniture.dismantle()
-	check(pack.glass==glass+1 and salvage.targets.has("10/0"),"bottle is independent of dining table")
+	check(pack.scrap_glass==glass+1 and salvage.targets.has("10/0"),"bottle is independent of dining table")
 	aim(w,"9/0")
 	var sofa: StaticBody3D=salvage.targets["9/0"]
-	var fabric: int=pack.get("cloth",0)
+	var fabric: int=pack.get("scrap_cloth",0)
 	w.survival.furniture.dismantle()
-	check(sofa.is_queued_for_deletion() and pack.cloth==fabric+4,"sofa supplies fabric")
+	check(sofa.is_queued_for_deletion() and pack.scrap_cloth==fabric+4,"sofa supplies fabric")
 	var store=w.survival.SAVE_STORE
 	check(w.survival.save_world(false),"save dismantled home")
 	var saved: Dictionary=store.inspect().best.record
@@ -111,7 +111,7 @@ func run() -> void:
 	check(is_instance_valid(w.SITE_SUPPLIES.linked_cache(salvage.targets["10/3"],w.loot_crates)),"unrelated residential stock retained")
 	aim(w,"9/5")
 	w.survival.furniture.dismantle()
-	check(pack.copper==6 and not salvage.targets.has("9/5") and "9/5/top" not in salvage.removed,"no repeat radio award across reload")
+	check(pack.scrap_copper==6 and not salvage.targets.has("9/5") and "9/5/top" not in salvage.removed,"no repeat radio award across reload")
 	aim(w,"10/1")
 	w.player.global_position.x+=1.65
 	w.player.camera.look_at(salvage.targets["10/1"].global_position)
@@ -129,8 +129,8 @@ func run() -> void:
 	for crate in filler: w.discard_loot(crate)
 	w.survival.furniture.dismantle()
 	var overflow: Node3D=w.loot_crates.back()
-	check(not salvage.targets.has("10/1") and overflow.get_meta("loot")=={"wood":2} and overflow.get_meta("expiry")==0.0,"permanent overflow when pack is full")
-	check(w.survival.save_world(false) and store.inspect().best.record.loot.back()[1]=={"wood":2},"overflow serialized")
+	check(not salvage.targets.has("10/1") and overflow.get_meta("loot")=={"scrap_wood":2} and overflow.get_meta("expiry")==0.0,"permanent overflow when pack is full")
+	check(w.survival.save_world(false) and store.inspect().best.record.loot.back()[1]=={"scrap_wood":2},"overflow serialized")
 	w.free()
 	await process_frame
 	print("House salvage checks: ",checks," failures: ",failures)

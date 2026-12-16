@@ -817,7 +817,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(node): camp_records.append(node.position)
 	var cars: Array=[]
 	for car in world.cars:
-		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{})),car.get_meta("modules",{}).duplicate(true)])
+		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{})),car.get_meta("modules",{}).duplicate(true),int(car.get_meta("rolled",0))])
 	# The v21 schema still requires this field. Old deposits are retired.
 	var ores: Array=[]
 	var loot: Array=[]
@@ -909,6 +909,7 @@ func restore(record: Dictionary) -> void:
 		if item.size()>8 and world.VEHICLE_SURVIVAL.valid_modules(int(item[2]),item[8]):
 			car.set_meta("modules",item[8].duplicate(true))
 			world.refresh_vehicle_modules(car)
+		if item.size()>9 and item[9]!=0: world.VEHICLE_CONTACT.roll(world,car,item[9],true)
 		world.update_vehicle_suspension(car,0.0,true)
 	for item in record.loot:
 		var items: Dictionary=item[1].duplicate(true)

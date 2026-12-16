@@ -1,5 +1,6 @@
 extends CharacterBody3D
 ## Reusable wildlife actor. Model scenes are injected by the spawner.
+signal parked_impact(car: Node3D,source: Node3D)
 signal attack_requested(target: Node3D, damage: int)
 signal died(animal: Node3D)
 signal wildlife_sound(event: String, animal: Node3D)
@@ -328,6 +329,8 @@ func _physics_process(delta: float) -> void:
 	if target_valid:
 		var offset: Vector3 = flat_offset(target.global_position)
 		distance = offset.length()
+		if target.get("car") is Node3D:
+			distance=preload("res://game/vehicle_contact.gd").gap(target.get("car"),global_position)
 		direction = offset.normalized()
 	var mother_valid: bool = available(mother) and not bool(mother.get("infected"))
 	var calf_threatened: bool = false
@@ -394,6 +397,11 @@ func _physics_process(delta: float) -> void:
 	update_infected_pose(delta,motion.length_squared()>0.01,moving_fast)
 	var before: Vector3=global_position
 	move_and_slide()
+	if species=="bull" and not juvenile and moving_fast and motion.length_squared()>1.0:
+		for i in get_slide_collision_count():
+			var obstacle=get_slide_collision(i).get_collider()
+			if is_instance_valid(obstacle) and obstacle.has_meta("parked_car"):
+				parked_impact.emit(obstacle.get_meta("parked_car"),self)
 	tick_blood_trace(delta)
 	var displacement: Vector3=global_position-before
 	displacement.y=0.0

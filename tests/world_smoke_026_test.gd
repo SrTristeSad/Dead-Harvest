@@ -578,10 +578,13 @@ func run() -> void:
 	check(test_car in world.cars and int(test_car.get_meta("salvage_left"))==1,"car remains before last hit")
 	check(int(player_state.iron)==before_salvage_iron,"no premature reward")
 	check(world.salvage_vehicle("local",test_car).hit and test_car not in world.cars,"final strike removes vehicle")
+	check(int(player_state.iron)==before_salvage_iron and int(player_state.get("scrap_iron",0))==12,"car pays unprocessed scrap")
+	var recycled: Dictionary=world.survival.furniture.RECYCLING.process_batch(world,player_state,world.player.position)
+	check(recycled.hit,"scrap converted at recycler")
 	check(int(player_state.iron)==before_salvage_iron+12 and int(player_state.steel)==before_salvage_steel+2 and int(player_state.copper)==before_salvage_copper+1,"finite salvage awards exact metals")
 	var recovered_glass: int=int(player_state.glass)-before_glass
 	for drop in world.loot_crates:
-		recovered_glass+=int(drop.get_meta("loot",{}).get("glass",0))
+		recovered_glass+=int(drop.get_meta("loot",{}).get("glass",0))+int(drop.get_meta("loot",{}).get("scrap_glass",0))
 	check(recovered_glass==4,"sedan glass conserved in inventory or overflow")
 	check(not world.salvage_vehicle("local",test_car).hit and world.cars.size()==initial_car_count,"cannot salvage the same car twice")
 	check(world.RULES.CARRY.LIMITS.part_vehicle_engine==1 and world.RULES.CARRY.LIMITS.part_vehicle_tire==1,"vehicle spares occupy individual carry slots")

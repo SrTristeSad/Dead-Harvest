@@ -3,6 +3,18 @@ extends RefCounted
 const LOOT=preload("res://game/loot.gd")
 const PROTECTION=preload("res://game/protection.gd")
 const RESOURCE_CARDS := [
+	["scrap_iron","Sucata de ferro","metal"],
+	["scrap_steel","Sucata de aço","metal"],
+	["scrap_copper","Fios de cobre","metal"],
+	["scrap_glass","Cacos de vidro","glass"],
+	["scrap_wood","Restos de madeira","wood"],
+	["scrap_cloth","Retalhos","cloth"],
+	["scrap_engine","Motor para reciclar","tool"],
+	["scrap_battery","Bateria para reciclar","fuel"],
+	["scrap_tire","Pneu para reciclar","tool"],
+	["scrap_tank","Tanque para reciclar","fuel"],
+	["furniture_recycler","Recicladora","bench"],
+
 	["wood","Madeira","wood"],["stone","Pedra","stone"],["raw_iron","Minério de ferro","stone"],
 	["iron","Ferro","metal"],["coal","Carvão","stone"],["steel","Aço","metal"],
 	["raw_copper","Minério de cobre","stone"],["copper","Cobre","metal"],["glass","Vidro","glass"],["fuel","Combustível","fuel"],

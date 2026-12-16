@@ -67,6 +67,9 @@ static func layout(id: String, cost: Dictionary) -> Array[Dictionary]:
 			if int(cost[kind])<=0: continue
 			cells[index]=part(str(kind),int(cost[kind]),"Material")
 			index+=1
+	if id in ["place_chest","assemble_furniture_chest"]:
+		cells[1]=cells[2]
+		cells[2]={}
 	return cells
 
 static func missing(cost: Dictionary, available: Dictionary) -> Dictionary:

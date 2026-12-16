@@ -104,7 +104,7 @@ func _initialize() -> void:
 		ground_parts.append(items)
 		return true).contains("chão"))
 	assert(blocked.wood==7 and ground_parts==[{"part_handle":1}])
-	# Metal components retain the station, level and progression gates.
+	# Metal components require physical tools and a station even at level one.
 	var smith: Dictionary=rules.join("smith")
 	rules.ensure_tools("smith")
 	smith.backpack=true
@@ -112,11 +112,9 @@ func _initialize() -> void:
 	smith.iron=24
 	smith.steel=18
 	RULES.CARRY.sync(smith)
-	assert(rules.craft_component("smith","part_axe_iron",Callable(),true).contains("Requer nível"))
+	assert(rules.craft_component("smith","part_axe_iron",Callable(),true).contains("Requer ferramenta"))
 	assert(smith.iron==24)
 	rules.add_tool("smith","pick",1)
-	smith.xp=30
-	smith.level=2
 	assert(rules.craft_component("smith","part_axe_iron").contains("bancada"))
 	assert(rules.craft_component("smith","part_axe_iron",Callable(),true).contains("inventário"))
 	assert(rules.craft_component("smith","part_handle_heavy").contains("inventário"))
@@ -124,9 +122,7 @@ func _initialize() -> void:
 	assert(rules.craft_gear("smith","iron_axe",true,Callable(),true).contains("fabricado"))
 	assert(smith.iron==12 and smith.wood==6 and smith.part_axe_iron==0 and smith.part_handle_heavy==0)
 	assert(rules.active_tool("smith").tier==2)
-	assert(rules.craft_component("smith","part_pick_steel",Callable(),true).contains("Requer nível"))
-	smith.xp=300
-	smith.level=5
+	assert(smith.level==1)
 	assert(rules.craft_component("smith","part_pick_steel",Callable(),true).contains("inventário"))
 	assert(rules.craft_component("smith","part_handle_heavy").contains("inventário"))
 	assert(rules.craft_gear("smith","steel_tool",true,Callable(),true).contains("fabricada"))

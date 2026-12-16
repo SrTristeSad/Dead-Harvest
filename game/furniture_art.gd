@@ -2,6 +2,7 @@ extends RefCounted
 ## Reusable low-poly furniture geometry. Sizes are in world meters.
 ## No collision, gameplay, or state is owned here.
 const SIZES := {
+	"recycler":Vector3(1.25,1.25,0.9),
 	"bench":Vector3(1.4,1.0,0.8),"chest":Vector3(1.1,0.65,0.8),
 	"bed":Vector3(0.95,0.48,1.8),"furnace":Vector3(1.1,1.2,1.1),
 	"generator":Vector3(1.2,0.9,0.85),"lamp":Vector3(0.38,2.2,0.38),
@@ -71,6 +72,18 @@ static func attach(parent: Node3D,kind: String,factor: float=1.0,offset: Vector3
 		return
 	var parts: Array=[]
 	match kind:
+		"recycler":
+			var ochre:=Color("c1843c")
+			parts.append([Vector3(0,0.12,0),Vector3(1.22,0.24,0.86),DARK])
+			parts.append([Vector3(0,0.56,-0.08),Vector3(1.12,0.68,0.63),METAL])
+			parts.append([Vector3(0,0.45,0.252),Vector3(0.85,0.27,0.06),DARK])
+			parts.append([Vector3(0,0.31,0.32),Vector3(0.94,0.06,0.25),EDGE])
+			for sign_x in [-1.0,1.0]:
+				parts.append([Vector3(sign_x*0.55,0.99,0),Vector3(0.12,0.50,0.8),ochre])
+				parts.append([Vector3(0,1.08,sign_x*0.36),Vector3(1.06,0.32,0.08),ochre])
+				parts.append([Vector3(sign_x*0.23,1.05,0),Vector3(0.39,0.18,0.55),DARK])
+			for i in range(6):
+				parts.append([Vector3(-0.43+i*0.17,1.08,0.405),Vector3(0.08,0.14,0.018),DARK])
 		"bench":
 			for x in [-0.57,0.57]:
 				for z in [-0.29,0.29]: parts.append([Vector3(x,0.44,z),Vector3(0.12,0.88,0.12),DARK])

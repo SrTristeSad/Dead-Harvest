@@ -1,10 +1,8 @@
-# Original freshwater fish assets
+# Peixes de água doce do Dead Harvest
 
-The selected models from the supplied **Cute Fish Pack - Feb 2020**, by Quaternius, are Koi, Tetra, ArmoredCatfish, Goldfish, Betta and FlowerHorn. The archive's License.txt declares CC0 1.0. Use the original animated FBX files with these exact names under this directory, and retain License.txt. Do not include the marine species, preview art, lures or docks here.
+Os seis GLB vieram do **Cute Fish Pack — Feb 2020** de Quaternius, fornecido para o projeto sob CC0. Consulte [License.txt](License.txt). O jogo inclui Koi, Tetra, ArmoredCatfish, Goldfish, Betta e FlowerHorn.
 
-The supplied files contain Swimming_Normal, Swimming_Fast and Swimming_Impulse clips. The game prefers the normal swim loop, including namespaced imported names. The source OBJ reference has its eyes toward +Z, so the named models receive a half-turn to match the -Z movement convention. Confirm the final FBX import orientation and rig in Godot. Legacy Fish_01 through Fish_08 GLB/GLTF/FBX names are still supported.
-
-The original binary models are not included in this commit: install the separately prepared assets/fish archive in the project root. Do not substitute generated placeholder fish. Gameplay continues without optional visual assets.
+Conversão dos FBX no Blender 4.3 com os esqueletos originais e as animações Swimming_Normal, Swimming_Fast e Swimming_Impulse. A malha vazia do Goldfish foi descartada. Os materiais são opacos para evitar que a transparência herdada do FBX torne os peixes invisíveis. A frente dos modelos aponta para +Z e recebe uma meia-volta para seguir a direção de movimento do Godot.
 
 The population preserves the original deterministic anchors, slot IDs, saved phases and 240-second replenishment. River fish follow elongated local patrols; lake fish use smaller loops. Routes are checked against the terrain before use and reduced near shallow banks. Catfish stay closer to the bottom and other fish swim at different depths. Cast toward open water from shore. Existing catch times, stock and inventory rules are unchanged.
 

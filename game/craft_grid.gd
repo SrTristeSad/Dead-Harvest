@@ -1,5 +1,7 @@
 extends VBoxContainer
 ## Visual catalogue, selected recipe details, one authoritative craft callback.
+const FREE_GRID=preload("res://game/free_craft.gd")
+var free_grid: FREE_GRID
 const RULES = preload("res://game/rules.gd")
 const FURNITURE = preload("res://game/furniture.gd")
 const CARRY = preload("res://game/carry_slots.gd")
@@ -42,6 +44,7 @@ static func row(id: String,title: String,icon: String,group: String,cost: Dictio
 
 static func catalogue() -> Array[Dictionary]:
 	var result: Array[Dictionary]=[
+		row("place_recycler","Recicladora","bench","base",FURNITURE.recipe_cost("recycler")),
 		row("place_bench","Bancada","bench","base",FURNITURE.recipe_cost("bench")),
 		row("place_chest","Baú","chest","base",FURNITURE.recipe_cost("chest")),
 		row("backpack","Mochila","backpack","base"),
@@ -214,6 +217,9 @@ func setup(controller) -> void:
 	assembly_progress.hide()
 	set_process(false)
 	select_category("base")
+	free_grid=FREE_GRID.new()
+	add_child(free_grid)
+	free_grid.setup(self,false)
 
 func select_category(value: String) -> void:
 	cancel_assembly()
@@ -290,17 +296,16 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 		var key: String=id.trim_prefix("gear_").trim_prefix("assemble_")
 		var r: Dictionary=RULES.GEAR[key]
 		if not RULES.BLUEPRINTS.known(p,key): return "Projeto desconhecido: explore o mundo."
-		if int(p.level)<int(r.level) or rules.tool_tier("local")<int(r.tier): return "Requer nível %d e ferramenta grau %d." % [r.level,int(r.tier)+1]
+		if rules.tool_tier("local")<int(r.tier): return "Requer ferramenta de grau %d." % (int(r.tier)+1)
 	if id.begins_with("mag_"):
 		var key: String=id.trim_prefix("mag_")
 		if key not in p.get("owned_weapons",[]): return "Fabrique a arma primeiro."
 		if rules.magazine_upgraded("local",key): return "Melhoria já instalada."
-		if int(p.level)<int(RULES.MAG_UPGRADES[key].level): return "Requer nível %d." % int(RULES.MAG_UPGRADES[key].level)
 	if RULES.ARMOR_RECIPES.has(id):
 		var r: Dictionary=RULES.ARMOR_RECIPES[id]
 		if rules.owns_armor("local",int(r.tier)): return "Colete já fabricado."
 		if not RULES.BLUEPRINTS.known(p,id): return "Projeto desconhecido: explore o mundo."
-		if int(p.level)<int(r.level) or rules.tool_tier("local")<int(r.tool): return "Requer nível %d e ferramenta grau %d." % [r.level,int(r.tool)+1]
+		if rules.tool_tier("local")<int(r.tool): return "Requer ferramenta de grau %d." % (int(r.tool)+1)
 	var cost: Dictionary=costs_for(item,p)
 	if id.begins_with("repair_") and cost.is_empty(): return "Não precisa de reparo."
 	if id.begins_with("cook_") and not survival.homestead.near_camp(): return "Cozinhe perto de uma fogueira."
@@ -309,6 +314,9 @@ func recipe_error(item: Dictionary,p: Dictionary) -> String:
 	return ""
 
 func refresh() -> void:
+	if is_instance_valid(free_grid) and free_grid.visible:
+		free_grid.refresh()
+		return
 	if not is_instance_valid(action) or not pending_recipe.is_empty(): return
 	var item: Dictionary=recipe(selected)
 	var p: Dictionary=survival.world.rules.living("local")
@@ -341,6 +349,7 @@ func refresh() -> void:
 	if selected==PORTABLE_LIGHT.ID: lines.append("Equipe na mão e pressione L. Feixe concentrado de 36 m.")
 	if selected=="place_sprinkler": lines.append("Exige energia e água. Uma porção irriga por 20 s. Conecte um kit de tubulação.")
 	if selected=="pipe_kit": lines.append("Equipe. Clique na origem e depois no destino, até 6 m. Ctrl + botão direito no destino controla a válvula.")
+	if selected=="place_recycler": lines.append("Transforma sucata de carros e casas em materiais e peças. Instale e use o botão direito.")
 	if selected=="place_water_tank": lines.append("Armazena 72 porções de água bruta. Recebe do coletor e abastece outras máquinas.")
 	if selected=="place_water_station": lines.append("Filtra e ferve 4 porções em 16 s. Usa 1 carvão, 1 tecido e 1 madeira por lote. Reserva: 24 porções.")
 	if selected=="place_rain_collector": lines.append("Armazena 36 porções de água não tratada. Instale ao ar livre para captar chuva.")

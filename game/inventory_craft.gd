@@ -82,6 +82,9 @@ func setup(controller) -> void:
 			initial=i
 			break
 	choose_recipe(initial)
+	free_grid=FREE_GRID.new()
+	add_child(free_grid)
+	free_grid.setup(self,true)
 
 func choose_recipe(index: int) -> void:
 	if index<0 or index>=recipes.size(): return
@@ -173,6 +176,9 @@ func destination(item: Dictionary,p: Dictionary,cost: Dictionary) -> String:
 	return "O resultado que não couber será largado no chão."
 
 func refresh() -> void:
+	if is_instance_valid(free_grid) and free_grid.visible:
+		free_grid.refresh()
+		return
 	if not is_instance_valid(action): return
 	var item: Dictionary=recipe(selected)
 	var p: Dictionary=state()
@@ -232,5 +238,6 @@ func execute_selected() -> void:
 	refresh()
 
 func clear_ingredients() -> void:
+	if is_instance_valid(free_grid): free_grid.clear()
 	reserved.clear()
 	last_signature=""

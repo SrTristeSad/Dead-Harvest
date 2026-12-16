@@ -420,6 +420,7 @@ const MAP_EDGE := MAP_LAYOUT.EDGE
 const ZOMBIE_COUNT := 10
 const ZOMBIE_SPACING := 22.0
 const CAR_COUNT := 9
+const VEHICLE_CONTACT=preload("res://game/vehicle_contact.gd")
 const RUNOVER_SPEED := 5.0
 const VEHICLE_GROUND = preload("res://game/vehicle_ground.gd")
 const VEHICLE_SURVIVAL = preload("res://game/vehicle_survival.gd")
@@ -638,9 +639,12 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 	car.set_meta("component_wall_contact",false)
 	car.set_meta("engine_started",false)
 	car.set_meta("size",size)
+	car.set_meta("upright_size",size)
+	car.set_meta("rolled",0)
 	car.set_meta("wheel_spin",0.0)
 	var parked:=collider(car,Vector3(0,size.y/2,0),size)
 	car.set_meta("parked_body",parked)
+	parked.set_meta("parked_car",car)
 	if not network.dedicated: make_headlights(car,size)
 	cars.append(car)
 	update_vehicle_suspension(car,0.0,true)
@@ -678,6 +682,7 @@ func refresh_vehicle_modules(car: Node3D) -> void:
 # A mobile bed is usable only while its actual mounted model exists and the
 # vehicle is parked. The same predicate protects the entire rest session.
 func vehicle_rest_bed(car: Node3D) -> Node3D:
+	if is_instance_valid(car) and int(car.get_meta("rolled",0))!=0: return null
 	if not rules.survival_mode or client_mode or not is_instance_valid(car) or car.is_queued_for_deletion() or car not in cars: return null
 	if int(car.get_meta("car_index",0))!=2 or not str(car.get_meta("driver","")).is_empty(): return null
 	if bool(car.get_meta("engine_started",false)) or absf(float(car.get_meta("speed",0.0)))>0.05: return null
@@ -1181,8 +1186,10 @@ func apply_graphics() -> void:
 
 func update_rain(dt: float) -> void:
 	if not is_instance_valid(rain_particles) or not is_instance_valid(player): return
-	rain_particles.visible=not player.aquatic.underwater
-	if player.aquatic.underwater: return
+	rain_particles.visible=not player.aquatic.underwater and player.camera.global_position.y>TERRAIN.WATER_Y
+	if not rain_particles.visible:
+		if not rain_particles.positions.is_empty(): rain_particles.clear_drops()
+		return
 	if DisplayServer.get_name()=="headless": return
 	rain_particles.step(player.camera.global_position,get_world_3d().direct_space_state,float(weather_state.get("rain",0.0)),dt)
 
@@ -1253,7 +1260,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	reward.merge(VEHICLE_SURVIVAL.spare_reward(car.get_meta("components",{})))
 	var at: Vector3=car.global_position
 	at.y=maxf(terrain.surface_height_at(at.x,at.z),TERRAIN.WATER_Y)
-	var payout:=grant_salvage(state,reward,at)
+	var payout:=grant_salvage(state,preload("res://game/recycling.gd").raw(reward),at)
 	if not payout.hit: return payout
 	if interaction_highlight.focused==car: interaction_highlight.clear()
 	var body: StaticBody3D=car.get_meta("parked_body")
@@ -1263,7 +1270,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	car.queue_free()
 	navigation_dirty=true
 	structure_sound("break",car.global_position)
-	return {"hit":true,"message":"Veículo desmontado: "+str(payout.message)}
+	return {"hit":true,"message":"Leve à recicladora • "+str(payout.message)}
 
 # Keep the original object intact until both backpack and ground rewards fit.
 func grant_salvage(state: Dictionary,reward: Dictionary,at: Vector3) -> Dictionary:
@@ -1322,7 +1329,7 @@ func footstep_surface() -> String:
 	return FOOTSTEPS.natural_surface(wet,road,floor_kind)
 
 func vehicle_engine_running(car: Node3D) -> bool:
-	if not is_instance_valid(car): return false
+	if not is_instance_valid(car) or int(car.get_meta("rolled",0))!=0: return false
 	if not rules.survival_mode: return true
 	return VEHICLE_SURVIVAL.running_after_start(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),bool(car.get_meta("engine_started",false)))
 
@@ -2099,6 +2106,12 @@ func harvest_zombie_cloth(corpse: Node3D) -> String:
 
 func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: String="") -> void:
 	if creative_mode or safe>0 or amount<=0: return
+	# External attacks hit the vehicle. Existing wounds and needs remain personal.
+	if rules.survival_mode and (use_armor or source=="melee") and is_instance_valid(player) and is_instance_valid(player.car):
+		VEHICLE_CONTACT.damage(player.car,amount)
+		var parts: Dictionary=player.car.get_meta("components")
+		message("Veículo atingido • Motor %d%%" % ceili(parts.engine))
+		return
 	cancel_fixture_pickup()
 	if fixture_search_active(): cancel_fixture_search("Busca interrompida pelo dano.")
 	if loot_results_open():
@@ -2232,6 +2245,15 @@ func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void
 	if not car.has_meta("visual"): return
 	var visual: Node3D=car.get_meta("visual")
 	if not is_instance_valid(visual): return
+	var roll: int=int(car.get_meta("rolled",0))
+	if roll!=0:
+		var size: Vector3=car.get_meta("size")
+		visual.basis=tilt*Basis(Vector3.FORWARD,roll*PI/2.0)
+		visual.position=tilt*Vector3(-roll*size.x*0.5,size.y*0.5,0.0)
+		if not parked: visual.position.y+=float(pose.lift)
+		return
+	visual.position.x=0.0
+	visual.position.z=0.0
 	var blend := 1.0 if snap or parked or not pose.near else 1.0-exp(-36.0*dt)
 	visual.basis=visual.basis.slerp(tilt,blend).orthonormalized()
 	visual.position.y=0.0 if parked else float(pose.lift)
@@ -2285,11 +2307,12 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		var direction_factor: float=clampf(actor.drive_speed/5.0,-1.0,1.0)
 		actor.rotate_y((-actor.steer*1.8*steering_factor*grip+pull)*dt*direction_factor)
 	var direction: Vector3=-actor.transform.basis.z*actor.drive_speed
-	actor.velocity.x=direction.x
-	actor.velocity.z=direction.z
+	var drift: Vector3=car.get_meta("drift",Vector3.ZERO)
+	actor.velocity.x=direction.x+drift.x
+	actor.velocity.z=direction.z+drift.z
 	if not actor.is_on_floor(): actor.velocity.y-=dt*20.0
 	else: actor.velocity.y=-0.1
-	var impact_speed:=Vector2(actor.velocity.x,actor.velocity.z).length()
+	var impact_speed: float=absf(actor.drive_speed)
 	var impact_direction := direction.normalized()
 	var old_pos: Vector3=actor.global_position
 	var driving_body: CollisionShape3D=actor.get_node("BodyCollision")
@@ -2305,10 +2328,17 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	var contacted := {}
 	var component_normal:=Vector3.ZERO
 	var component_contact: bool=false
+	var solid_wall:=false
 	for i in actor.get_slide_collision_count():
 		var contact: KinematicCollision3D=actor.get_slide_collision(i)
 		var obj=contact.get_collider()
 		if not is_instance_valid(obj) or contacted.has(obj.get_instance_id()): continue
+		var zombie: bool=mobs.has(obj) and not obj.dead
+		if zombie and impact_speed>0.05 and impact_speed<RUNOVER_SPEED and impact_direction.dot(contact.get_normal())< -0.25:
+			# At walking speed clear the bumper without passing through scenery.
+			contacted[obj.get_instance_id()]=true
+			obj.move_and_collide(impact_direction*minf(0.16,(impact_speed+1.6)*dt))
+		if not zombie and absf(contact.get_normal().y)<0.5: solid_wall=true
 		if obj is StaticBody3D and absf(contact.get_normal().y)<0.5 and impact_direction.dot(contact.get_normal())< -0.25:
 			component_contact=true
 			component_normal=actor.global_transform.basis.inverse()*contact.get_normal()
@@ -2316,7 +2346,7 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		if impact_speed<RUNOVER_SPEED or impact_direction.dot(contact.get_normal())> -0.25: continue
 		contacted[obj.get_instance_id()]=true
 		runover(car,obj,id,impact_speed)
-	if actor.is_on_wall(): actor.drive_speed*=0.55
+	if solid_wall: actor.drive_speed*=0.55
 	car.set_meta("speed",actor.drive_speed)
 	car.set_meta("audio_speed",Vector2(actor.global_position.x-old_pos.x,actor.global_position.z-old_pos.z).length()/maxf(dt,0.001))
 	car.set_meta("audio_throttle",throttle)
@@ -2423,6 +2453,8 @@ func toggle_vehicle(actor, id: String) -> String:
 				chosen=c
 	if not is_instance_valid(chosen): return "Mire em um carro ao alcance" if actor==player and rules.survival_mode else "Aproxime-se de um carro"
 	if not str(chosen.get_meta("driver","")).is_empty(): return "Carro ocupado"
+	if int(chosen.get_meta("rolled",0))!=0:
+		return "Veículo desvirado" if VEHICLE_CONTACT.roll(self,chosen,0) else "Afaste-se e libere espaço para desvirar"
 	var parked: StaticBody3D=chosen.get_meta("parked_body")
 	var size: Vector3=chosen.get_meta("size")
 	var driving_shape:=BoxShape3D.new()
@@ -2642,6 +2674,7 @@ func _physics_process(dt: float) -> void:
 		update_build_preview()
 		sync_hint_panel()
 		return
+	if rules.survival_mode: VEHICLE_CONTACT.step(self,dt)
 	safe=maxf(0,safe-dt)
 	if is_instance_valid(survival):
 		survival.tick(dt)
@@ -2882,11 +2915,12 @@ func refresh_interaction_hint() -> void:
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
 			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / manutenção"
+			if int(car.get_meta("rolled",0))!=0: interaction_hint.text="Veículo tombado • Botão direito para desvirar"
 			var fault: String=VEHICLE_SURVIVAL.driving_warning(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),false)
 			if not fault.is_empty(): interaction_hint.text+="\n"+fault
 			if is_instance_valid(vehicle_rest_bed(car)): interaction_hint.text+="\nF3: dormir ou descansar na cama instalada"
 			if float(target.distance)<=3.5 and player.tool_mode:
-				interaction_hint.text+="\nDesmontar com picareta de pedra ou melhor (%d golpes) • Ferro, cobre, aço e vidro" % int(car.get_meta("salvage_left",1))
+				interaction_hint.text+="\nDesmontar com picareta de pedra ou melhor (%d golpes) • Sucata para a recicladora" % int(car.get_meta("salvage_left",1))
 		return
 	if target.get("kind")=="site_door":
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:
@@ -3640,7 +3674,7 @@ func refresh() -> void:
 			if is_instance_valid(player.car):
 				var transmission: Dictionary=player.car.get_meta("transmission",{})
 				var actual_speed: float=float(player.car.get_meta("audio_speed",absf(player.drive_speed))) if not client_mode else absf(player.drive_speed)
-				equipment.vehicle={"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":vehicle_lights_on(player.car),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0))),"component_warning":VEHICLE_SURVIVAL.driving_warning(player.car.get_meta("components",{}),float(player.car.get_meta("fuel",0.0)),bool(player.car.get_meta("engine_started",false)))}
+				equipment.vehicle={"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":vehicle_lights_on(player.car),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0))),"component_warning":"Tombado • saia para desvirar" if int(player.car.get_meta("rolled",0))!=0 else VEHICLE_SURVIVAL.driving_warning(player.car.get_meta("components",{}),float(player.car.get_meta("fuel",0.0)),bool(player.car.get_meta("engine_started",false)))}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming
@@ -4509,7 +4543,7 @@ func refresh_loose_drop(crate: Node3D) -> void:
 		art.add_child(prop)
 		prop.configure(str(kind))
 		prop.position=Vector3((-0.25+displayed*0.5) if has_equipment or payload.size()>1 else 0.0,0.12,0.24 if has_equipment else 0.0)
-		if PACK_ART.HELD.has(kind) or RULES.TOOL_PARTS.PARTS.has(kind) or kind in ["medkit","bandage"]:
+		if str(kind).begins_with("scrap_") or PACK_ART.HELD.has(kind) or RULES.TOOL_PARTS.PARTS.has(kind) or kind in ["medkit","bandage"]:
 			PACK_ART.rest_on_floor(prop)
 		displayed+=1
 

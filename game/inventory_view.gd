@@ -849,6 +849,7 @@ func open_basic_craft() -> void:
 	ensure_inventory_craft()
 	if is_instance_valid(inventory_craft):
 		inventory_scroll.ensure_control_visible(inventory_craft)
+		if inventory_craft.free_grid.visible: inventory_craft.free_grid.switch(false)
 		inventory_craft.picker.grab_focus()
 
 func request(kind: String) -> void:

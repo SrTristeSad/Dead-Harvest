@@ -3,6 +3,15 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
+# Dead Harvest — Reciclagem, fabricação livre e veículos
+
+- **Recicladora**. Reúna 8 madeiras e 6 pedras. Abra o inventário com **E**, fabrique a recicladora e selecione o móvel para instalar. Com o botão direito na máquina, processe um lote de até uma pilha de cada tipo de sucata carregada. Os materiais e as peças que não couberem ficam no chão. Se faltar espaço também no chão, a operação é cancelada.
+- **Grade livre**. No inventário, use a grade 2×2. Na bancada física, use a grade 3×3. Escolha o material e a quantidade e clique nas casas. O botão direito limpa uma casa. O livro é opcional e permite levar uma receita para a grade. Só a confirmação consome os recursos. Para fazer a recicladora manualmente na grade 2×2, coloque 8 madeiras no canto superior esquerdo e 6 pedras no canto superior direito.
+- **Progressão**. A fabricação independe do nível do personagem. Ferramentas, estações, materiais e projetos descobertos continuam valendo. XP e habilidades permanecem disponíveis.
+- **Direção**. Um zumbi isolado cede espaço quando o carro arranca. A partir de cinco zumbis encostados, a pressão do grupo pode deslocar o carro. Ataques externos atingem o motor e a bateria. Fome, sede e sangramento continuam afetando o motorista.
+- **Tombamento**. Um boi adulto pode empurrar o carro. Duas investidas laterais em até quatro segundos podem tombá-lo em baixa velocidade. Saia, abra espaço e use o botão direito para desvirar. A posição tombada é salva.
+- **Água**. As gotas param na superfície ou no obstáculo acima dela. Seis espécies de peixes animados do pacote de Quaternius acompanham o projeto.
+
 # Dead Harvest — Ferramentas e suprimentos em 3D
 
 Os machados usam os dois modelos do **Survival Pack de Quaternius**. As picaretas combinam um cabo do pacote com uma cabeça original do Dead Harvest, editável em [mining_pick_head.obj](assets/tools/mining_pick_head.obj). Madeira, pedra, ferro e aço têm acabamentos próprios. A prévia de fabricação, as duas mãos e os objetos largados compartilham as mesmas malhas.
@@ -27,8 +36,8 @@ Nos dois modos, a barra de atalhos some ao dirigir e volta ao sair. Os avisos fi
 
 Na **Casa rural abandonada** e na **Residência da fazenda**, aproxime-se e mire no objeto para conferir o que vai recuperar. Pressione **F4** para desmontar. Se houver suprimentos, use **T** ou o **botão direito** para vasculhar e retire tudo primeiro.
 
-- A geladeira rende 6 unidades de ferro, 3 de cobre e 2 de vidro. Armários e escrivaninhas rendem madeira e ferro.
-- Camas e sofás rendem madeira e tecido. Mesas, cadeiras e estantes rendem madeira.
+- Após a reciclagem, a geladeira rende 6 unidades de ferro, 3 de cobre e 2 de vidro. Armários e escrivaninhas rendem madeira e ferro.
+- Depois de reciclados, camas e sofás rendem madeira e tecido. Mesas, cadeiras e estantes rendem madeira.
 - Mire diretamente no rádio, celular ou garrafa para aproveitar só esse objeto. Se desmontar a mesa, o objeto que ainda estiver sobre ela entra na mesma coleta.
 
 O barulho pode atrair zumbis. O excedente fica no chão. Se também não houver espaço no chão, o objeto fica intacto. O mundo salvo registra cada desmontagem. O guarda-roupa usado como esconderijo continua disponível.
@@ -47,7 +56,7 @@ Os pneus e a colisão acompanham o relevo ao entrar, dirigir e estacionar. Os te
 
 As jazidas de ferro, cobre e carvão saíram do terreno e do minimapa. Partidas antigas mantêm os materiais da mochila, dos recipientes e das caixas de suprimentos. Árvores e pedras comuns continuam disponíveis. Ainda há carvão na pedreira e na estação elétrica.
 
-Para desmontar um carro vazio, retire os módulos, esvazie o porta-malas e use uma picareta de pedra ou melhor. O último golpe entrega os materiais e as peças em bom estado. O excedente fica no chão. Os pontos de Mineração passam para Desmontagem e rendem 2 ferros extras por grau.
+Para desmontar um carro vazio, retire os módulos, esvazie o porta-malas e use uma picareta de pedra ou melhor. O último golpe entrega sucata. Passe o lote pela recicladora para obter materiais e recuperar as peças em bom estado. O excedente fica no chão. Cada grau de Desmontagem acrescenta sucata para recuperar 2 ferros extras. A tabela mostra o rendimento depois de reciclar.
 
 | Veículo | Golpes | Ferro | Cobre | Aço | Vidro |
 | --- | ---: | ---: | ---: | ---: | ---: |

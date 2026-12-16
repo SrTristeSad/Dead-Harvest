@@ -85,7 +85,7 @@ func attach_object(world,body: StaticBody3D,key: String,asset: String) -> void:
 
 func reward(body: StaticBody3D) -> Dictionary:
 	var key: String=body.get_meta("house_key")
-	var result: Dictionary=MATERIALS[body.get_meta("site_fixture_asset")][1].duplicate()
+	var result:=preload("res://game/recycling.gd").raw(MATERIALS[body.get_meta("site_fixture_asset")][1])
 	if targets.has(key+"/top"):
 		var extra:=reward(targets[key+"/top"])
 		for kind in extra: result[kind]=int(result.get(kind,0))+int(extra[kind])
@@ -136,4 +136,4 @@ func dismantle(world,hit: Dictionary) -> String:
 	retire(world,key)
 	world.structure_sound("break",at)
 	world.refresh()
-	return "Desmontagem concluída • "+str(payout.message)
+	return "Desmontagem concluída • Leve à recicladora • "+str(payout.message)

@@ -7,6 +7,18 @@ const TOOL_PARTS = preload("res://game/tool_parts.gd")
 const TOOL_VISUAL = preload("res://game/tool_visual.gd")
 const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const COLORS := {
+	"scrap_iron":Color("787879"),
+	"scrap_steel":Color("53646a"),
+	"scrap_copper":Color("b37049"),
+	"scrap_glass":Color("81a6af"),
+	"scrap_wood":Color("916347"),
+	"scrap_cloth":Color("999081"),
+	"scrap_engine":Color("696261"),
+	"scrap_battery":Color("45413b"),
+	"scrap_tire":Color("493d37"),
+	"scrap_tank":Color("60655e"),
+	"furniture_recycler":Color("b97837"),
+
 	"wood":Color("89603b"),"stone":Color("777d83"),"raw_iron":Color("9d8270"),
 	"iron":Color("bfc7cc"),"coal":Color("343439"),"steel":Color("7398b0"),
 	"raw_copper":Color("b7774b"),"copper":Color("c78046"),"glass":Color("9dd9e2"),"fuel":Color("b64e35"),
@@ -55,6 +67,12 @@ func configure(kind: String,consuming: bool=false) -> void:
 	if not COLORS.has(kind): return
 	if PACK_ART.held(self,kind,consuming): return
 	var tint: Color=COLORS[kind]
+	if kind.begins_with("scrap_"):
+		for i in range(4):
+			var shard:=block(Vector3(0,-0.05+i*0.027,-0.045),Vector3(0.18-0.013*i,0.031,0.093),tint.lightened(0.055*i))
+			shard.rotation.y=-0.31+i*0.25
+		block(Vector3(0,-0.009,-0.045),Vector3(0.025,0.123,0.128),Color("493b32"))
+		return
 	if kind==PORTABLE_LIGHT.ID:
 		PORTABLE_LIGHT.attach(self)
 		return

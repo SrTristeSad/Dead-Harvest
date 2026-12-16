@@ -303,7 +303,7 @@ func craft_armor(id: String, key: String, bench: bool, drop_output: Callable=Cal
 	var r: Dictionary=ARMOR_RECIPES[key]
 	if owns_armor(id,int(r.tier)): return "Proteção ja fabricada; use reparo"
 	if not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
-	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tool): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tool)+1]
+	if tool_tier(id)<int(r.tool): return "Requer ferramenta de grau %d" % (int(r.tool)+1)
 	for material in ["wood","iron","steel"]:
 		if int(p.get(material,0))<int(r[material]): return "Materiais insuficientes"
 	var trial: Dictionary=p.duplicate(true)
@@ -389,7 +389,7 @@ func craft_gear(id: String, key: String, bench: bool, drop_output: Callable=Call
 		equip_gun(id,key)
 		return "Arma equipada. R recarrega."
 	var r: Dictionary=GEAR[key]
-	if int(p.level)<int(r.level) or tool_tier(id)<int(r.tier): return "Requer nivel %d e ferramenta de grau %d" % [int(r.level),int(r.tier)+1]
+	if tool_tier(id)<int(r.tier): return "Requer ferramenta de grau %d" % (int(r.tier)+1)
 	if bool(r.bench) and not bench: return "Aproxime-se da bancada de fabricacao (F8)"
 	if survival_mode and not BLUEPRINTS.known(p,key): return "Projeto desconhecido. Explore os locais abandonados."
 	var cost: Dictionary={}
@@ -472,7 +472,7 @@ func start_smelting(id: String, station: Dictionary, recipe: String="iron", fuel
 	var p := living(id)
 	if not survival_mode or p.is_empty() or float(station.get("smelt_left",0))>0 or int(station.get("smelt_output",0))>0: return false
 	if not SMELT_RECIPES.has(recipe) or fuel not in ["wood","coal"]: return false
-	if recipe=="steel" and (tool_tier(id)<2 or int(p.level)<4 or fuel!="coal"): return false
+	if recipe=="steel" and (tool_tier(id)<2 or fuel!="coal"): return false
 	var r: Dictionary=SMELT_RECIPES[recipe]
 	var material_key: String=r.input
 	var fuel_cost: int=2 if fuel=="wood" or recipe=="steel" else 1
@@ -599,7 +599,6 @@ func upgrade_magazine(id: String, key: String, bench: bool) -> String:
 	if key not in p.get("owned_weapons",[]): return "Fabrique a arma primeiro"
 	if magazine_upgraded(id,key): return "Melhoria ja instalada"
 	var recipe: Dictionary=MAG_UPGRADES[key]
-	if int(p.level)<int(recipe.level): return "Requer nivel %d" % int(recipe.level)
 	if int(p.iron)<int(recipe.iron): return "Ferro insuficiente"
 	p.iron-=int(recipe.iron)
 	var upgrades: Array=p.get("mag_upgrades",[]).duplicate()
@@ -705,8 +704,8 @@ func component_error(id: String,key: String,at_bench: bool=false) -> String:
 	if not survival_mode or p.is_empty() or not TOOL_PARTS.PARTS.has(key): return "Componente indisponível"
 	var info: Dictionary=TOOL_PARTS.PARTS[key]
 	if bool(info.get("bench",false)) and not at_bench: return "Requer bancada de trabalho"
-	if int(p.level)<int(info.get("level",1)) or tool_tier(id)<int(info.get("required",0)):
-		return "Requer nível %d e ferramenta grau %d" % [int(info.get("level",1)),int(info.get("required",0))+1]
+	if tool_tier(id)<int(info.get("required",0)):
+		return "Requer ferramenta de grau %d" % (int(info.get("required",0))+1)
 	for raw in info.cost:
 		if int(p.get(raw,0))<int(info.cost[raw]): return "Materiais insuficientes"
 	return ""

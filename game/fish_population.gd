@@ -117,7 +117,7 @@ func find_models() -> void:
 	named_models.clear()
 	# Prefer the exact freshwater models from the original CC0 pack.
 	for species in LENGTHS:
-		for ext in ["fbx","glb","gltf"]:
+		for ext in ["glb","fbx","gltf"]:
 			var path: String=ROOT+str(species)+"."+ext
 			if ResourceLoader.exists(path):
 				named_models[species]=path

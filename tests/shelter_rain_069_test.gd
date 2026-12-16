@@ -30,6 +30,7 @@ func run() -> void:
 	assert(is_equal_approx(RAIN.surface_y(space,Vector2.ZERO,16.0),3.1))
 	assert(is_zero_approx(RAIN.surface_y(space,Vector2(8,0),16.0)))
 	assert(RAIN.surface_y(space,Vector2(15,0),16.0)>4.0)
+	assert(is_equal_approx(RAIN.surface_y(space,Vector2(90,90),16.0),RAIN.WATER_Y))
 	rain.set_budget(120)
 	for i in range(100): rain.step(Vector3(0,1,0),space,1.0,1.0/60.0)
 	assert(rain.positions.size()>0 and rain.positions.size()<=120)

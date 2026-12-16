@@ -1,13 +1,14 @@
 extends RefCounted
 ## Simulation-time renewal; no wall-clock time or scene objects in records.
-const DELAYS := {"wood":720.0,"stone":1440.0,"ore":2160.0,"coal":2160.0,"copper":2160.0}
+const DELAYS := {"wood":720.0,"stone":1440.0}
 const PLANTED_DELAY := 360.0
 const MAX_PLANTED := 64
 const MAX_SAPLINGS := 32
 const SAFE_DISTANCE := 8.0
 
 static func record(kind: String, at: Vector3, shape: Dictionary, now: float, planted: bool=false) -> Dictionary:
-	return {"kind":kind,"at":at,"shape":shape.duplicate(true),"ready":now+(PLANTED_DELAY if planted else float(DELAYS.get(kind,2160.0)))}
+	if not DELAYS.has(kind): return {}
+	return {"kind":kind,"at":at,"shape":shape.duplicate(true),"ready":now+(PLANTED_DELAY if planted else float(DELAYS[kind]))}
 
 static func due(entry: Dictionary, now: float) -> bool:
 	return now>=float(entry.get("ready",INF))

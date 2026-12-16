@@ -299,7 +299,8 @@ func draw_vehicle(vehicle: Dictionary) -> void:
 	caption(center+Vector2(0,-r-12),status,12,fuel_color if not warning.is_empty() else NORMAL,-1,true)
 	var mechanical: String=str(vehicle.get("component_warning",""))
 	if not mechanical.is_empty(): caption(center+Vector2(0,-r-29),mechanical,12,CRITICAL if rpm<=0.0 or mechanical.begins_with("Vazamento") else LOW,-1,true)
-	caption(Vector2(center.x,size.y-9),"C: "+str(vehicle.get("mode_name","Câmera"))+"  |  Botão direito: sair",10,NORMAL,-1,true)
+	var trunk_hint: String="  |  E: porta-malas" if speed==0 else ""
+	caption(Vector2(center.x,size.y-9),"C: "+str(vehicle.get("mode_name","Câmera"))+trunk_hint+"  |  Botão direito: sair",10,NORMAL,-1,true)
 
 func _draw() -> void:
 	if last_view.is_empty(): return

@@ -2,7 +2,7 @@ extends RefCounted
 ## Read-only filtering and sorting; preserve original equipment indices.
 const LOOT = preload("res://game/loot.gd")
 const CATEGORIES := ["Todos","Materiais","Alimentos","Cultivo","Munição e combustível","Equipamentos"]
-const MATERIALS := ["wood","stone","iron","raw_iron","coal","steel","raw_copper","copper","hide","cloth","pipe_kit"]
+const MATERIALS := ["wood","stone","iron","raw_iron","coal","steel","raw_copper","copper","glass","hide","cloth","pipe_kit"]
 const FOODS := ["food","greens","carrot","tomato","fish","eggs","raw_meat","milk","water","clean_water"]
 const FARM := ["seed_greens","seed_carrot","seed_tomato","saplings"]
 

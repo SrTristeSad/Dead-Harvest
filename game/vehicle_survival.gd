@@ -297,10 +297,16 @@ static func refuel(pack: Dictionary, fuel: float) -> float:
 
 # Abstract salvage economy: a car can be dismantled once, with finite yield.
 const SALVAGE_HITS := [6,5,8]
-const SALVAGE_REWARDS := [{"iron":12,"steel":2,"copper":1},{"iron":10,"steel":2,"copper":1},{"iron":18,"steel":3,"copper":2}]
+const SALVAGE_REWARDS := [
+	{"iron":12,"steel":2,"copper":1,"glass":4},
+	{"iron":10,"steel":2,"copper":1,"glass":3},
+	{"iron":18,"steel":3,"copper":2,"glass":5}
+]
 
 static func salvage_hits(kind: int) -> int:
 	return SALVAGE_HITS[clampi(kind,0,SALVAGE_HITS.size()-1)]
 
-static func salvage_reward(kind: int) -> Dictionary:
-	return SALVAGE_REWARDS[clampi(kind,0,SALVAGE_REWARDS.size()-1)].duplicate()
+static func salvage_reward(kind: int, rank: int=0) -> Dictionary:
+	var reward: Dictionary=SALVAGE_REWARDS[clampi(kind,0,SALVAGE_REWARDS.size()-1)].duplicate()
+	reward.iron+=2*maxi(0,rank)
+	return reward

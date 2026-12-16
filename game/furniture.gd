@@ -26,8 +26,8 @@ const STORAGE_GRID = preload("res://game/storage_drop_grid.gd")
 const STORAGE_VIEW = preload("res://game/storage_view.gd")
 const STORAGE_FX=preload("res://game/storage_transfer_fx.gd")
 const ITEM_PRESENTATION=preload("res://game/item_presentation.gd")
-const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","furniture_rain_collector","furniture_water_station","furniture_water_tank","pipe_kit","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit","part_vehicle_engine","part_vehicle_battery","part_vehicle_tank","part_vehicle_tire"]
-const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","furniture_rain_collector":"Coletor de chuva","furniture_water_station":"Estação de tratamento","furniture_water_tank":"Reservatório de água","pipe_kit":"Kit de tubulação","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico","part_vehicle_engine":"Motor automotivo","part_vehicle_battery":"Bateria automotiva","part_vehicle_tank":"Tanque automotivo","part_vehicle_tire":"Pneu automotivo"}
+const KEYS := ["wood","stone","iron","food","ammo","raw_iron","coal","steel","raw_copper","copper","glass","fuel","seed_greens","seed_carrot","seed_tomato","greens","carrot","tomato","fish","eggs","saplings","raw_meat","hide","milk","water","clean_water","furniture_bench","furniture_chest","furniture_bed","furniture_furnace","furniture_generator","furniture_lamp","furniture_sprinkler","furniture_trough_feed","furniture_trough_water","furniture_rain_collector","furniture_water_station","furniture_water_tank","pipe_kit","part_handle","part_handle_reinforced","part_axe_wood","part_pick_wood","part_axe_stone","part_pick_stone","part_handle_heavy","part_axe_iron","part_pick_iron","part_axe_steel","part_pick_steel","part_plank","furniture_table","furniture_chair","furniture_shelf","furniture_sofa","furniture_torch","hand_lantern","cloth","bandage","medkit","part_vehicle_engine","part_vehicle_battery","part_vehicle_tank","part_vehicle_tire"]
+const LABELS := {"wood":"Madeira","stone":"Pedra","iron":"Ferro","food":"Comida","ammo":"Municao","raw_iron":"Minerio bruto","coal":"Carvao","steel":"Aco","raw_copper":"Cobre bruto","copper":"Cobre","glass":"Vidro","fuel":"Combustivel","seed_greens":"Sementes de hortalicas","seed_carrot":"Sementes de cenoura","seed_tomato":"Sementes de tomate","greens":"Hortalicas","carrot":"Cenouras","tomato":"Tomates","fish":"Peixes","eggs":"Ovos","saplings":"Mudas","raw_meat":"Carne crua","hide":"Couro cru","milk":"Leite cru","water":"Água não tratada","clean_water":"Água potável","furniture_bench":"Bancada","furniture_chest":"Baú","furniture_bed":"Cama","furniture_furnace":"Fornalha","furniture_generator":"Gerador","furniture_lamp":"Luminária","furniture_sprinkler":"Irrigador","furniture_trough_feed":"Cocho","furniture_trough_water":"Bebedouro","furniture_rain_collector":"Coletor de chuva","furniture_water_station":"Estação de tratamento","furniture_water_tank":"Reservatório de água","pipe_kit":"Kit de tubulação","part_handle":"Cabo simples","part_handle_reinforced":"Cabo reforçado","part_axe_wood":"Lâmina de madeira","part_pick_wood":"Cabeça de madeira","part_axe_stone":"Lâmina de pedra","part_pick_stone":"Cabeça de pedra","part_handle_heavy":"Cabo robusto","part_axe_iron":"Lâmina de ferro","part_pick_iron":"Cabeça de ferro","part_axe_steel":"Lâmina de aço","part_pick_steel":"Cabeça de aço","part_plank":"Tábua","furniture_table":"Mesa","furniture_chair":"Cadeira","furniture_shelf":"Estante","furniture_sofa":"Sofá","furniture_torch":"Tocha de chão","hand_lantern":"Lanterna de mão","cloth":"Tecido","bandage":"Curativo","medkit":"Kit médico","part_vehicle_engine":"Motor automotivo","part_vehicle_battery":"Bateria automotiva","part_vehicle_tank":"Tanque automotivo","part_vehicle_tire":"Pneu automotivo"}
 var survival
 var pieces: Array[Dictionary]=[]
 var active_bed := -1
@@ -50,6 +50,7 @@ var storage_target_name: String=""
 var storage_signature := ""
 var storage_session: int=0
 var selected_car: Node3D
+var cabin_storage := false
 var refuel_button: Button
 var component_status: Label
 var repair_component_choice: OptionButton
@@ -258,7 +259,7 @@ func interaction_hint(hit: Dictionary) -> String:
 	if item.kind in ["chair","sofa","bed"]:
 		if distance>3.5: return "Aproxime-se: "+name
 		var seconds: int=int(survival.REST_RECOVERY.INTERVALS[item.kind])
-		if item.kind=="bed": return "Cama | +1 vida/%ds\nBotão direito: renascimento • Shift + botão direito: descansar" % seconds
+		if item.kind=="bed": return "Cama | F3: dormir • +1 vida/%ds\nBotão direito: renascimento • Shift + botão direito: descansar" % seconds
 		return "%s | +1 vida/%ds\nBotão direito: descansar • F4 desmontar" % [name,seconds]
 	if item.kind=="torch":
 		if distance>3.5: return "Aproxime-se: "+name
@@ -526,7 +527,7 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 			else:
 				active_bed=index
 				update_beds()
-				w.message("Ponto de renascimento definido. Shift + botão direito: descansar. F5 salva.")
+				w.message("Renascimento definido. F3 para dormir. Shift + botão direito para descansar.")
 
 func use(kind: String) -> void:
 	var w=survival.world
@@ -534,7 +535,7 @@ func use(kind: String) -> void:
 	if kind=="bed":
 		var car: Node3D=w.aimed_vehicle(4.5)
 		if is_instance_valid(car) and car.get_meta("modules",{}).get("front","")=="bed":
-			survival.begin_vehicle_rest(car)
+			survival.open_sleep({"kind":"bed","node":w.vehicle_rest_bed(car),"vehicle":car})
 			return
 	var hit := at_aim()
 	var index := aimed_index(hit)
@@ -542,7 +543,8 @@ func use(kind: String) -> void:
 		if pieces[index].kind!=kind:
 			w.message("Use o botão direito para interagir com o móvel na mira.")
 			return
-		interact_existing(index)
+		if kind=="bed": survival.open_sleep(pieces[index])
+		else: interact_existing(index)
 		return
 	# Shortcuts obey the same portable-item workflow as crafting menus.
 	var pack: Dictionary=w.rules.living("local")
@@ -874,7 +876,30 @@ func nearby_car() -> Node3D:
 
 func vehicle_access() -> bool:
 	var w=survival.world
-	return is_instance_valid(selected_car) and is_instance_valid(w.player) and not is_instance_valid(w.player.car) and str(selected_car.get_meta("driver","")).is_empty() and w.player.global_position.distance_to(selected_car.global_position)<4.5 and not w.rules.living("local").is_empty()
+	if not is_instance_valid(selected_car) or selected_car.is_queued_for_deletion() or selected_car not in w.cars: return false
+	if not is_instance_valid(w.player) or w.rules.living("local").is_empty(): return false
+	var owner: String=str(selected_car.get_meta("driver",""))
+	if cabin_storage:
+		return w.player.car==selected_car and owner=="local" and absf(w.player.drive_speed)<=0.05 and absf(float(selected_car.get_meta("speed",0.0)))<=0.05
+	return not is_instance_valid(w.player.car) and owner.is_empty() and w.player.global_position.distance_to(selected_car.global_position)<4.5
+
+# In the driver's seat only inventory transfers are available. Recheck on
+# every callback in case an old panel closes or the parked vehicle moves.
+func service_access() -> bool:
+	return is_instance_valid(survival) and survival.market_open and survival.active_shop=="vehicle_storage" and not cabin_storage and vehicle_access()
+
+func open_driver_storage() -> void:
+	var w=survival.world
+	if w.gameplay_ui_open() or w.client_mode or not is_instance_valid(w.player.car): return
+	selected_car=w.player.car
+	cabin_storage=true
+	if not vehicle_access():
+		cabin_storage=false
+		w.message("Pare o veículo para acessar o porta-malas.")
+		return
+	selected_chest=-1
+	selected_chest_node=null
+	open_storage(true)
 
 func open_vehicle() -> void:
 	if survival.market_open: return
@@ -1005,7 +1030,7 @@ func open_storage(vehicle: bool) -> void:
 	note.text="Capacidade em unidades. Transferências em lote não movem equipamentos."
 	note.modulate=Color("b5c9d9")
 	col.add_child(note)
-	if vehicle:
+	if vehicle and not cabin_storage:
 		refuel_button=Button.new()
 		refuel_button.text="Abastecer (+25% por galão da mochila)"
 		refuel_button.pressed.connect(refuel_vehicle)
@@ -1070,7 +1095,7 @@ func open_storage(vehicle: bool) -> void:
 		repair_component_button=null
 		replace_component_button=null
 	storage_notice=Label.new()
-	storage_notice.text="Clique ou arraste uma pilha ou equipamento para o outro painel."
+	storage_notice.text="Saia do veículo para acessar a manutenção e os módulos." if cabin_storage else "Clique ou arraste uma pilha ou equipamento para o outro painel."
 	col.add_child(storage_notice)
 	storage_search.text_changed.connect(func(_value: String): update_ui())
 	storage_filter.item_selected.connect(func(_index: int): update_ui())
@@ -1166,11 +1191,12 @@ func update_ui() -> void:
 	if vehicle:
 		var fuel: float=float(selected_car.get_meta("fuel",0.0))
 		summary.text+="   |   Tanque: %d%%" % ceili(fuel)
-		refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
-		if is_instance_valid(component_status):
-			component_status.text="Estado mecânico: "+VEHICLES.component_summary(selected_car.get_meta("components",{}))
-		update_repair_controls(pack)
-		update_module_controls(pack)
+		if not cabin_storage:
+			refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
+			if is_instance_valid(component_status):
+				component_status.text="Estado mecânico: "+VEHICLES.component_summary(selected_car.get_meta("components",{}))
+			update_repair_controls(pack)
+			update_module_controls(pack)
 	var left: Array[Dictionary]=player_cards(pack)
 	var all_cards: Array[Dictionary]=stock_cards(stock)
 	var right: Array[Dictionary]=visible_stock(all_cards)
@@ -1331,7 +1357,7 @@ func update_module_controls(pack: Dictionary) -> void:
 		module_rest_button.tooltip_text="Descanse na cama instalada com o veículo estacionado. Recupera vida usando alimento e água." if not module_rest_button.disabled else "Instale uma cama primeiro."
 
 func rest_in_vehicle() -> void:
-	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	if not service_access(): return
 	var car: Node3D=selected_car
 	if not is_instance_valid(survival.world.vehicle_rest_bed(car)): return
 	# Rest is a live world interaction, not healing while the inventory is open.
@@ -1339,7 +1365,7 @@ func rest_in_vehicle() -> void:
 	survival.begin_vehicle_rest(car)
 
 func install_vehicle_module() -> void:
-	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	if not service_access(): return
 	var selection: Dictionary=module_selection()
 	if selection.is_empty(): return
 	var slot: String=selection.slot
@@ -1359,7 +1385,7 @@ func install_vehicle_module() -> void:
 	survival.world.refresh()
 
 func remove_vehicle_module() -> void:
-	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	if not service_access(): return
 	var selection: Dictionary=module_selection()
 	if selection.is_empty(): return
 	var slot: String=selection.slot
@@ -1408,7 +1434,7 @@ func update_repair_controls(pack: Dictionary) -> void:
 
 func repair_selected_component() -> void:
 	# Recheck access and payment on every click, including stale UI callbacks.
-	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	if not service_access(): return
 	var key: String=selected_component_key()
 	var pack: Dictionary=survival.world.rules.living("local")
 	var repaired: Dictionary=VEHICLES.repair_component(pack,selected_car.get_meta("components",{}),key)
@@ -1424,7 +1450,7 @@ func repair_selected_component() -> void:
 	survival.world.refresh()
 
 func replace_selected_component() -> void:
-	if not is_instance_valid(survival) or not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	if not service_access(): return
 	var key: String=selected_component_key()
 	var pack: Dictionary=survival.world.rules.living("local")
 	var replaced: Dictionary=VEHICLES.replace_component(pack,selected_car.get_meta("components",{}),key)
@@ -1440,7 +1466,7 @@ func replace_selected_component() -> void:
 	survival.world.refresh()
 
 func refuel_vehicle() -> void:
-	if not survival.market_open or survival.active_shop!="vehicle_storage" or not vehicle_access(): return
+	if not service_access(): return
 	var pack: Dictionary=survival.world.rules.living("local")
 	selected_car.set_meta("fuel",VEHICLES.refuel(pack,float(selected_car.get_meta("fuel",0.0))))
 	CARRY.sync(pack)

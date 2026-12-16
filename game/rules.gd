@@ -31,7 +31,7 @@ const SURVIVAL_AMMO_BATCH := 24
 const SURVIVAL_XP = [0,30,84,162,264,390,540,714,912,1134,1380,1650,1944,2262,2604,2970,3360,3774,4212,4674,5160,5670,6204,6762,7344,7950,8580,9234]
 const SKILLS = {
 	"gather":{"name":"Coleta","desc":"+2 madeira e +1 pedra por grau"},
-	"mining":{"name":"Mineracao","desc":"+2 ferro por grau"},
+	"mining":{"name":"Desmontagem","desc":"+2 ferro por grau ao desmontar um veículo"},
 	"combat":{"name":"Combate","desc":"+15% dano por grau"},
 	"vitality":{"name":"Vitalidade","desc":"+15 vida maxima por grau"},
 	"agility":{"name":"Agilidade","desc":"+8% velocidade por grau"},
@@ -94,7 +94,7 @@ var legend_until := 0.0
 func join(id: String) -> Dictionary:
 	var p := {"id":id,"hp":100,"iron":0,"wood":0,"food":0,"xp":0,"score":0,"level":1,"weapon":"pistol","ammo":24,"clip":12,"legend_clip":0,"alive":true,"last_shot":-100.0,"reload_at":0.0,"reload_duration":1.1,"evolution_stage":1,"perks":[]}
 	if survival_mode:
-		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"fuel":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"armor_reserve":{},"ammo":0,"clip":0},true)
+		p.merge({"stone":0,"raw_iron":0,"coal":0,"steel":0,"raw_copper":0,"copper":0,"glass":0,"fuel":0,"tool_tier":0,"owned_weapons":[],"blueprints":[],"mag_upgrades":[],"skills":{},"skill_points":0,"tool_wear":0,"armor_tier":0,"armor_wear":0,"armor_reserve":{},"ammo":0,"clip":0},true)
 	players[id] = p
 	return p
 
@@ -687,7 +687,7 @@ func tick(dt: float) -> void:
 func snapshot(id: String) -> Dictionary:
 	if not players.has(id): return {}
 	var p: Dictionary = players[id]
-	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"raw_copper":p.get("raw_copper",0),"copper":p.get("copper",0),"tool_tier":effective_tool_tier(id),"equipment_status":equipment_status(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"capacity":magazine_capacity(id),"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
+	return {"max_hp":max_health(id),"hp":p.hp,"iron":p.iron,"stone":p.get("stone",0),"raw_iron":p.get("raw_iron",0),"coal":p.get("coal",0),"steel":p.get("steel",0),"raw_copper":p.get("raw_copper",0),"copper":p.get("copper",0),"glass":p.get("glass",0),"tool_tier":effective_tool_tier(id),"equipment_status":equipment_status(id),"gun_owned":gun_owned(id),"survival_mode":survival_mode,"wood":p.get("wood",0),"food":p.food,"xp":p.xp,"level":p.level,"score":p.score,"ammo":p.ammo,"clip":p[clip_key(id)],"capacity":magazine_capacity(id),"weapon":active(id),"alive":p.alive,"legend":has_legend(id),"legend_left":ceili(maxf(0,legend_until-time)) if has_legend(id) else 0,"boss":boss_alive,"reloading":p.reload_at>0,"reload_progress":clampf(1.0-(float(p.reload_at)-time)/maxf(float(p.get("reload_duration",1.1)),0.001),0.0,1.0) if p.reload_at>0 else 0.0}
 
 func leaderboard() -> Array:
 	var rows: Array = []

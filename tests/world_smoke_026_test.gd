@@ -52,7 +52,7 @@ func run() -> void:
 	world.interaction_hint.text=""
 	world.sync_hint_panel()
 	check(not world.interaction_panel.visible,"interaction panel clears")
-	check(world.resource_nodes.size() > 0 and world.deposits.size() > 0, "resource sources generated")
+	check(world.resource_nodes.size() > 0 and world.deposits.is_empty(), "only natural wood and stone sources generated")
 	var nature_instances: int=0
 	var mesh_ids: Dictionary={}
 	var mineral_instances: int=0
@@ -72,7 +72,7 @@ func run() -> void:
 		else: missing_visuals+=1
 	check(missing_visuals==0,"all natural resources use shared current visual meshes")
 	check(nature_instances>50 and mesh_ids.size()<=6 and nature_instances>mesh_ids.size(),"tree meshes reused in actual world")
-	check(mineral_instances>50 and mineral_ids.size()<=16 and mineral_instances>mineral_ids.size(),"mineral meshes reused in actual world")
+	check(mineral_instances>0 and mineral_ids.size()<=world.MINERAL_VISUALS.VARIANTS and mineral_instances>mineral_ids.size(),"ordinary stone meshes reused in actual world")
 	check(world.vegetation.meshes.size()<=10 and world.mineral_visuals.meshes.size()<=48,"bounded shared mesh catalogues")
 	check(world.resource_layout==world.RESOURCE_DISTRIBUTION.CURRENT_LAYOUT,"new resource layout enabled")
 	var mineral_totals: Dictionary={"ore":0,"coal":0,"copper":0}
@@ -84,7 +84,7 @@ func run() -> void:
 			var at: Vector3=item.node.position
 			var distance: float=Vector2(at.x,at.z).length()
 			if distance>=world.RESOURCE_DISTRIBUTION.STARTER_MIN and distance<=world.RESOURCE_DISTRIBUTION.STARTER_MAX: starter_totals[kind]+=1
-	check(mineral_totals==world.RESOURCE_DISTRIBUTION.MINERAL_COUNTS,"mineral budget retained")
+	check(mineral_totals=={"ore":0,"coal":0,"copper":0},"no exposed mineral deposits")
 	check(starter_totals.wood>=3 and starter_totals.stone>=2,"starter wood and stone in walking range")
 	check(world.cars.size() == world.CAR_COUNT, "vehicle population generated")
 	check(world.mobs.size() + world.pending.size() == world.ZOMBIE_COUNT, "zombie population generated or queued")
@@ -569,6 +569,7 @@ func run() -> void:
 	test_car.set_meta("cargo",{"wood":1})
 	check(not world.salvage_vehicle("local",test_car).hit and int(test_car.get_meta("salvage_left"))==6,"loaded cargo blocks dismantling")
 	test_car.set_meta("cargo",{})
+	var before_glass: int=int(player_state.glass)
 	var before_salvage_iron: int=int(player_state.iron)
 	var before_salvage_steel: int=int(player_state.steel)
 	var before_salvage_copper: int=int(player_state.get("copper",0))
@@ -578,6 +579,10 @@ func run() -> void:
 	check(int(player_state.iron)==before_salvage_iron,"no premature reward")
 	check(world.salvage_vehicle("local",test_car).hit and test_car not in world.cars,"final strike removes vehicle")
 	check(int(player_state.iron)==before_salvage_iron+12 and int(player_state.steel)==before_salvage_steel+2 and int(player_state.copper)==before_salvage_copper+1,"finite salvage awards exact metals")
+	var recovered_glass: int=int(player_state.glass)-before_glass
+	for drop in world.loot_crates:
+		recovered_glass+=int(drop.get_meta("loot",{}).get("glass",0))
+	check(recovered_glass==4,"sedan glass conserved in inventory or overflow")
 	check(not world.salvage_vehicle("local",test_car).hit and world.cars.size()==initial_car_count,"cannot salvage the same car twice")
 	check(world.RULES.CARRY.LIMITS.part_vehicle_engine==1 and world.RULES.CARRY.LIMITS.part_vehicle_tire==1,"vehicle spares occupy individual carry slots")
 	var original_salvage_left: int=int(world.cars[0].get_meta("salvage_left"))
@@ -880,6 +885,7 @@ func run() -> void:
 	player_state.bandage=2
 	player_state.medkit=1
 	player_state.cloth=3
+	player_state.glass=3
 	world.WOUNDS.add_contact(player_state,16)
 	world.WOUNDS.advance(player_state,2.25)
 	player_state.part_plank=3
@@ -912,6 +918,14 @@ func run() -> void:
 	check("pack" in expected_guide.get("completed",[]) and "bench" in expected_guide.get("completed",[]) and "chest" in expected_guide.get("completed",[]),"starter achievements saved")
 	# Simulate interruption after a complete temporary write; recover the actual world.
 	var pending: Dictionary=saved.duplicate(true)
+	check(pending.ores.is_empty(),"no deposits persisted")
+	# Both historic formats, including a depleted vein and a pending respawn.
+	pending.ores=[Vector3(22,0,22),[Vector3(25,0,21),"copper"]]
+	pending.erase("minerals_011")
+	pending.erase("minerals_013")
+	pending.resource_remaining["ore:22000:22000"]=0
+	pending.resource_remaining["copper:25000:21000"]=7
+	pending.dormant_resources["coal:14000:12000"]={"kind":"coal","at":Vector3(14,0,12),"ready":0.0}
 	pending.save_revision=int(saved.save_revision)+1
 	check(world.survival.SAVE_STORE.write_candidate(world.survival.TEMP,pending)==OK,"complete world staged for recovery")
 	var file := FileAccess.open(world.survival.SAVE,FileAccess.WRITE)
@@ -929,6 +943,7 @@ func run() -> void:
 	check(world.survival.starter_guide.record()==expected_guide,"starter milestones restored after recovery")
 	var loaded_resources: Array=world.resource_nodes.keys()
 	loaded_resources.sort()
+	check(world.deposits.is_empty() and not world.dormant_resources.has("coal:14000:12000"),"legacy active and dormant veins retired")
 	check(loaded_resources==expected_resources,"resource coordinates preserved on reload")
 	check(world.survival.settlement.sites.size() == expected_sites, "exploration layout preserved")
 	check(world.survival.settlement.sites==expected_site_records,"community coordinates preserved after reload")
@@ -971,7 +986,7 @@ func run() -> void:
 	var restored_roof=world.piece_at(world.BUILD.key(Vector2i(5,5),world.BUILD.PITCHED_ROOF,1))
 	check(is_instance_valid(restored_roof) and restored_roof.kind==world.BUILD.PITCHED_ROOF and restored_roof.material_kind==2 and restored_roof.turn==1 and restored_roof.hp==203,"pitched roof retains orientation, material and health")
 	var loaded: Dictionary = world.rules.players["local"]
-	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
+	for key in ["xp", "level", "skill_points", "skills", "owned_weapons", "blueprints", "ammo", "clip", "iron", "glass", "wood", "tool_wear", "armor_wear", "tools", "next_tool_id", "active_tool", "item_hotbar", "backpack", "backpack_tier", "carry_slots", "carry_stacks", "carry_selected"]:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
 	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "selected pickaxe restored through physical inventory")
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")

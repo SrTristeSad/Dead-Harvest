@@ -15,8 +15,11 @@ func _initialize() -> void:
 		root.add_child(prop)
 		prop.configure(kind)
 		assert(prop.get_child_count()>0)
-		if kind.begins_with("furniture_"): assert(prop.get_child_count()>=4)
-		for child in prop.get_children():
+		if kind.begins_with("furniture_") and not PROP.FURNITURE_ART.ORIGINALS.has(kind.trim_prefix("furniture_")):
+			assert(prop.get_child_count()>=4)
+		var meshes:=prop.find_children("*","MeshInstance3D",true,false)
+		assert(not meshes.is_empty())
+		for child in meshes:
 			assert(child is MeshInstance3D and child.mesh!=null)
 			assert(child.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 		prop.free()

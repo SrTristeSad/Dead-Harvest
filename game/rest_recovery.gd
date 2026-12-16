@@ -7,8 +7,11 @@ const WATER_PER_HP := 0.6
 const MOVE_LIMIT := 0.45
 const REACH := 3.5
 
+static func enough_supplies(needs: Vector2) -> bool:
+	return needs.x>=MIN_NEED+FOOD_PER_HP and needs.y>=MIN_NEED+WATER_PER_HP
+
 static func available(kind: String,hp: int,max_hp: int,needs: Vector2) -> bool:
-	return INTERVALS.has(kind) and hp>0 and hp<max_hp and needs.x>=MIN_NEED+FOOD_PER_HP and needs.y>=MIN_NEED+WATER_PER_HP
+	return INTERVALS.has(kind) and hp>0 and hp<max_hp and enough_supplies(needs)
 
 static func step(kind: String,hp: int,max_hp: int,needs: Vector2,credit: float,delta: float) -> Dictionary:
 	var result: Dictionary={"hp":hp,"needs":needs,"credit":0.0,"healed":0,"done":true}

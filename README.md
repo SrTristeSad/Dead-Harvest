@@ -3,6 +3,30 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
+# Dead Harvest — Sono por horas e acesso ao porta-malas
+
+Mire na cama do abrigo ou na caminhonete estacionada com cama instalada e pressione **F3**. Escolha entre 1 e 8 horas e confira o horário de despertar. Uma hora no jogo leva cerca de 3 segundos durante o sono. Para recuperar vida em tempo normal, escolha **Só descansar**.
+
+O mundo continua ativo. Você pode acordar com fome, sede, dano ou um zumbi próximo. Clique ou pressione Esc para acordar antes da hora. Dormir não muda o ponto de renascimento. Para defini-lo, use o botão direito na cama do abrigo.
+
+Com o carro parado, pressione **E** no banco do motorista para transferir itens entre a mochila e o porta-malas. Feche com **Esc** ou **E**. Para abastecer, fazer manutenção ou instalar módulos, saia do veículo e use **Shift + botão direito**.
+
+# Dead Harvest — Veículos em encostas e reaproveitamento de materiais
+
+Os pneus e a colisão acompanham o relevo ao entrar, dirigir e estacionar. Os testes de contato dos pneus estão em `tests/vehicle_slope_test.gd`.
+
+As jazidas de ferro, cobre e carvão saíram do terreno e do minimapa. Partidas antigas mantêm os materiais da mochila, dos recipientes e das caixas de suprimentos. Árvores e pedras comuns continuam disponíveis. Ainda há carvão na pedreira e na estação elétrica.
+
+Para desmontar um carro vazio, retire os módulos, esvazie o porta-malas e use uma picareta de pedra ou melhor. O último golpe entrega os materiais e as peças em bom estado. O excedente fica no chão. Os pontos de Mineração passam para Desmontagem e rendem 2 ferros extras por grau.
+
+| Veículo | Golpes | Ferro | Cobre | Aço | Vidro |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sedã | 6 | 12 | 1 | 2 | 4 |
+| Hatch | 5 | 10 | 1 | 2 | 3 |
+| Caminhonete | 8 | 18 | 2 | 3 | 5 |
+
+O vidro pode ser recolhido e guardado. Ainda não há receitas que o consumam.
+
 # Dead Harvest 0.89.8 — Reforma de construções
 
 Botão direito nas estruturas próprias abre o menu de reforma; Shift+botão direito nas portas/portões. Troque o material mantendo posição e condição, repare ou desmonte com recuperação parcial e proteção dos apoios. [Notas da versão](docs/CHANGELOG_0.89.8.md).

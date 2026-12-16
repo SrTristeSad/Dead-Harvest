@@ -11,6 +11,11 @@ const MEDICAL = preload("res://game/medical.gd")
 const WOUNDS = preload("res://game/wounds.gd")
 const ILLNESS = preload("res://game/illness.gd")
 var rest_session: Dictionary={}
+const SLEEP_PANEL = preload("res://game/sleep_panel.gd")
+const SLEEP_SPEED := 10.0
+const WAKE_DISTANCE := 6.0
+var sleep_overlay: SLEEP_PANEL
+var sleep_target: Dictionary={}
 var medical_session: Dictionary={}
 const BLUEPRINTS = preload("res://game/blueprints.gd")
 const OBJECTIVES = preload("res://game/objectives.gd")
@@ -626,7 +631,10 @@ func return_to_backpack() -> void:
 	if is_instance_valid(world.inventory): world.inventory.open()
 
 func close_market() -> void:
-	if active_shop in ["storage","vehicle_storage"]: furniture.clear_storage_feedback()
+	if active_shop=="sleep": sleep_target={}
+	if active_shop in ["storage","vehicle_storage"]:
+		furniture.clear_storage_feedback()
+		furniture.cabin_storage=false
 	if is_instance_valid(craft_panel): craft_panel.cancel_assembly()
 	market_open=false
 	active_shop=""
@@ -647,6 +655,12 @@ func on_death() -> void:
 	world.rules.players.get("local",{}).erase(ILLNESS.KEY)
 
 func tick(dt: float) -> void:
+	if market_open and active_shop=="sleep":
+		if not valid_sleep_target(sleep_target) or sleep_danger():
+			close_market()
+			world.message("Não é seguro dormir aqui agora.")
+		else:
+			market_layer.update_choice(world.rules.time)
 	if market_open and active_shop=="vehicle_storage" and not furniture.vehicle_access():
 		close_market()
 		world.message("Veiculo fora de alcance.")
@@ -796,9 +810,8 @@ func save_world(notify: bool=true) -> bool:
 	var cars: Array=[]
 	for car in world.cars:
 		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{})),car.get_meta("modules",{}).duplicate(true)])
+	# The v21 schema still requires this field. Old deposits are retired.
 	var ores: Array=[]
-	for ore in world.deposits:
-		if is_instance_valid(ore): ores.append([ore.position,str(ore.get_meta("mineral_kind","ore"))])
 	var loot: Array=[]
 	for crate in world.loot_crates:
 		if is_instance_valid(crate) and not crate.is_queued_for_deletion(): loot.append([crate.position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply"),crate.get_meta("site_id",-1),crate.get_meta(EVENTS.META,-1),crate.get_meta(SETTLEMENT.SITE_SUPPLIES.META,""),int(crate.get_meta(SETTLEMENT.SITE_SUPPLIES.FIXTURE_META,-1))])
@@ -837,7 +850,7 @@ func restore(record: Dictionary) -> void:
 	else: restored_player.mag_upgrades=restored_player.get("mag_upgrades",[])
 	world.rules.ensure_tools("local")
 	world.rules.gain(restored_player,0,0)
-	for key in ["raw_iron","coal","steel","raw_copper","copper","fuel","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
+	for key in ["raw_iron","coal","steel","raw_copper","copper","glass","fuel","tool_wear","armor_tier","armor_wear"]: world.rules.players["local"][key]=int(record.player.get(key,0))
 	world.player.position=record.at
 	world.player.rotation.y=float(record.yaw)
 	world.player.restore_posture(str(record.get("posture","stand")))
@@ -873,9 +886,6 @@ func restore(record: Dictionary) -> void:
 	furniture.restore(record.get("furniture",{}))
 	settlement.restore_doors(record.get("site_doors",{}))
 	forage_cells=record.get("forage_cells",{})
-	for at in record.ores:
-		if at is Vector3: world.spawn_iron(at)
-		elif at is Array and at.size()==2: world.spawn_iron(at[0],str(at[1]))
 	saplings=clampi(int(record.get("saplings",0)),0,REGROWTH.MAX_SAPLINGS)
 	world.restore_resources(record.get("resource_remaining",{}),record.get("dormant_resources",{}),record.get("planted_trees",{}))
 	for item in record.cars:
@@ -903,8 +913,6 @@ func restore(record: Dictionary) -> void:
 		if site_id>=0: crate.set_meta("site_id",site_id)
 		if item.size()>5 and int(item[5]) in exploration_events.activated: exploration_events.mark_crate(crate,int(item[5]))
 	world.restore_zombie_corpses(record.get("zombie_corpses",[]))
-	if not record.get("minerals_011",false): world.spawn_coal_deposits()
-	if not record.get("minerals_013",false): world.spawn_copper_deposits()
 
 
 func add_trap(at: Vector3, armed: bool=true) -> void:
@@ -959,6 +967,76 @@ func check_traps() -> void:
 			world.message("Armadilha disparada!")
 			break
 
+func sleeping() -> bool:
+	return rest_session.has("wake_at")
+
+func sleep_danger() -> bool:
+	for mob in world.mobs:
+		if not is_instance_valid(mob) or mob.dead or mob.is_queued_for_deletion(): continue
+		if mob.global_position.distance_squared_to(world.player.global_position)<=WAKE_DISTANCE*WAKE_DISTANCE: return true
+	return false
+
+func valid_sleep_target(item: Dictionary) -> bool:
+	var bed: Variant=item.get("node")
+	if item.get("kind")!="bed" or not is_instance_valid(bed) or not bed is Node3D or not bed.is_inside_tree() or bed.is_queued_for_deletion(): return false
+	if not is_instance_valid(world.player) or world.player.global_position.distance_to(bed.global_position)>REST_RECOVERY.REACH: return false
+	if item.has("vehicle"):
+		return is_instance_valid(item.vehicle) and world.vehicle_rest_bed(item.vehicle)==bed
+	for piece in furniture.pieces:
+		if piece.kind=="bed" and piece.node==bed: return true
+	return false
+
+func open_sleep(item: Dictionary) -> void:
+	if rest_active() or rest_blocked() or medical_active() or world.client_mode or world.network.dedicated: return
+	if not valid_sleep_target(item):
+		world.message("Aproxime-se de uma cama disponível.")
+		return
+	if sleep_danger():
+		world.message("Há zumbis perto demais para dormir.")
+		return
+	sleep_target=item
+	active_shop="sleep"
+	market_open=true
+	var panel:=SLEEP_PANEL.new()
+	market_layer=panel
+	add_child(panel)
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	panel.cancelled.connect(close_market)
+	panel.chosen.connect(confirm_sleep.bind(panel))
+	panel.choose(world.rules.time,item.has("vehicle"))
+
+func confirm_sleep(hours: int, panel: SLEEP_PANEL) -> void:
+	if not market_open or active_shop!="sleep" or market_layer!=panel: return
+	var item:=sleep_target
+	close_market()
+	if valid_sleep_target(item): begin_rest(item,hours)
+
+# Advance the existing offline simulation. Never assign to the world clock:
+# crops, generator fuel, thirst, encounters and saves keep their usual ordering.
+func start_sleep(hours: int) -> void:
+	var now: float=world.rules.time+world.tick_acc
+	rest_session.wake_at=now+hours*SLEEP_PANEL.HOUR
+	rest_session.previous_speed=Engine.time_scale
+	sleep_overlay=SLEEP_PANEL.new()
+	add_child(sleep_overlay)
+	sleep_overlay.sleeping(now,rest_session.wake_at)
+	Engine.time_scale=SLEEP_SPEED
+
+func end_sleep() -> void:
+	if not sleeping(): return
+	Engine.time_scale=float(rest_session.previous_speed)
+	if is_instance_valid(sleep_overlay):
+		sleep_overlay.hide()
+		sleep_overlay.queue_free()
+	sleep_overlay=null
+
+func _exit_tree() -> void:
+	end_sleep()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and sleeping():
+		stop_rest("Sono interrompido.",false)
+
 func rest_active() -> bool:
 	return not rest_session.is_empty()
 
@@ -982,7 +1060,9 @@ func mobile_rest_valid() -> bool:
 	var parked_yaw: float=float(rest_session.get("vehicle_yaw",0.0))
 	return car.global_position.distance_to(parked_at)<=0.05 and absf(angle_difference(car.global_rotation.y,parked_yaw))<=0.025
 
-func begin_rest(item: Dictionary) -> bool:
+func begin_rest(item: Dictionary, hours: int=0) -> bool:
+	if hours<0 or hours>SLEEP_PANEL.MAX_HOURS: return false
+	if hours>0 and (world.client_mode or world.network.dedicated or not valid_sleep_target(item)): return false
 	var p: Dictionary=world.rules.living("local")
 	var kind: String=str(item.get("kind",""))
 	var node: Variant=item.get("node")
@@ -1001,10 +1081,13 @@ func begin_rest(item: Dictionary) -> bool:
 		world.message("Aproxime-se para descansar.")
 		return false
 	var max_hp: int=world.rules.max_health("local")
-	if int(p.hp)>=max_hp:
+	if hours>0 and sleep_danger():
+		world.message("Há zumbis perto demais para dormir.")
+		return false
+	if hours==0 and int(p.hp)>=max_hp:
 		world.message("Sua vida já está completa.")
 		return false
-	if not REST_RECOVERY.available(kind,int(p.hp),max_hp,Vector2(hunger,thirst)):
+	if not REST_RECOVERY.enough_supplies(Vector2(hunger,thirst)):
 		world.message("Coma e beba antes de descansar.")
 		return false
 	rest_session={"kind":kind,"node":node,"origin":world.player.global_position,"credit":0.0}
@@ -1019,21 +1102,24 @@ func begin_rest(item: Dictionary) -> bool:
 	world.player.suppress_support_until_release=true
 	world.player.viewmodel.hide()
 	world.structure_sound("rest_sit",node.global_position+Vector3.UP*0.4)
-	world.message("Descansando. Mova-se ou use o botão direito para levantar.")
+	if hours>0: start_sleep(hours)
+	else: world.message("Descansando. Mova-se ou use o botão direito para levantar.")
 	world.refresh()
 	return true
 
 func stop_rest(reason: String="",refresh_view: bool=true) -> void:
 	if not rest_active(): return
 	var node: Variant=rest_session.get("node")
-	if refresh_view and not reason.is_empty() and is_instance_valid(node) and node is Node3D and not node.is_queued_for_deletion():
+	if refresh_view and not reason.is_empty() and is_instance_valid(node) and node is Node3D and node.is_inside_tree() and not node.is_queued_for_deletion():
 		world.structure_sound("rest_stand",node.global_position+Vector3.UP*0.4)
+	end_sleep()
 	rest_session.clear()
 	if not reason.is_empty(): world.message(reason)
 	if refresh_view: world.refresh()
 
 func rest_detail() -> String:
 	if not rest_active(): return ""
+	if sleeping(): return "Dormindo • Esc ou clique para acordar"
 	var interval: float=float(REST_RECOVERY.INTERVALS[rest_session.kind])
 	var label: String="Cama da caminhonete" if rest_session.has("vehicle") else str(furniture.LABELS["furniture_"+str(rest_session.kind)])
 	return "%s • +1 vida em %ds | Mova-se ou botão direito para parar" % [label,maxi(1,ceili(interval-float(rest_session.credit)))]
@@ -1042,7 +1128,7 @@ func tick_rest(dt: float) -> void:
 	if not rest_active(): return
 	var p: Dictionary=world.rules.living("local")
 	var node: Variant=rest_session.get("node")
-	if p.is_empty() or WOUNDS.severity(p)>0 or rest_blocked() or not is_instance_valid(node) or not node is Node3D or node.is_queued_for_deletion():
+	if p.is_empty() or WOUNDS.severity(p)>0 or rest_blocked() or not is_instance_valid(node) or not node is Node3D or not node.is_inside_tree() or node.is_queued_for_deletion():
 		stop_rest("Descanso interrompido.")
 		return
 	if not mobile_rest_valid():
@@ -1056,13 +1142,27 @@ func tick_rest(dt: float) -> void:
 	if moving or not REST_RECOVERY.staying(rest_session.origin,player.global_position,node.global_position):
 		stop_rest("Descanso encerrado.")
 		return
+	if sleeping():
+		if sleep_danger():
+			stop_rest("Você acordou com um zumbi por perto.")
+			return
+		if not REST_RECOVERY.enough_supplies(Vector2(hunger,thirst)):
+			stop_rest("Você acordou com fome ou sede.")
+			return
 	var result: Dictionary=REST_RECOVERY.step(rest_session.kind,int(p.hp),world.rules.max_health("local"),Vector2(hunger,thirst),float(rest_session.credit),dt)
 	rest_session.credit=result.credit
 	var needs: Vector2=result.needs
 	hunger=needs.x
 	thirst=needs.y
 	p.hp=result.hp
-	if result.done:
+	if sleeping():
+		var now: float=world.rules.time+world.tick_acc+dt
+		sleep_overlay.update_sleep(now)
+		if now+0.00001>=float(rest_session.wake_at):
+			stop_rest("Você acordou às "+world.DAY_CYCLE.clock_text(now+0.00001).left(5)+".")
+		elif not REST_RECOVERY.enough_supplies(needs):
+			stop_rest("Você acordou com fome ou sede.")
+	elif result.done:
 		stop_rest("Vida recuperada." if int(p.hp)>=world.rules.max_health("local") else "Descanso encerrado: coma e beba.")
 	elif int(result.healed)>0:
 		world.refresh()

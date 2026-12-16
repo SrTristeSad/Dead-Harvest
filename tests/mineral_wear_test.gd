@@ -41,31 +41,29 @@ func run() -> void:
 	world.rules.ensure_tools("local")
 	world.layout.generate(86)
 	var at:=Vector3(18,0,18)
-	world.spawn_iron(at,"ore")
-	var key: String=world.resource_key("ore",at)
+	world.make_rock(at,1.0)
+	var key: String=world.resource_key("stone",at)
 	var entry: Dictionary=world.resource_nodes[key]
 	var visual: MeshInstance3D=entry.node.get_node("MineralVisual")
 	var full_mesh: Mesh=visual.mesh
 	var collision_before: Transform3D=entry.body.transform
-	# Wrong tool and insufficient tool tier never affect wear.
-	assert(world.take_resource("local",entry.body).get("wrong_tool","")=="ore")
-	assert(world.resource_left(key)==30 and visual.mesh==full_mesh)
+	# Wrong tool never affects stone wear.
+	assert(world.take_resource("local",entry.body).get("wrong_tool","")=="stone")
+	assert(world.resource_left(key)==24 and visual.mesh==full_mesh)
 	assert(world.rules.equip_tool_kind("local","pick"))
-	assert(world.take_resource("local",entry.body).get("requires_stone",false))
-	assert(world.resource_left(key)==30 and visual.mesh==full_mesh)
 	world.rules.add_tool("local","pick",1)
-	while world.resource_left(key)>20:
+	while world.resource_left(key)>16:
 		var result: Dictionary=world.take_resource("local",entry.body)
 		assert(int(result.get("amount",0))>0)
 		assert(world.resource_left(key)==int(result.left))
 	assert(int(visual.get_meta("mineral_wear"))==1)
 	var chipped_mesh: Mesh=visual.mesh
-	while world.resource_left(key)>10:
+	while world.resource_left(key)>8:
 		var result: Dictionary=world.take_resource("local",entry.body)
 		assert(int(result.get("amount",0))>0)
 	assert(int(visual.get_meta("mineral_wear"))==2 and visual.mesh!=chipped_mesh)
 	assert(entry.body.transform==collision_before)
-	assert(int(player_data.raw_iron)+world.resource_left(key)==30)
+	assert(int(player_data.stone)+world.resource_left(key)==24)
 	var balances: Dictionary=world.resource_remaining.duplicate(true)
 	var worn_mesh: Mesh=visual.mesh
 	world.restore_resources(balances)
@@ -74,30 +72,30 @@ func run() -> void:
 		var result: Dictionary=world.take_resource("local",entry.body)
 		assert(int(result.get("amount",0))>0)
 	assert(not world.resource_nodes.has(key) and world.dormant_resources.has(key))
-	assert(int(player_data.raw_iron)==30)
+	assert(int(player_data.stone)==24)
 	# Recreate as a regrown source, with the original resource key and full mesh.
 	world.spawn_resource_record(world.dormant_resources[key])
 	world.resource_remaining.erase(key)
 	world.dormant_resources.erase(key)
 	world.refresh_resource_visual(key)
-	assert(world.resource_left(key)==30)
+	assert(world.resource_left(key)==24)
 	var restored: Node3D=world.resource_nodes[key].node
 	assert(restored.get_node("MineralVisual").mesh==full_mesh)
 	# A real full physical inventory must not prevent exhausting the deposit.
-	player_data.raw_iron=0
+	player_data.stone=0
 	player_data.backpack=false
 	preload("res://game/carry_slots.gd").sync(player_data)
-	assert(preload("res://game/carry_slots.gd").space_for(player_data,"raw_iron")==0)
+	assert(preload("res://game/carry_slots.gd").space_for(player_data,"stone")==0)
 	var dropped: int=0
 	while world.resource_left(key)>0:
 		var result: Dictionary=world.take_resource("local",world.resource_nodes[key].body)
 		assert(int(result.get("amount",0))>0)
 		dropped+=int(result.get("dropped",0))
-	assert(dropped==30 and int(player_data.raw_iron)==0)
+	assert(dropped==24 and int(player_data.stone)==0)
 	var on_ground: int=0
 	for crate in world.loot_crates:
-		on_ground+=int(crate.get_meta("loot",{}).get("raw_iron",0))
-	assert(on_ground==30)
+		on_ground+=int(crate.get_meta("loot",{}).get("stone",0))
+	assert(on_ground==24)
 	world.free()
 	print("Mineral wear: staged meshes, successful mining, failed tool checks, resource conservation, restoration and regrowth passed")
 	quit()

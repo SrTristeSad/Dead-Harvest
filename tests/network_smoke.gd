@@ -37,7 +37,7 @@ func run() -> void:
 		check(absf(world.daylight_elapsed-world.rules.time)<0.5,"daylight follows server time")
 		check(world.rules.leaderboard().size()==1,"dedicated ranking contains only the joined player")
 		check(world.remote_players.is_empty(),"no simulated players or server avatar")
-		check(world.deposits.size()>0,"resource snapshot arrives")
+		check(world.deposits.is_empty(),"retired deposits stay absent")
 		check(world.loot_crates.size()>0,"supply crates replicate")
 		check(world.mobs.size()>0,"zombie snapshot arrives")
 		check(world.cars.size()==world.CAR_COUNT,"vehicle snapshot arrives")

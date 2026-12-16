@@ -5,7 +5,7 @@ const PROTECTION=preload("res://game/protection.gd")
 const RESOURCE_CARDS := [
 	["wood","Madeira","wood"],["stone","Pedra","stone"],["raw_iron","Minério de ferro","stone"],
 	["iron","Ferro","metal"],["coal","Carvão","stone"],["steel","Aço","metal"],
-	["raw_copper","Minério de cobre","stone"],["copper","Cobre","metal"],["fuel","Combustível","fuel"],
+	["raw_copper","Minério de cobre","stone"],["copper","Cobre","metal"],["glass","Vidro","glass"],["fuel","Combustível","fuel"],
 	["food","Refeições","eat"],["ammo","Munição (reserva)","ammo"],["fish","Peixes","fish"],
 	["eggs","Ovos","eat"],["greens","Hortaliças","farm"],["carrot","Cenouras","farm"],
 	["tomato","Tomates","farm"],["seed_greens","Sementes: hortaliças","forage"],

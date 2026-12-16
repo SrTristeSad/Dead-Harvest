@@ -190,7 +190,7 @@ func exhaust_resource(key: String, animate: bool=false) -> void:
 	var entry: Dictionary=resource_nodes[key]
 	var root: Node3D=entry.node
 	if interaction_highlight.focused==root: interaction_highlight.clear()
-	if not dormant_resources.has(key):
+	if REGROWTH.DELAYS.has(entry.kind) and not dormant_resources.has(key):
 		dormant_resources[key]=REGROWTH.record(str(entry.kind),root.position,root.get_meta("resource_shape",{}),rules.time)
 	resource_nodes.erase(key)
 	if entry.kind=="wood": canopy_dirty=true
@@ -215,6 +215,14 @@ func restore_resources(saved: Dictionary, dormant: Dictionary={}, planted: Dicti
 	resource_remaining=saved.duplicate(true)
 	dormant_resources=dormant.duplicate(true)
 	planted_trees=planted.duplicate(true)
+	# Keep harvested wood/stone and planted saplings. Retire old vein timers
+	# as well as their balances, without touching player or container stock.
+	for key in resource_remaining.keys():
+		if not REGROWTH.DELAYS.has(str(key).get_slice(":",0)): resource_remaining.erase(key)
+	for key in dormant_resources.keys():
+		if not REGROWTH.DELAYS.has(dormant_resources[key].kind): dormant_resources.erase(key)
+	for key in planted_trees.keys():
+		if planted_trees[key].kind!="wood": planted_trees.erase(key)
 	# Trees planted by the player are not part of the original map seed.
 	for key in planted_trees.keys():
 		if resource_nodes.has(key) or dormant_resources.has(key): continue
@@ -222,14 +230,6 @@ func restore_resources(saved: Dictionary, dormant: Dictionary={}, planted: Dicti
 	for key in resource_nodes.keys():
 		if resource_left(key)<=0: exhaust_resource(key)
 		else: refresh_resource_visual(key)
-	# Older saves omitted depleted mineral nodes from the active deposit list.
-	for key in resource_remaining.keys():
-		if int(resource_remaining[key])>0 or resource_nodes.has(key) or dormant_resources.has(key): continue
-		var kind: String=str(key).get_slice(":",0)
-		if kind not in ["ore","coal","copper"]: continue
-		var at: Vector3=REGROWTH.point_from_key(str(key))
-		if at!=Vector3.INF:
-			dormant_resources[key]=REGROWTH.record(kind,terrain.grounded(at),{},rules.time)
 	for key in planted_trees.keys():
 		if dormant_resources.has(key) and not resource_nodes.has(key): add_sapling_marker(str(key),planted_trees[key].at)
 
@@ -240,7 +240,6 @@ func spawn_resource_record(entry: Dictionary) -> void:
 	match kind:
 		"wood": make_tree(at,float(shape.get("height",4.5)),bool(shape.get("pine",false)),true)
 		"stone": make_rock(at,float(shape.get("scale",1.0)))
-		"ore","coal","copper": spawn_iron(at,kind)
 
 func resource_site_clear(at: Vector3, clearance: float, planting: bool=false) -> bool:
 	if not is_open(at,clearance): return false
@@ -419,7 +418,6 @@ var daylight_acc := 0.0
 const MAP_EDGE := MAP_LAYOUT.EDGE
 const ZOMBIE_COUNT := 10
 const ZOMBIE_SPACING := 22.0
-const IRON_COUNT := 48
 const CAR_COUNT := 9
 const RUNOVER_SPEED := 5.0
 const VEHICLE_GROUND = preload("res://game/vehicle_ground.gd")
@@ -507,12 +505,6 @@ func start_match(replica: bool) -> bool:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if not replica:
 		if saved.is_empty():
-			if resource_layout>=RESOURCE_DISTRIBUTION.CURRENT_LAYOUT:
-				spawn_distributed_minerals()
-			else:
-				for i in range(IRON_COUNT): spawn_iron(open_position())
-				spawn_coal_deposits()
-				spawn_copper_deposits()
 			spawn_initial_vehicles()
 			spawn_supply_crates()
 			survival.spawn_exploration_loot()
@@ -611,16 +603,22 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 		car.set_meta("wheels",wheels)
 		car.set_meta("wheel_radius",radius)
 		var half_track := 0.0
-		var half_wheelbase := 0.0
+		var first_axle := INF
+		var last_axle := -INF
 		for wheel in wheels:
 			var anchor: Vector3=visual.to_local(wheel.global_position)
+			# The GLB wheel origins are on the inner hub, not the tire center.
+			if wheel is MeshInstance3D: anchor=VISUAL_UPGRADE.wheel_center(visual,wheel)
 			wheel.set_meta("rest_position",wheel.position)
 			wheel.set_meta("rest_basis",wheel.basis)
 			wheel.set_meta("anchor",anchor)
 			half_track=maxf(half_track,absf(anchor.x))
-			half_wheelbase=maxf(half_wheelbase,absf(anchor.z))
+			first_axle=minf(first_axle,anchor.z)
+			last_axle=maxf(last_axle,anchor.z)
 		car.set_meta("half_track",maxf(0.35,half_track))
-		car.set_meta("half_wheelbase",maxf(0.6,half_wheelbase))
+		if last_axle>first_axle:
+			car.set_meta("half_wheelbase",(last_axle-first_axle)*0.5)
+			car.set_meta("axle_offset",(last_axle+first_axle)*0.5)
 	car.set_meta("driver", "")
 	car.set_meta("car_index",car_index)
 	car.set_meta("salvage_left",VEHICLE_SURVIVAL.salvage_hits(car_index))
@@ -1065,6 +1063,14 @@ func apply_reticle_settings() -> void:
 
 func _input(event: InputEvent) -> void:
 	if network.dedicated: return
+	if is_instance_valid(survival) and survival.sleeping():
+		var click: bool=event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
+		if click or (event is InputEventKey and event.pressed and not event.echo):
+			player.suppress_attack_until_release=true
+			player.suppress_support_until_release=true
+			survival.stop_rest("Você acordou.")
+		get_viewport().set_input_as_handled()
+		return
 	if loot_results_open():
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_T,KEY_E,KEY_TAB]:
 			loot_menu.close()
@@ -1118,10 +1124,13 @@ func _input(event: InputEvent) -> void:
 			return
 	if started and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_E,KEY_TAB] and not settings_open():
 		if is_instance_valid(survival) and survival.market_open:
+			if event.keycode==KEY_E and get_viewport().gui_get_focus_owner() is LineEdit: return
 			survival.close_market()
 			get_viewport().set_input_as_handled()
 			return
 		if inventory_open(): inventory.close()
+		elif event.keycode==KEY_E and is_instance_valid(player) and is_instance_valid(player.car) and is_instance_valid(survival):
+			survival.furniture.open_driver_storage()
 		elif is_instance_valid(inventory) and is_instance_valid(player):
 			player.build_mode=false
 			hide_build_preview()
@@ -1223,7 +1232,7 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	if left>1:
 		car.set_meta("salvage_left",left-1)
 		return {"hit":true,"message":"Desmontando veículo: %d golpes restantes" % (left-1)}
-	var reward: Dictionary=VEHICLE_SURVIVAL.salvage_reward(kind)
+	var reward: Dictionary=VEHICLE_SURVIVAL.salvage_reward(kind,rules.skill_rank(id,"mining"))
 	reward.merge(VEHICLE_SURVIVAL.spare_reward(car.get_meta("components",{})))
 	var trial: Dictionary=state.duplicate(true)
 	var overflow: Dictionary={}
@@ -1237,8 +1246,8 @@ func salvage_vehicle(id: String,car: Node3D) -> Dictionary:
 	if not overflow.is_empty():
 		expire_loot()
 		if loot_crates.size()>=LOOT.MAX_CRATES: return {"hit":false,"message":"Libere espaço ou recolha itens no chão antes de desmontar"}
-		var at: Vector3=terrain.grounded(car.global_position)
-		at.y=maxf(at.y,TERRAIN.WATER_Y)
+		var at: Vector3=car.global_position
+		at.y=maxf(terrain.surface_height_at(at.x,at.z),TERRAIN.WATER_Y)
 		spawn_loot_crate(at,overflow,0.0)
 	state.merge(trial,true)
 	if interaction_highlight.focused==car: interaction_highlight.clear()
@@ -1630,33 +1639,6 @@ func ensure_starter_resources() -> void:
 		if is_instance_valid(item.node): existing.append({"kind":item.kind,"at":item.node.position})
 	for item in RESOURCE_DISTRIBUTION.starter_plan(map_seed,terrain,existing,starter_resource_clear):
 		spawn_resource_record(item)
-
-func mineral_generation_clear(at: Vector3) -> bool:
-	return landscape_open(at,1.6) and spawn_is_clear(at,1.6)
-
-func spawn_distributed_minerals() -> void:
-	var planned: Array[Dictionary]=RESOURCE_DISTRIBUTION.mineral_plan(map_seed,layout.lots,terrain,mineral_generation_clear)
-	for item in planned: spawn_iron(item.at,str(item.kind))
-
-func spawn_coal_deposits() -> void:
-	for i in range(18):
-		var at := open_position()
-		if is_open(at) and spawn_is_clear(at,1.3) and survival.free_spot(at) and at.distance_to(player.position)>5.0: spawn_iron(at,"coal")
-
-func spawn_copper_deposits() -> void:
-	var count: int=0
-	for i in range(80):
-		if count>=18: break
-		var at: Vector3=open_position()
-		if not is_open(at) or not spawn_is_clear(at,1.3) or not survival.free_spot(at): continue
-		var blocked: bool=false
-		for piece in build_pieces:
-			if is_instance_valid(piece) and piece.position.distance_to(at)<3.0: blocked=true
-		for item in survival.furniture.pieces:
-			if item.at.distance_to(at)<2.5: blocked=true
-		if blocked: continue
-		spawn_iron(at,"copper")
-		count+=1
 
 func spawn_iron(p: Vector3, kind: String="ore") -> void:
 	if kind not in ["ore","coal","copper"]: return
@@ -2099,6 +2081,7 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: 
 	if loot_results_open():
 		loot_menu.close()
 		message("Coleta interrompida pelo dano.")
+	if is_instance_valid(survival) and survival.active_shop=="sleep": survival.close_market()
 	if amount>0 and resting(): survival.stop_rest("Descanso interrompido pelo dano.",false)
 	if source!="bleeding" and is_instance_valid(survival) and survival.medical_active(): survival.cancel_medical("Tratamento interrompido pelo dano.",false)
 	damage_flash=0.22
@@ -2213,31 +2196,35 @@ func set_vehicle_wheels(car: Node3D, spin: float, steering: float) -> void:
 
 func vehicle_contact(car: Node3D, origin: Vector3, yaw: float) -> Dictionary:
 	var size: Vector3=car.get_meta("size")
-	return VEHICLE_GROUND.contact(terrain,origin,yaw,float(car.get_meta("half_track",size.x*0.35)),float(car.get_meta("half_wheelbase",size.z*0.35)))
+	return VEHICLE_GROUND.contact(terrain,origin,yaw,float(car.get_meta("half_track",size.x*0.35)),float(car.get_meta("half_wheelbase",size.z*0.35)),size,float(car.get_meta("axle_offset",0.0)))
 
 func update_vehicle_suspension(car: Node3D, dt: float, snap: bool=false) -> void:
+	var pose := vehicle_contact(car,car.global_position,car.rotation.y)
+	var tilt: Basis=pose.tilt
+	var parked: bool=str(car.get_meta("driver","")).is_empty()
+	if parked:
+		car.position.y+=float(pose.lift)
+		var body: StaticBody3D=car.get_meta("parked_body")
+		body.transform=Transform3D(tilt,tilt.y*car.get_meta("size").y*0.5)
 	if not car.has_meta("visual"): return
 	var visual: Node3D=car.get_meta("visual")
 	if not is_instance_valid(visual): return
-	var pose := vehicle_contact(car,car.global_position,car.rotation.y)
-	var blend := 1.0 if snap else 1.0-exp(-12.0*dt)
-	# The rendered body tilts; the physics box and camera stay upright.
-	visual.rotation.x=lerpf(visual.rotation.x,float(pose.pitch),blend)
-	visual.rotation.z=lerpf(visual.rotation.z,float(pose.roll),blend)
-	visual.position.y=lerpf(visual.position.y,float(pose.lift),blend)
+	var blend := 1.0 if snap or parked or not pose.near else 1.0-exp(-36.0*dt)
+	visual.basis=visual.basis.slerp(tilt,blend).orthonormalized()
+	visual.position.y=0.0 if parked else float(pose.lift)
 	var radius := float(car.get_meta("wheel_radius",0.3))
 	for wheel in car.get_meta("wheels",[]):
 		if not is_instance_valid(wheel): continue
 		var rest: Vector3=wheel.get_meta("rest_position")
 		var anchor: Vector3=wheel.get_meta("anchor")
-		var center: Vector3=visual.to_global(anchor)
+		var contact: Vector3=visual.to_global(anchor-Vector3.UP*radius)
 		var travel := 0.0
 		if pose.near:
-			travel=VEHICLE_GROUND.suspension_travel(terrain.surface_height_at(center.x,center.z),center.y-radius)
+			travel=VEHICLE_GROUND.suspension_travel(terrain.surface_height_at(contact.x,contact.z),contact.y)
 		# Convert world-up suspension travel to the scaled model parent's space.
 		var parent_basis: Basis=wheel.get_parent().global_transform.basis
 		var target: Vector3=rest+parent_basis.inverse()*Vector3(0,travel,0)
-		wheel.position=wheel.position.lerp(target,blend)
+		wheel.position=target
 
 func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	# Shared physics for solo, host and human network peers.
@@ -2282,6 +2269,8 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	var impact_speed:=Vector2(actor.velocity.x,actor.velocity.z).length()
 	var impact_direction := direction.normalized()
 	var old_pos: Vector3=actor.global_position
+	var driving_body: CollisionShape3D=actor.get_node("BodyCollision")
+	driving_body.transform=VEHICLE_GROUND.driver_shape(terrain_contact.tilt,car_size.y)
 	actor.move_and_slide()
 	var size: Vector3=car.get_meta("size")
 	car.global_position=actor.global_position-Vector3(0,size.y/2,0)
@@ -2368,8 +2357,10 @@ func release_vehicle(actor, find_exit: bool) -> bool:
 	car.set_meta("component_wall_contact",false)
 	car.set_meta("engine_started",false)
 	set_vehicle_wheels(car,float(car.get_meta("wheel_spin",0.0)),0.0)
+	update_vehicle_suspension(car,0.0,true)
 	parked.set_deferred("collision_layer",1)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
+	body.set_deferred("transform",Transform3D.IDENTITY)
 	body.set_deferred("shape",walking_shape)
 	actor.car=null
 	actor.floor_snap_length=0.45
@@ -2413,12 +2404,18 @@ func toggle_vehicle(actor, id: String) -> String:
 	driving_shape.size=size
 	var query:=PhysicsShapeQueryParameters3D.new()
 	query.shape=driving_shape
-	var entry_position := chosen.global_position+Vector3(0,size.y/2+0.05,0)
-	for x in [-1.0,1.0]:
-		for z in [-1.0,1.0]:
-			var corner := chosen.global_position+Basis(Vector3.UP,chosen.rotation.y)*Vector3(x*size.x/2,0,z*size.z/2)
-			entry_position.y=maxf(entry_position.y,terrain.surface_height_at(corner.x,corner.z)+size.y/2+0.06)
-	query.transform=Transform3D(Basis(Vector3.UP,chosen.rotation.y),entry_position)
+	var pose := vehicle_contact(chosen,chosen.global_position,chosen.rotation.y)
+	var tilt: Basis=pose.tilt
+	var rotation_basis := Basis(Vector3.UP,chosen.rotation.y)*tilt
+	var base := chosen.global_position
+	# Check the inclined box itself, including the center of the crest.
+	for x in [-0.5,0.0,0.5]:
+		for z in [-0.5,0.0,0.5]:
+			var offset: Vector3=rotation_basis*Vector3(x*size.x,0,z*size.z)
+			base.y=maxf(base.y,terrain.surface_height_at(base.x+offset.x,base.z+offset.z)-offset.y)
+	base.y+=0.06
+	var entry_position := base+Vector3.UP*size.y*0.5
+	query.transform=Transform3D(rotation_basis,base+rotation_basis.y*size.y*0.5)
 	query.exclude=[actor.get_rid(),parked.get_rid()]
 	query.collision_mask=15
 	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return "Carro bloqueado"
@@ -2437,6 +2434,7 @@ func toggle_vehicle(actor, id: String) -> String:
 	parked.set_deferred("collision_layer",0)
 	var body: CollisionShape3D=actor.get_node("BodyCollision")
 	body.set_deferred("shape",driving_shape)
+	body.set_deferred("transform",VEHICLE_GROUND.driver_shape(tilt,size.y))
 	actor.car=chosen
 	actor.floor_snap_length=0.85
 	actor.floor_constant_speed=true
@@ -2850,9 +2848,9 @@ func refresh_interaction_hint() -> void:
 			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / manutenção"
 			var fault: String=VEHICLE_SURVIVAL.driving_warning(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),false)
 			if not fault.is_empty(): interaction_hint.text+="\n"+fault
-			if is_instance_valid(vehicle_rest_bed(car)): interaction_hint.text+="\nF3: descansar na cama instalada"
+			if is_instance_valid(vehicle_rest_bed(car)): interaction_hint.text+="\nF3: dormir ou descansar na cama instalada"
 			if float(target.distance)<=3.5 and player.tool_mode:
-				interaction_hint.text+="\nPicareta de pedra ou superior: desmontar (%d golpes restantes)" % int(car.get_meta("salvage_left",1))
+				interaction_hint.text+="\nDesmontar com picareta de pedra ou melhor (%d golpes) • Ferro, cobre, aço e vidro" % int(car.get_meta("salvage_left",1))
 		return
 	if target.get("kind")=="site_door":
 		if float(target.distance)<=BUILD.MAINTENANCE_REACH:
@@ -3566,7 +3564,7 @@ func refresh() -> void:
 			if survival.medical_active():
 				equipment={"name":"Tratando ferimentos","detail":survival.medical_detail()}
 			elif resting():
-				equipment={"name":"Descansando","detail":survival.rest_detail()}
+				equipment={"name":"Dormindo" if survival.sleeping() else "Descansando","detail":survival.rest_detail()}
 			elif is_instance_valid(player.car) or player.build_mode:
 				equipment={"name":weapon_text,"detail":ammo_text}
 			elif furniture_placement_active():
@@ -3642,8 +3640,6 @@ func draw_map() -> void:
 	if map_texture!=null: minimap.draw_texture_rect(map_texture,Rect2(Vector2.ZERO,Vector2(170,170)),false)
 	for c in cars:
 		if is_instance_valid(c): minimap.draw_circle(map_pos(c.position),3,Color("76b2ef"))
-	for n in deposits:
-		if is_instance_valid(n): minimap.draw_circle(map_pos(n.position),2,Color("514944") if n.get_meta("mineral_kind","ore")=="coal" else (Color("b97748") if n.get_meta("mineral_kind","ore")=="copper" else Color("aab5bd")))
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			minimap.draw_rect(Rect2(map_pos(piece.position)-Vector2(1,1),Vector2(2,2)),Color("d6a76e"))

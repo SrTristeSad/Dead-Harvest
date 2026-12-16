@@ -8,7 +8,9 @@ const PORTABLE_LIGHT = preload("res://game/portable_light.gd")
 const COLORS := {
 	"wood":Color("89603b"),"stone":Color("777d83"),"raw_iron":Color("9d8270"),
 	"iron":Color("bfc7cc"),"coal":Color("343439"),"steel":Color("7398b0"),
-	"raw_copper":Color("b7774b"),"copper":Color("c78046"),"fuel":Color("b64e35"),
+	"raw_copper":Color("b7774b"),"copper":Color("c78046"),"glass":Color("9dd9e2"),"fuel":Color("b64e35"),
+	"part_vehicle_engine":Color("797f86"),"part_vehicle_battery":Color("363f46"),
+	"part_vehicle_tire":Color("343537"),"part_vehicle_tank":Color("72847d"),
 	"food":Color("bda775"),"ammo":Color("bd9848"),"seed_greens":Color("739554"),
 	"seed_carrot":Color("cf8745"),"seed_tomato":Color("c75c4c"),"greens":Color("5b944d"),
 	"carrot":Color("e58a31"),"tomato":Color("cc4938"),"fish":Color("6a9daf"),
@@ -116,6 +118,8 @@ func configure(kind: String) -> void:
 		var size: Vector3=FURNITURE_ART.SIZES[furniture_kind]
 		var factor: float=0.30/maxf(size.x,maxf(size.y,size.z))
 		FURNITURE_ART.attach(self,furniture_kind,factor,Vector3(0,-0.05,-0.04))
+		for mesh in find_children("*","MeshInstance3D",true,false):
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	match kind:
 		"pipe_kit":
@@ -136,6 +140,35 @@ func configure(kind: String) -> void:
 			for i in range(3):
 				var chip:=ball(Vector3(-0.065+0.065*i,0.06,-0.05),Vector3(0.08,0.07,0.08),tint.lightened(0.15))
 				chip.rotation.z=0.45*i
+		"part_vehicle_tire":
+			var tire:=TorusMesh.new()
+			tire.inner_radius=0.075
+			tire.outer_radius=0.15
+			tire.rings=20
+			tire.ring_segments=8
+			part(tire,Vector3(0,0.025,-0.04),tint,Vector3(1,1.35,1)).rotation.x=PI/2.0
+		"part_vehicle_battery":
+			block(Vector3(0,0.02,-0.04),Vector3(0.22,0.14,0.12),tint)
+			for side in [-1,1]:
+				cylinder(Vector3(0.075*side,0.102,-0.04),0.015,0.024,Color("cf5741") if side>0 else Color("919ba0"))
+		"part_vehicle_tank":
+			block(Vector3(0,0.015,-0.04),Vector3(0.26,0.13,0.15),tint)
+			for side in [-1,1]:
+				block(Vector3(0.085*side,0.015,-0.04),Vector3(0.018,0.14,0.16),tint.darkened(0.4))
+			cylinder(Vector3(0.03,0.102,-0.04),0.028,0.045,tint.darkened(0.2))
+		"part_vehicle_engine":
+			block(Vector3(0,0.01,-0.04),Vector3(0.22,0.13,0.16),tint)
+			for side in [-1,1]:
+				block(Vector3(0,0.087,0.05*side-0.04),Vector3(0.24,0.06,0.065),tint.lightened(0.25)).rotation.x=0.32*side
+			for i in range(4):
+				cylinder(Vector3(0.05*i-0.075,0.02,0.05),0.018,0.11,tint.darkened(0.3))
+		"glass":
+			var pane := block(Vector3(0,0.03,-0.04),Vector3(0.22,0.16,0.012),tint)
+			var finish: StandardMaterial3D=pane.material_override
+			finish.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			finish.albedo_color=Color(tint,0.6)
+			finish.roughness=0.12
+			block(Vector3(0,0.11,-0.04),Vector3(0.22,0.006,0.013),tint.lightened(0.35))
 		"iron","steel","copper":
 			block(Vector3(0,0.005,-0.045),Vector3(0.23,0.09,0.13),tint)
 			block(Vector3(0,0.058,-0.045),Vector3(0.20,0.035,0.11),tint.lightened(0.18))

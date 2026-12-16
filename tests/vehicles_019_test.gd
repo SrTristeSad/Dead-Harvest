@@ -20,5 +20,14 @@ func _initialize() -> void:
 	assert(FURNITURE.transfer(pack,cargo,"fuel",1,true,360)==1)
 	assert(FURNITURE.total(cargo)==341 and pack.fuel==0)
 	assert(FURNITURE.total(cargo.duplicate(true))==341)
+	for kind in range(3):
+		var reward:=VEHICLES.salvage_reward(kind)
+		assert(reward.glass==[4,3,5][kind] and reward.iron>0 and reward.copper>0 and reward.steel>0)
+		assert(VEHICLES.salvage_reward(kind,3).iron==reward.iron+6)
+		assert(LOOT.ground_contents(reward)==reward and LOOT.describe(reward).contains("vidro"))
+	pack.glass=5
+	assert(FURNITURE.transfer(pack,cargo,"glass",5,true,360)==5)
+	assert(FURNITURE.clean_stock(cargo).glass==5)
+	assert(FURNITURE.transfer(pack,cargo,"glass",5,false,360)==5 and pack.glass==5)
 	print("Vehicle survival 0.19 checks passed")
 	quit()

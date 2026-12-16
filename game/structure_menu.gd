@@ -148,6 +148,12 @@ func refresh() -> void:
 	var material: int=target.material_kind
 	title.text=BUILD.display_name(kind,target.level)+" • "+BUILD.MATERIAL_NAMES[material]
 	condition.text="Condição: %d / %d HP" % [target.hp,BUILD.max_health(kind,material)]
+	if world.STABILITY.overhead(kind,target.level):
+		var percent: int=world.STABILITY.rating(world,target.cell,kind,target.turn,target.builder_id,target.level,target.base_y)
+		condition.text+="    |    "+world.STABILITY.summary(percent)
+		condition.add_theme_color_override("font_color",world.STABILITY.tint(percent))
+	else:
+		condition.remove_theme_color_override("font_color")
 	balance.text="%d tábuas • %d madeira • %d pedra • %d ferro • %d cobre" % [int(state.get("part_plank",0)),int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
 	if world.creative_mode: balance.text="Criativo • Reformas sem custo"
 	var price: int=BUILD.repair_cost(kind,target.hp,material)

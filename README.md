@@ -17,7 +17,20 @@
 
 **Tábuas.** No catálogo, corte 1, 5 ou 10 tábuas por vez. Cada uma vale 2 madeiras. A construção usa as tábuas prontas primeiro e corta automaticamente o que faltar da madeira disponível. A prévia mostra o custo antes da confirmação. O Criativo continua gratuito.
 
-**Andares.** **X** sobe um andar na prévia e **Z** desce. Com o piso do andar superior selecionado, mire nos últimos degraus da escada para encaixar o piso no cômodo à frente. Ele precisa de duas paredes de apoio embaixo. Deixe a abertura sobre a escada livre.
+**Andares.** **X** sobe um andar na prévia e **Z** desce. Com o piso do andar superior selecionado, mire nos últimos degraus da escada para encaixar o piso no cômodo à frente. Deixe a abertura sobre a escada livre.
+
+**Varandas e salas abertas.** Primeiro, apoie um piso ou teto plano em duas paredes. Com o piso do mesmo andar selecionado, mire na borda para estender a área por mais um módulo de 4 m, sem construir uma parede debaixo da varanda. Para avançar novamente, dê apoio direto ao trecho novo com duas paredes. O telhado de duas águas e o piso triangular continuam exigindo duas paredes.
+
+**Estabilidade.** A prévia, a mira e o menu de reforma mostram o apoio dos pisos superiores e das coberturas. A porcentagem indica a forma de sustentação da peça. A vida em HP indica os danos.
+
+| Indicador | Significado |
+| --- | --- |
+| Verde · 100% | Duas ou mais paredes de apoio. Um piso nessa condição pode sustentar uma extensão. |
+| Amarelo · 75% | Apoio lateral reforçado por uma parede ou por outro piso com apoio direto. |
+| Laranja · 50% | Um piso vizinho sustenta a extensão. Ela já está no limite. |
+| Vermelho · 0% | Falta apoio. A construção fica bloqueada. |
+
+A prévia também fica vermelha quando outro impedimento bloqueia a construção, como falta de material. O aviso explica o motivo. Se a desmontagem derrubaria uma peça, o menu identifica a peça e o andar. Se o último apoio for destruído, a parte sem sustentação cai.
 
 **Reforma.** Saia da construção com **Esc**. Mire em uma parede sua e use **Shift + botão direito** para trocar entre parede, vão livre, porta comum e janela. A troca mantém o acabamento, a proporção de vida e o apoio do teto. O preço aparece antes da troca. Feche e destranque portas antes da reforma. Portas reforçadas mantêm suas regras próprias.
 

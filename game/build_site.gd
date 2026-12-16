@@ -2,6 +2,7 @@ extends RefCounted
 ## Construction height is independent of storey number. Grid vertices match
 ## Terrain.height_at, including the diagonal intersections at metre intervals.
 const B=preload("res://game/build_layout.gd")
+const STABILITY=preload("res://game/build_stability.gd")
 const MAX_DROP:=1.60
 const MAX_INTRUSION:=0.075
 
@@ -33,6 +34,24 @@ static func profile(world,cell: Vector2i,kind: int,turn: int,level: int,owner: S
 	if is_instance_valid(ground):
 		base=ground.base_y
 		fixed=true
+	# A balcony above a slope follows the adjacent deck, not the hill.
+	if not fixed and level>0:
+		var under=world.piece_at(B.key(cell,2,0,level))
+		if is_instance_valid(under) and under.kind in [2,3] and under.builder_id==owner:
+			base=under.base_y
+			fixed=true
+	if not fixed and (kind==3 or (kind==2 and level>0)):
+		var storey:=level if kind==3 else level-1
+		for side in 4:
+			var anchor:=STABILITY.anchor(world,cell,side,owner,storey)
+			if not is_instance_valid(anchor): continue
+			if fixed and absf(base-anchor.base_y)>0.005:
+				error="Os pisos vizinhos estão em alturas diferentes"
+				break
+			base=anchor.base_y
+			fixed=true
+		if fixed and limits.y>base+(storey+1)*B.HEIGHT-0.1:
+			error="Terreno acima do piso"
 	# Only a shared, solid edge can transfer elevation. Reject a join between
 	# two different heights instead of silently inserting a step.
 	if placing or cottage or B.is_wall(kind):
@@ -64,7 +83,7 @@ static func profile(world,cell: Vector2i,kind: int,turn: int,level: int,owner: S
 		error="Coloque uma fundação primeiro"
 	elif kind in [5,6,7,8] and raised:
 		error="Defesa apenas em solo plano"
-	if B.is_wall(kind) and fixed and not cottage:
+	if B.is_wall(kind) and level==0 and fixed and not cottage:
 		var neighbor=world.piece_at(B.key(B.edge(cell,turn)-cell,2,0))
 		if not covers(ground,turn) and not covers(neighbor,(turn+2)%4):
 			error="Use a parede diagonal na borda do triângulo"
@@ -77,6 +96,11 @@ static func profile(world,cell: Vector2i,kind: int,turn: int,level: int,owner: S
 static func floor_at(world,at: Vector3) -> int:
 	var cell:=B.snap_cell(at,2,0)
 	var slab=world.piece_at(B.key(cell,2,0))
+	if not is_instance_valid(slab):
+		for level in range(B.MAX_LEVEL,0,-1):
+			var platform=world.piece_at(B.key(cell,2,0,level))
+			if is_instance_valid(platform) and platform.kind in [2,3] and at.y>=platform.base_y+level*B.HEIGHT:
+				return level
 	var y: float=slab.base_y if is_instance_valid(slab) else world.terrain.height_at(at.x,at.z)
 	return clampi(floori((at.y-y)/B.HEIGHT),0,B.MAX_LEVEL)
 

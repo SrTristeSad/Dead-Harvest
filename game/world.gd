@@ -102,6 +102,7 @@ var car_requested := false
 var interaction_requested: int=0
 const BUILD = preload("res://game/build_layout.gd")
 const SITE = preload("res://game/build_site.gd")
+const STABILITY = preload("res://game/build_stability.gd")
 const BUILD_PLACEMENT = preload("res://game/build_placement.gd")
 const INTERACTION = preload("res://game/interaction_target.gd")
 const INTERACTION_HIGHLIGHT = preload("res://game/interaction_highlight.gd")
@@ -3003,6 +3004,8 @@ func refresh_interaction_hint() -> void:
 		var piece = aimed
 		if maintenance_distance(player,piece)<=BUILD.MAINTENANCE_REACH: highlight_candidate=piece
 		interaction_hint.text="%s | %d/%d HP" % [BUILD.display_name(piece.kind,piece.level)+" de "+BUILD.MATERIAL_NAMES[piece.material_kind].to_lower(),piece.hp,BUILD.max_health(piece.kind,piece.material_kind)]
+		if STABILITY.overhead(piece.kind,piece.level):
+			interaction_hint.text+="\n"+STABILITY.summary(STABILITY.rating(self,piece.cell,piece.kind,piece.turn,piece.builder_id,piece.level,piece.base_y))
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
 			var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
@@ -3995,32 +3998,33 @@ func piece_at(key: String,excluded: Node3D=null) -> Node3D:
 		if is_instance_valid(piece) and piece!=excluded and not piece.is_queued_for_deletion() and BUILD.key(piece.cell,piece.kind,piece.turn,piece.level)==key: return piece
 	return null
 
-func roof_supports(cell: Vector2i, owner: String, level: int=0,excluded: Node3D=null) -> int:
+func roof_supports(cell: Vector2i, owner: String, level: int=0,excluded: Node3D=null,base: float=INF) -> int:
 	var total := 0
 	var floor_piece=piece_at(BUILD.key(cell,2,0,level),excluded)
 	for turn in range(4):
 		if is_instance_valid(floor_piece) and floor_piece.kind==BUILD.TRIANGLE and not BUILD.solid_edge(floor_piece.turn,turn): continue
 		var wall := piece_at(BUILD.key(cell,0,turn,level),excluded)
-		if is_instance_valid(wall) and BUILD.is_wall(int(wall.get("kind"))) and wall.get("builder_id")==owner: total+=1
+		if is_instance_valid(wall) and BUILD.is_wall(wall.kind) and wall.builder_id==owner:
+			if base==INF or absf(wall.base_y-base)<0.005: total+=1
 	var diagonal:=piece_at(BUILD.key(cell,BUILD.DIAGONAL,0,level),excluded)
-	if is_instance_valid(diagonal) and diagonal.builder_id==owner: total+=1
+	if is_instance_valid(diagonal) and diagonal.builder_id==owner:
+		if base==INF or absf(diagonal.base_y-base)<0.005: total+=1
 	return total
 
 func has_owned_slab(cell: Vector2i, owner: String, level: int,excluded: Node3D=null) -> bool:
 	var slab := piece_at(BUILD.key(cell,2,0,level),excluded)
 	return is_instance_valid(slab) and int(slab.kind) in [2,3,BUILD.TRIANGLE] and slab.get("builder_id")==owner
 
-func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int,excluded: Node3D=null) -> bool:
-	if BUILD.is_roof(kind): return roof_supports(cell,owner,level,excluded)>=2
-	if BUILD.is_floor(kind):
-		if level==0: return true
-		if kind==BUILD.TRIANGLE:
-			var lower=piece_at(BUILD.key(cell,2,0,level-1),excluded)
-			if not is_instance_valid(lower) or lower.kind!=BUILD.TRIANGLE or lower.turn!=turn or lower.builder_id!=owner: return false
-		return roof_supports(cell,owner,level-1,excluded)>=2
+func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int,excluded: Node3D=null,base: float=INF) -> bool:
+	if STABILITY.overhead(kind,level):
+		if base==INF:
+			var existing=piece_at(BUILD.key(cell,kind,turn,level))
+			base=existing.base_y if is_instance_valid(existing) else SITE.profile(self,cell,kind,turn,level,owner).base
+		return STABILITY.rating(self,cell,kind,turn,owner,level,base,excluded)>0
+	if BUILD.is_floor(kind): return true
 	if kind==BUILD.DIAGONAL:
-		var base=piece_at(BUILD.key(cell,2,0,level),excluded)
-		return is_instance_valid(base) and base.kind==BUILD.TRIANGLE and base.turn==turn and base.builder_id==owner
+		var footing=piece_at(BUILD.key(cell,2,0,level),excluded)
+		return is_instance_valid(footing) and footing.kind==BUILD.TRIANGLE and footing.turn==turn and footing.builder_id==owner
 	if level==0:
 		# A wall originally standing on level ground stays independent. Elevated
 		# walls must retain at least one supporting slab at their own height.
@@ -4070,7 +4074,8 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if count>=BUILD.MAX_PIECES or build_pieces.size()>=512: return "Limite de peças"
 	if is_instance_valid(piece_at(BUILD.key(cell,kind,turn,level))): return "Encaixe ocupado"
 	if not site.error.is_empty(): return site.error
-	if not (cottage and level==0) and not supported(cell,kind,turn,id,level):
+	if not (cottage and level==0) and not supported(cell,kind,turn,id,level,null,site.base):
+		if kind in [2,3]: return "Use duas paredes ou estenda um piso com apoio direto"
 		if kind==BUILD.DIAGONAL: return "Encaixe na diagonal da base triangular"
 		return "Teto/piso precisa de duas paredes suas abaixo" if BUILD.is_floor(kind) or BUILD.is_roof(kind) else "Precisa de piso ou teto seu neste andar"
 	# Keep the stairwell clear. A slab above a ramp blocks the exit.
@@ -4303,14 +4308,13 @@ func demolition_error(piece: Node3D) -> String:
 	if not is_instance_valid(piece) or piece not in build_pieces or piece.is_queued_for_deletion(): return "Peça indisponível"
 	if piece.door_moving: return "Aguarde a porta parar"
 	if piece.locked: return "Destranque a porta primeiro"
-	# Only walls and flat slabs can be structural supports; their shared
-	# edge/ceiling keys affect the same or an immediately adjacent cell.
+	# A shared wall can anchor a deck one cell away plus its cantilever.
 	if BUILD.is_wall(piece.kind) or piece.kind in [2,3,BUILD.TRIANGLE,BUILD.DIAGONAL]:
 		for other in build_pieces:
 			if not is_instance_valid(other) or other==piece or other.is_queued_for_deletion(): continue
-			if absi(other.cell.x-piece.cell.x)+absi(other.cell.y-piece.cell.y)>1 or absi(other.level-piece.level)>1: continue
+			if absi(other.cell.x-piece.cell.x)+absi(other.cell.y-piece.cell.y)>2 or absi(other.level-piece.level)>1: continue
 			if supported(other.cell,other.kind,other.turn,other.builder_id,other.level) and not supported(other.cell,other.kind,other.turn,other.builder_id,other.level,piece):
-				return "Esta peça sustenta outra estrutura"
+				return "Esta peça sustenta %s no andar %d. Reforce antes de desmontar." % [BUILD.display_name(other.kind,other.level).to_lower(),other.level+1]
 	if piece.kind in [2,3,BUILD.TRIANGLE]:
 		var top: float=piece.position.y+(BUILD.HEIGHT if piece.kind==3 else 0.0)+0.18
 		var area: Rect2=BUILD.footprint(piece.cell,piece.kind,piece.turn)
@@ -4519,7 +4523,7 @@ func hide_build_preview() -> void:
 	if is_instance_valid(build_preview): build_preview.hide()
 	if is_instance_valid(build_guide): build_guide.hide()
 
-func update_build_guide(cell: Vector2i,kind: int,turn: int,level: int,valid: bool) -> void:
+func update_build_guide(cell: Vector2i,kind: int,turn: int,level: int,valid: bool,rating: int=-1) -> void:
 	if not is_instance_valid(build_guide):
 		build_guide=MeshInstance3D.new()
 		build_guide.name="ConstructionGuide"
@@ -4538,7 +4542,9 @@ func update_build_guide(cell: Vector2i,kind: int,turn: int,level: int,valid: boo
 		mesh.surface_end()
 		build_guide.mesh=mesh
 		build_guide_signature=signature
-	build_guide_material.albedo_color=BUILD_PLACEMENT.VALID_COLOR if valid else BUILD_PLACEMENT.INVALID_COLOR
+	var color:=BUILD_PLACEMENT.VALID_COLOR if valid else BUILD_PLACEMENT.INVALID_COLOR
+	if valid and rating>=0: color=STABILITY.tint(rating)
+	build_guide_material.albedo_color=color
 	build_guide.position.y=build_preview.base_y if is_instance_valid(build_preview) else 0.0
 	build_guide.show()
 
@@ -4592,12 +4598,19 @@ func update_build_preview() -> void:
 	build_preview_error=build_error(player,"local",cell,kind,turn,level,material)
 	# Keep the guide but never draw the same geometry over the placed piece.
 	build_preview.visible=not is_instance_valid(piece_at(BUILD.key(cell,kind,turn,level)))
-	build_preview.set_valid(build_preview_error.is_empty())
-	update_build_guide(cell,kind,turn,level,build_preview_error.is_empty())
-	var walls: int=roof_supports(cell,"local",level if BUILD.is_roof(kind) else level-1) if BUILD.is_roof(kind) or (BUILD.is_floor(kind) and level>0) else 0
-	var has_slab: bool=true
-	if level>0 and not BUILD.is_floor(kind) and not BUILD.is_roof(kind): has_slab=supported(cell,kind,turn,"local",level)
-	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),walls,has_slab,build_preview_error,material,creative_mode)
+	var valid:=build_preview_error.is_empty()
+	var rating: int=-1
+	var stability: String=""
+	if STABILITY.overhead(kind,level):
+		rating=STABILITY.rating(self,cell,kind,turn,"local",level,site.base)
+		stability=STABILITY.summary(rating)
+	elif level>0:
+		stability=BUILD_PLACEMENT.support_text(kind,level,0,supported(cell,kind,turn,"local",level))
+	build_preview.set_valid(valid)
+	if valid and rating>=0:
+		build_preview.ghost_material.albedo_color=Color(STABILITY.tint(rating),0.42)
+	update_build_guide(cell,kind,turn,level,valid,rating)
+	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),0,true,build_preview_error,material,creative_mode,stability)
 	if site.depth>0.04: interaction_hint.text+="\nFundação nivelada • %.2f m de desnível" % site.depth
 
 func submit_build() -> void:

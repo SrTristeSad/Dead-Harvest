@@ -2,6 +2,8 @@ extends Node3D
 const SURVIVAL = preload("res://game/survival.gd")
 var survival
 var resume_requested := false
+var slot_id := ""
+var slot_title := ""
 var creative_mode := false
 const RULES = preload("res://game/rules.gd")
 const PLAYER = preload("res://game/player.gd")
@@ -106,6 +108,7 @@ var interaction_highlight := INTERACTION_HIGHLIGHT.new()
 var highlight_candidate: Node3D
 const PIECE = preload("res://game/build_piece.gd")
 var build_pieces: Array[Node3D] = []
+const COTTAGE=preload("res://game/cottage.gd")
 var build_preview: Node3D
 var build_preview_key := -1
 var build_preview_error: String=""
@@ -451,7 +454,7 @@ func start_match(replica: bool) -> bool:
 	var saved: Dictionary={}
 	var recovered: bool=false
 	if resume_requested:
-		var paths:=SURVIVAL.SAVE_STORE.paths(creative_mode)
+		var paths:=SURVIVAL.SAVE_STORE.paths(creative_mode,slot_id)
 		var best: Dictionary=SURVIVAL.SAVE_STORE.inspect(paths).best
 		if best.is_empty(): return false
 		saved=best.record
@@ -628,6 +631,7 @@ func spawn_car(p: Vector3, car_index: int,paint_override: int=-1) -> Node3D:
 			car.set_meta("axle_offset",(last_axle+first_axle)*0.5)
 	car.set_meta("driver", "")
 	car.set_meta("car_index",car_index)
+	car.set_meta("integrity",100)
 	car.set_meta("salvage_left",VEHICLE_SURVIVAL.salvage_hits(car_index))
 	car.set_meta("fuel",VEHICLE_SURVIVAL.INITIAL_FUEL)
 	car.set_meta("cargo",{})
@@ -1095,7 +1099,12 @@ func _input(event: InputEvent) -> void:
 			elif event.keycode==KEY_B and is_instance_valid(build_menu): build_menu.open()
 		return
 	if started and is_instance_valid(player) and is_instance_valid(build_menu) and rules.survival_mode and not client_mode and not furniture_placement_active():
+		if inventory_open() and creative_mode and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_B:
+			inventory.open_catalog()
+			get_viewport().set_input_as_handled()
+			return
 		if build_menu.opened:
+			if event is InputEventKey and get_viewport().gui_get_focus_owner() is LineEdit and event.keycode not in [KEY_ESCAPE,KEY_TAB]: return
 			if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_B,KEY_E,KEY_TAB]:
 				build_menu.close(true)
 				get_viewport().set_input_as_handled()
@@ -1330,6 +1339,7 @@ func footstep_surface() -> String:
 
 func vehicle_engine_running(car: Node3D) -> bool:
 	if not is_instance_valid(car) or int(car.get_meta("rolled",0))!=0: return false
+	if int(car.get_meta("integrity",100))<=0 or VEHICLE_CONTACT.submerged(car,TERRAIN.WATER_Y): return false
 	if not rules.survival_mode: return true
 	return VEHICLE_SURVIVAL.running_after_start(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),bool(car.get_meta("engine_started",false)))
 
@@ -1801,6 +1811,8 @@ func resolve_attack(id: String, source: CharacterBody3D, origin: Vector3, direct
 	elif pick and target.has_meta("wood_source"):
 		event.hit=rules.gather_wood(id)
 		if event.hit: event.wood_gain=rules.wood_amount(id)
+	elif is_instance_valid(wildlife) and wildlife.animals.has(target) and not target.dead:
+		target.receive_damage(target.hp,player)
 	elif target==player or remote_players.values().has(target):
 		var victim: String="local" if target==player else str(target.get("player_id"))
 		var state: Dictionary=rules.living(victim)
@@ -2109,6 +2121,8 @@ func hurt_player(amount: int, killer: String = "", use_armor: bool=true,source: 
 	# External attacks hit the vehicle. Existing wounds and needs remain personal.
 	if rules.survival_mode and (use_armor or source=="melee") and is_instance_valid(player) and is_instance_valid(player.car):
 		VEHICLE_CONTACT.damage(player.car,amount)
+		VEHICLE_CONTACT.take_hit(self,player.car,ceili(amount*0.5))
+		if not is_instance_valid(player.car): return
 		var parts: Dictionary=player.car.get_meta("components")
 		message("Veículo atingido • Motor %d%%" % ceili(parts.engine))
 		return
@@ -2290,6 +2304,9 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		grip=float(profile.grip)
 		pull=float(profile.pull)
 		var fuel: float=float(car.get_meta("fuel",0.0))
+		if VEHICLE_CONTACT.submerged(car,TERRAIN.WATER_Y) and car.get_meta("engine_started",false):
+			car.set_meta("engine_started",false)
+			if actor==player: message("Motor alagado • Saia do veículo.")
 		if not vehicle_engine_running(car): throttle=0.0
 		car.set_meta("fuel",VEHICLE_SURVIVAL.fuel_after(fuel,throttle,dt))
 		if fuel>0.0 and float(car.get_meta("fuel"))<=0.0:
@@ -2329,16 +2346,28 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 	var component_normal:=Vector3.ZERO
 	var component_contact: bool=false
 	var solid_wall:=false
+	var body_damage:=0
+	var previous_contacts: Dictionary=car.get_meta("impact_contacts",{})
+	var contacts: Dictionary={}
 	for i in actor.get_slide_collision_count():
 		var contact: KinematicCollision3D=actor.get_slide_collision(i)
 		var obj=contact.get_collider()
 		if not is_instance_valid(obj) or contacted.has(obj.get_instance_id()): continue
 		var zombie: bool=mobs.has(obj) and not obj.dead
-		if zombie and impact_speed>0.05 and impact_speed<RUNOVER_SPEED and impact_direction.dot(contact.get_normal())< -0.25:
+		var animal: bool=is_instance_valid(wildlife) and wildlife.animals.has(obj) and not obj.dead
+		var living:=zombie or animal
+		var closing: float=-direction.dot(contact.get_normal())
+		if absf(contact.get_normal().y)<0.55 or living:
+			var uid: int=obj.get_instance_id()
+			var hit_damage:=VEHICLE_CONTACT.impact(closing,VEHICLE_CONTACT.weight(obj,animal,zombie))
+			contacts[uid]=bool(previous_contacts.get(uid,false)) or hit_damage>0
+			if not previous_contacts.get(uid,false) and not contacted.has(uid): body_damage+=hit_damage
+			contacted[uid]=true
+		if living and impact_speed>0.05 and impact_speed<RUNOVER_SPEED and impact_direction.dot(contact.get_normal())< -0.25:
 			# At walking speed clear the bumper without passing through scenery.
 			contacted[obj.get_instance_id()]=true
 			obj.move_and_collide(impact_direction*minf(0.16,(impact_speed+1.6)*dt))
-		if not zombie and absf(contact.get_normal().y)<0.5: solid_wall=true
+		if not living and absf(contact.get_normal().y)<0.5: solid_wall=true
 		if obj is StaticBody3D and absf(contact.get_normal().y)<0.5 and impact_direction.dot(contact.get_normal())< -0.25:
 			component_contact=true
 			component_normal=actor.global_transform.basis.inverse()*contact.get_normal()
@@ -2346,6 +2375,10 @@ func drive_vehicle(actor, x: float, z: float, dt: float, id: String) -> void:
 		if impact_speed<RUNOVER_SPEED or impact_direction.dot(contact.get_normal())> -0.25: continue
 		contacted[obj.get_instance_id()]=true
 		runover(car,obj,id,impact_speed)
+	car.set_meta("impact_contacts",contacts)
+	if rules.survival_mode and body_damage>0:
+		VEHICLE_CONTACT.take_hit(self,car,body_damage)
+		if not is_instance_valid(actor.car): return
 	if solid_wall: actor.drive_speed*=0.55
 	car.set_meta("speed",actor.drive_speed)
 	car.set_meta("audio_speed",Vector2(actor.global_position.x-old_pos.x,actor.global_position.z-old_pos.z).length()/maxf(dt,0.001))
@@ -2374,6 +2407,8 @@ func runover(car: Node3D, target: Node3D, driver_id: String, speed_value: float)
 			car.set_meta("boss_impact_until",rules.time+0.8)
 			target.hit(50,driver_id)
 		else: target.hit(target.hp,driver_id)
+	elif is_instance_valid(wildlife) and wildlife.animals.has(target) and not target.dead:
+		target.receive_damage(target.hp,player)
 	elif target==player or remote_players.values().has(target):
 		var victim: String = "local" if target==player else str(target.get("player_id"))
 		if victim==driver_id or is_instance_valid(target.get("car")): return
@@ -2453,8 +2488,11 @@ func toggle_vehicle(actor, id: String) -> String:
 				chosen=c
 	if not is_instance_valid(chosen): return "Mire em um carro ao alcance" if actor==player and rules.survival_mode else "Aproxime-se de um carro"
 	if not str(chosen.get_meta("driver","")).is_empty(): return "Carro ocupado"
+	if chosen.get_meta("burned",false): return "Carcaça • Recupere a carga e desmonte o veículo."
+	if int(chosen.get_meta("integrity",100))<=0: return "Veículo quebrado • Shift + botão direito para reparar."
 	if int(chosen.get_meta("rolled",0))!=0:
 		return "Veículo desvirado" if VEHICLE_CONTACT.roll(self,chosen,0) else "Afaste-se e libere espaço para desvirar"
+	if VEHICLE_CONTACT.submerged(chosen,TERRAIN.WATER_Y): return "Motor submerso"
 	var parked: StaticBody3D=chosen.get_meta("parked_body")
 	var size: Vector3=chosen.get_meta("size")
 	var driving_shape:=BoxShape3D.new()
@@ -2479,6 +2517,7 @@ func toggle_vehicle(actor, id: String) -> String:
 	# Reserve before deferred collision changes, including simultaneous requests.
 	if actor==player and actor.crouching: actor.reset_crouch()
 	chosen.set_meta("driver",id)
+	chosen.set_meta("impact_contacts",{})
 	chosen.set_meta("audio_speed",0.0)
 	chosen.set_meta("audio_throttle",0.0)
 	var condition: Dictionary=chosen.get_meta("components",{})
@@ -2704,7 +2743,10 @@ func _physics_process(dt: float) -> void:
 	if not build_request.is_empty():
 		var request := build_request.duplicate()
 		build_request.clear()
-		message(try_build_piece(player,"local",request[0],request[1],request[2],request[3],int(request[4]) if request.size()>4 else 0))
+		if request.size()>5 and request[5]:
+			message(COTTAGE.build(self,request[0],request[2],request[4]))
+		else:
+			message(try_build_piece(player,"local",request[0],request[1],request[2],request[3],int(request[4]) if request.size()>4 else 0))
 		refresh()
 	if not renovation_request.is_empty():
 		var request: Array=renovation_request.duplicate()
@@ -2914,7 +2956,9 @@ func refresh_interaction_hint() -> void:
 		var distance: float=player.global_position.distance_to(car.global_position)
 		if distance<4.5 and float(target.distance)<4.5:
 			highlight_candidate=car
-			interaction_hint.text="Veículo • Tanque %d%%\n" % ceili(float(car.get_meta("fuel",0.0)))+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / manutenção"
+			interaction_hint.text="Veículo %d%% • Tanque %d%%\n" % [car.get_meta("integrity",100),ceili(float(car.get_meta("fuel",0.0)))]+("Botão direito: entrar | " if distance<4.0 and float(target.distance)<4.0 else "")+"Shift+botão direito: carga / manutenção"
+			if car.get_meta("burned",false): interaction_hint.text="Carcaça • Shift+botão direito para acessar a carga"
+			elif int(car.get_meta("integrity",100))==0: interaction_hint.text="Veículo quebrado • Shift+botão direito para reparar"
 			if int(car.get_meta("rolled",0))!=0: interaction_hint.text="Veículo tombado • Botão direito para desvirar"
 			var fault: String=VEHICLE_SURVIVAL.driving_warning(car.get_meta("components",{}),float(car.get_meta("fuel",0.0)),false)
 			if not fault.is_empty(): interaction_hint.text+="\n"+fault
@@ -3674,7 +3718,7 @@ func refresh() -> void:
 			if is_instance_valid(player.car):
 				var transmission: Dictionary=player.car.get_meta("transmission",{})
 				var actual_speed: float=float(player.car.get_meta("audio_speed",absf(player.drive_speed))) if not client_mode else absf(player.drive_speed)
-				equipment.vehicle={"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":vehicle_lights_on(player.car),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0))),"component_warning":"Tombado • saia para desvirar" if int(player.car.get_meta("rolled",0))!=0 else VEHICLE_SURVIVAL.driving_warning(player.car.get_meta("components",{}),float(player.car.get_meta("fuel",0.0)),bool(player.car.get_meta("engine_started",false)))}
+				equipment.vehicle={"integrity":player.car.get_meta("integrity",100),"speed":roundi(actual_speed*3.6),"fuel":float(player.car.get_meta("fuel",0.0)),"lights":vehicle_lights_on(player.car),"mode":player.drive_camera_mode,"mode_name":PLAYER.DRIVE_CAMERA_NAMES[player.drive_camera_mode],"gear":VEHICLE_SURVIVAL.gear_label(int(transmission.get("gear",0))),"rpm":roundi(float(transmission.get("rpm",0.0))),"component_warning":"Motor submerso" if VEHICLE_CONTACT.submerged(player.car,TERRAIN.WATER_Y) else "Tombado • saia para desvirar" if int(player.car.get_meta("rolled",0))!=0 else VEHICLE_SURVIVAL.driving_warning(player.car.get_meta("components",{}),float(player.car.get_meta("fuel",0.0)),bool(player.car.get_meta("engine_started",false)))}
 			equipment.air=player.aquatic.air
 			equipment.underwater=player.aquatic.underwater
 			equipment.swimming=player.swimming
@@ -3963,13 +4007,13 @@ func supported(cell: Vector2i, kind: int, turn: int, owner: String, level: int,e
 		return has_owned_slab(neighbor,owner,level,excluded)
 	return false
 
-func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0,material: int=0) -> String:
+func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0,material: int=0,cottage: bool=false) -> String:
 	if not is_instance_valid(actor) or rules.living(id).is_empty(): return "Construção indisponível"
 	if is_instance_valid(actor.get("car")): return "Saia do carro"
 	if not BUILD.valid(cell,kind,turn,level): return "Fora do mapa ou altura máxima"
 	var at := BUILD.location(cell,kind,turn,level)
 	var pos := actor.global_position
-	if kind>=5 and not BUILD.is_wall(kind) and not BUILD.is_roof(kind) and level!=0: return "Defesa apenas no solo"
+	if kind>=5 and kind!=BUILD.STAIRS and not BUILD.is_wall(kind) and not BUILD.is_roof(kind) and level!=0: return "Defesa apenas no solo"
 	var low := level*BUILD.HEIGHT
 	var high := low+BUILD.HEIGHT
 	if kind==5: high=low+1.7
@@ -3991,12 +4035,13 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
 	if count>=BUILD.MAX_PIECES or build_pieces.size()>=512: return "Limite de peças"
 	if is_instance_valid(piece_at(BUILD.key(cell,kind,turn,level))): return "Encaixe ocupado"
-	if not supported(cell,kind,turn,id,level):
+	if not (cottage and kind==BUILD.PITCHED_ROOF and level==0) and not supported(cell,kind,turn,id,level):
 		return "Teto/piso precisa de duas paredes suas abaixo" if kind==2 or BUILD.is_roof(kind) else "Precisa de piso ou teto seu neste andar"
 	# Keep the stairwell clear. A slab above a ramp blocks the exit.
-	if kind==4 and is_instance_valid(piece_at(BUILD.key(cell,2,0,level+1))): return "Rampa precisa de saída livre"
-	if BUILD.is_roof(kind) and is_instance_valid(piece_at(BUILD.key(cell,4,0,level))): return "Rampa precisa de saída livre"
-	if kind==2 and level>0 and is_instance_valid(piece_at(BUILD.key(cell,4,0,level-1))): return "Rampa precisa de saída livre"
+	if kind in [4,BUILD.STAIRS] and is_instance_valid(piece_at(BUILD.key(cell,2,0,level+1))): return "Deixe livre a saída da escada" if kind==BUILD.STAIRS else "Rampa precisa de saída livre"
+	if BUILD.is_roof(kind) or (kind==2 and level>0):
+		var below=piece_at(BUILD.key(cell,4,0,level if BUILD.is_roof(kind) else level-1))
+		if is_instance_valid(below): return "Deixe livre a saída da escada" if below.kind==BUILD.STAIRS else "Rampa precisa de saída livre"
 	var area := BUILD.footprint(cell,kind,turn)
 	if not terrain.bridge.is_empty() and RURAL_BRIDGE.bounds(terrain.bridge).grow(0.25).intersects(area): return "Nao construa na ponte"
 	var cell_center := BUILD.center(cell)
@@ -4394,6 +4439,7 @@ func update_build_preview() -> void:
 	turn=player.build_turn
 	var material: int=BUILD.normalize_material(kind,player.build_material)
 	var preview_key := level*BUILD.LEVEL_STRIDE+kind*4+turn+material*(BUILD.MAX_LEVEL+1)*BUILD.LEVEL_STRIDE
+	if player.cottage_plan: preview_key+=COTTAGE.PREVIEW_OFFSET
 	if not is_instance_valid(build_preview) or build_preview_key!=preview_key:
 		if is_instance_valid(build_preview):
 			build_preview.hide()
@@ -4401,11 +4447,25 @@ func update_build_preview() -> void:
 		build_preview=PIECE.new()
 		build_preview.configure(cell,kind,turn,"local",true,level,material)
 		add_child(build_preview)
+		if player.cottage_plan: COTTAGE.preview(build_preview,material)
 		build_preview_key=preview_key
 	build_preview.cell=cell
 	build_preview.position=BUILD.location(cell,kind,turn,level)
 	build_preview.show()
+	if player.cottage_plan:
+		build_preview_error=COTTAGE.error(self,cell,turn,material)
+		var valid:=build_preview_error.is_empty()
+		build_preview.set_valid(valid)
+		build_preview.visible=not is_instance_valid(piece_at(BUILD.key(cell,2,0,0)))
+		for part in build_preview.get_children():
+			if part.is_in_group("cottage_preview"): part.set_valid(valid)
+		update_build_guide(cell,kind,turn,level,valid)
+		var price: String="Livre" if creative_mode else COTTAGE.price_text(material)
+		interaction_hint.text="Cabana • %s\n%s\nQ gira a entrada • Esc cancela" % [price,"Clique para construir" if valid else build_preview_error]
+		return
 	build_preview_error=build_error(player,"local",cell,kind,turn,level,material)
+	# Keep the guide but never draw the same geometry over the placed piece.
+	build_preview.visible=not is_instance_valid(piece_at(BUILD.key(cell,kind,turn,level)))
 	build_preview.set_valid(build_preview_error.is_empty())
 	update_build_guide(cell,kind,turn,level,build_preview_error.is_empty())
 	var walls: int=roof_supports(cell,"local",level if BUILD.is_roof(kind) else level-1) if BUILD.is_roof(kind) or (kind==2 and level>0) else 0
@@ -4420,7 +4480,9 @@ func submit_build() -> void:
 	var level: int=player.build_level
 	var material: int=BUILD.normalize_material(player.build_kind,player.build_material)
 	var key: int=level*BUILD.LEVEL_STRIDE+player.build_kind*4+player.build_turn+material*(BUILD.MAX_LEVEL+1)*BUILD.LEVEL_STRIDE
-	if not is_instance_valid(build_preview) or not build_preview.visible or build_preview_key!=key: return
+	if player.cottage_plan: key+=COTTAGE.PREVIEW_OFFSET
+	if not is_instance_valid(build_preview) or build_preview_key!=key: return
+	if not build_preview.visible and build_preview_error.is_empty(): return
 	var cell: Vector2i=build_preview.cell
 	if not BUILD.valid(cell,player.build_kind,player.build_turn,level): return
 	# A red preview never sends a request. The authority still revalidates green.
@@ -4431,6 +4493,7 @@ func submit_build() -> void:
 		if network.client_ready: network.request_action.rpc_id(1,"build",BUILD.encode(cell),key)
 	else:
 		build_request=[cell,player.build_kind,player.build_turn,level,material]
+		if player.cottage_plan: build_request.append(true)
 
 func barrier_attackable(piece: Node3D) -> bool:
 	if not is_instance_valid(piece) or piece.is_queued_for_deletion(): return false

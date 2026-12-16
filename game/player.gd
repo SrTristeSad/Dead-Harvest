@@ -62,6 +62,7 @@ var held_resource: String = ""
 var tool_mode := false
 var build_mode := false
 var build_kind := 0
+var cottage_plan := false
 var build_turn := 0
 var build_level := 0
 var build_material: int=0
@@ -221,6 +222,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					build_level=clampi(floori(global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
 			KEY_V:
 				if build_mode:
+					cottage_plan=false
 					build_kind=posmod(build_kind+(-1 if event.shift_pressed else 1),BUILD.NAMES.size())
 					build_material=BUILD.normalize_material(build_kind,build_material)
 					build_auto_snap=true
@@ -233,7 +235,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build_mode: build_level=maxi(0,build_level-1)
 				elif world.rules.survival_mode and not is_instance_valid(car) and not world.client_mode and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED: crawl_requested=not crawl_requested
 			KEY_X:
-				if build_mode: build_level=mini(BUILD.MAX_LEVEL,build_level+1)
+				if build_mode and not cottage_plan: build_level=mini(BUILD.MAX_LEVEL,build_level+1)
 			KEY_3: world.choose_evolution(0)
 			KEY_4: world.choose_evolution(1)
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -543,6 +545,8 @@ func _physics_process(dt: float) -> void:
 			velocity.y = 0.0
 		var falling_speed: float=maxf(0.0,-velocity.y)
 		var before_move: Vector3=global_position
+		if not swimming and grounded and velocity.y<=0.0:
+			step_onto_building(Vector3(velocity.x,0,velocity.z)*dt)
 		move_and_slide()
 		if crawling:
 			var offset: Vector3=global_position-before_move
@@ -702,3 +706,26 @@ func update_search_visual() -> void:
 	if is_instance_valid(viewmodel): viewmodel.hide()
 	search_rig.show()
 	search_rig.apply_search(world.fixture_search_progress())
+
+# Sweep the actual capsule up, across and down. Only step over low built lips.
+# Walls, closed doors, steep terrain and insufficient headroom still block.
+func step_onto_building(motion: Vector3) -> bool:
+	if motion.length_squared()<0.000001 or world.build_pieces.is_empty(): return false
+	var hit:=KinematicCollision3D.new()
+	if not test_move(global_transform,motion,hit): return false
+	var piece=hit.get_collider()
+	if piece not in world.build_pieces or piece.kind not in [2,3,4,BUILD.STAIRS]: return false
+	if hit.get_normal().y>0.82: return false
+	var up:=Vector3.UP*0.29
+	var raised:=global_transform
+	if test_move(raised,up): return false
+	raised.origin+=up
+	var advance:=motion.normalized()*maxf(0.12,motion.length())
+	if test_move(raised,advance): return false
+	raised.origin+=advance
+	var down:=KinematicCollision3D.new()
+	if not test_move(raised,-up,down) or down.get_normal().y<0.68: return false
+	var rise:=up.y+down.get_travel().y
+	if rise<0.01 or rise>0.28: return false
+	global_position.y+=rise
+	return true

@@ -334,6 +334,8 @@ func run() -> void:
 	world._input(inventory_key)
 	check(world.inventory.opened and not world.survival.market_open,"E opens integrated inventory without backpack")
 	var craft_panel=world.inventory.inventory_craft
+	check(craft_panel.free_grid.visible and craft_panel.free_grid.side==2,"E shows free crafting first")
+	world.inventory.open_basic_craft()
 	check(is_instance_valid(craft_panel) and craft_panel.ingredients.size()==4,"actual 2x2 fabrication area")
 	check(craft_panel.picker.get_combined_minimum_size().y<=48,"recipe picker stays compact with selected item")
 	check(craft_panel.picker.get_item_icon(0)==null,"full-size source icons cannot inflate selector")
@@ -356,6 +358,7 @@ func run() -> void:
 	world.inventory.close()
 	check(player_state.wood==before_wood and craft_panel.reserved.is_empty(),"closing fabrication releases virtual ingredients without loss")
 	world.inventory.open()
+	world.inventory.open_basic_craft()
 	craft_panel.fill_ingredients()
 	var original_crates: int=world.loot_crates.size()
 	var original_tools: int=world.rules.tool_items("local").size()
@@ -494,6 +497,8 @@ func run() -> void:
 	world.survival.close_market()
 	world.survival.open_market(true, true)
 	check(world.survival.bench_access(), "physical nearby bench grants access")
+	check(world.survival.craft_panel.free_grid.visible and world.survival.craft_panel.free_grid.side==3,"bench opens 3x3")
+	world.survival.craft_panel.free_grid.toggle.pressed.emit()
 	for component_label in world.survival.craft_panel.component_labels:
 		check(component_label.autowrap_mode==TextServer.AUTOWRAP_OFF,"recipe component text never wraps letter by letter")
 	world.survival.craft_panel.select_category("tools")

@@ -431,7 +431,7 @@ func eat_raw(kind: String) -> void:
 
 func near_bench() -> bool:
 	for item in furniture.pieces:
-		if item.kind=="bench" and is_instance_valid(item.node) and not item.node.is_queued_for_deletion() and world.player.global_position.distance_to(item.at)<3.5: return true
+		if item.kind=="bench" and is_instance_valid(item.node) and not item.node.is_queued_for_deletion() and furniture.use_distance(item)<3.5: return true
 	return false
 
 func workbench_sound(event: String) -> void:
@@ -440,7 +440,7 @@ func workbench_sound(event: String) -> void:
 	var at: Vector3=Vector3.INF
 	for item in furniture.pieces:
 		if item.kind!="bench" or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): continue
-		var distance: float=world.player.global_position.distance_to(item.at)
+		var distance: float=furniture.use_distance(item)
 		if distance<best:
 			best=distance
 			at=item.at+Vector3.UP*0.95
@@ -494,6 +494,7 @@ func open_market(crafting: bool=true, at_bench: bool=false) -> void:
 		craft_panel=CRAFT_GRID.new()
 		column.add_child(craft_panel)
 		craft_panel.setup(self)
+		if at_bench: craft_panel.free_grid.switch(true)
 		tool_quantity=craft_panel.quantity
 	else:
 		for key in RULES.SKILLS:
@@ -799,7 +800,7 @@ func tick_electric_fences(dt: float) -> void:
 				break
 
 func read_save() -> Dictionary:
-	var best: Dictionary=SAVE_STORE.inspect(SAVE_STORE.paths(world.creative_mode)).best
+	var best: Dictionary=SAVE_STORE.inspect(SAVE_STORE.paths(world.creative_mode,world.slot_id)).best
 	return best.get("record",{})
 
 func save_world(notify: bool=true) -> bool:
@@ -817,7 +818,7 @@ func save_world(notify: bool=true) -> bool:
 		if is_instance_valid(node): camp_records.append(node.position)
 	var cars: Array=[]
 	for car in world.cars:
-		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{})),car.get_meta("modules",{}).duplicate(true),int(car.get_meta("rolled",0))])
+		if is_instance_valid(car): cars.append([car.position,car.rotation.y,car.get_meta("car_index",0),car.get_meta("fuel",40.0),car.get_meta("cargo",{}).duplicate(true),int(car.get_meta("salvage_left",world.VEHICLE_SURVIVAL.salvage_hits(int(car.get_meta("car_index",0))))),int(car.get_meta("paint_index",-1)),world.VEHICLE_SURVIVAL.clean_components(car.get_meta("components",{})),car.get_meta("modules",{}).duplicate(true),int(car.get_meta("rolled",0)),int(car.get_meta("integrity",100)),bool(car.get_meta("burned",false))])
 	# The v21 schema still requires this field. Old deposits are retired.
 	var ores: Array=[]
 	var loot: Array=[]
@@ -831,6 +832,7 @@ func save_world(notify: bool=true) -> bool:
 	for trap in traps: trap_records.append([trap.pos,trap.armed])
 	var record := {"version":21,"resource_layout":world.resource_layout,"exploration_events":exploration_events.record(world),"objectives":objectives.record(),"starter_guide":starter_guide.record(),"vehicles_019":true,"minerals_011":true,"minerals_013":true,"resource_remaining":world.resource_remaining.duplicate(true),"dormant_resources":world.dormant_resources.duplicate(true),"planted_trees":world.planted_trees.duplicate(true),"saplings":sapling_count(),"forage_cells":forage_cells,"furniture":furniture.record(),"site_doors":settlement.door_record(),"homestead":homestead.record(),"selected_crop":selected_crop,"extra_seeds":{"carrot":seed_count("carrot"),"tomato":seed_count("tomato")},"extra_crops":{"carrot":crop_count("carrot"),"tomato":crop_count("tomato")},"traps":trap_records,"recovered_sites":recovered_sites,"exploration_layout":exploration_layout,"seed":world.map_seed,"time":world.rules.time,"player":world.rules.players["local"].duplicate(true),"at":at,"yaw":world.player.rotation.y,"pieces":pieces,"plots":crop_records,"camps":camp_records,"cars":cars,"ores":ores,"loot":loot,"seeds":seed_count("greens"),"crops":crop_count("greens"),"hunger":hunger,"thirst":thirst,"air":world.player.aquatic.air,"harvested":harvested,"last_night":last_night}
 	record.creative=world.creative_mode
+	record.slot_title=world.slot_title
 	record.house_salvage=settlement.salvage.removed.duplicate()
 	record.site_notes=settlement.read_notes.duplicate()
 	record.posture=world.player.posture() if not is_instance_valid(world.player.car) else "stand"
@@ -839,7 +841,7 @@ func save_world(notify: bool=true) -> bool:
 		record.wildlife=world.wildlife.call("record")
 	if is_instance_valid(world.fish_population):
 		record.aquatic_fauna=world.fish_population.call("record")
-	var result: Dictionary=SAVE_STORE.save(record,SAVE_STORE.paths(world.creative_mode))
+	var result: Dictionary=SAVE_STORE.save(record,SAVE_STORE.paths(world.creative_mode,world.slot_id))
 	if not bool(result.ok):
 		world.message(str(result.message))
 		return false
@@ -909,6 +911,9 @@ func restore(record: Dictionary) -> void:
 		if item.size()>8 and world.VEHICLE_SURVIVAL.valid_modules(int(item[2]),item[8]):
 			car.set_meta("modules",item[8].duplicate(true))
 			world.refresh_vehicle_modules(car)
+		if item.size()>10:
+			car.set_meta("integrity",item[10])
+			if item.size()>11 and item[11]: world.VEHICLE_CONTACT.char_wreck(car)
 		if item.size()>9 and item[9]!=0: world.VEHICLE_CONTACT.roll(world,car,item[9],true)
 		world.update_vehicle_suspension(car,0.0,true)
 	for item in record.loot:

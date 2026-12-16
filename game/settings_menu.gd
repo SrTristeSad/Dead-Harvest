@@ -11,6 +11,7 @@ var preview
 var feedback: Label
 var match_note: Label
 var resolution: OptionButton
+var menu_button:=Button.new()
 
 func _ready() -> void:
 	layer=100
@@ -88,6 +89,11 @@ func _ready() -> void:
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		actions.add_child(button)
 		button.pressed.connect(item[1])
+	menu_button.text="Salvar partida e voltar ao menu inicial"
+	menu_button.pressed.connect(func():
+		world.network.back_to_menu()
+		if not world.network.closing: feedback.text="Falha ao salvar. A partida continua aberta.")
+	body.add_child(menu_button)
 	panel.hide()
 
 func section(parent: Control, text: String) -> void:
@@ -149,6 +155,7 @@ func reset_fields() -> void:
 func open() -> void:
 	if opened: return
 	opened=true
+	menu_button.visible=world.started
 	populate(world.local_settings,world.graphics_quality)
 	feedback.text=""
 	match_note.text="A partida continua. Você ainda pode sofrer dano." if world.started else "Preferências locais, salvas neste computador."

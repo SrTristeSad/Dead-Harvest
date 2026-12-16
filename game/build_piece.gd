@@ -109,6 +109,8 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if not ghost and WEAR.supports(kind):
 			wear_sources.append({"parent":pivot,"center":p[0],"size":size,"material":material_kind,"leaf":false})
 
+	if kind==LAYOUT.STAIRS:
+		make_steps()
 	if kind==LAYOUT.PITCHED_ROOF:
 		make_gables()
 	if kind==LAYOUT.WINDOW:
@@ -303,6 +305,22 @@ func set_gate_open(value: bool) -> void:
 	if is_instance_valid(gate_collision): gate_collision.position.y=gate_panel.position.y
 	if is_instance_valid(world): world.navigation_dirty=true
 
+# Horizontal treads and vertical risers batched by finish, no collision seams.
+func make_steps() -> void:
+	var entries: Array=[]
+	var rise:=LAYOUT.HEIGHT/14.0
+	var run:=LAYOUT.CELL/14.0
+	for i in range(14):
+		var z:=LAYOUT.CELL*0.5-i*run
+		var top:=0.18+(i+1)*rise
+		entries.append([Vector3(0,top-0.03,z-run/2.0),Vector3(2.1,0.06,run-0.002),i%3])
+		entries.append([Vector3(0,top-0.03-rise/2.0,z-0.05),Vector3(1.87,rise-0.06,0.06),VISUAL.TRIM])
+	for i in range(4):
+		var art:=MeshInstance3D.new()
+		art.mesh=VISUAL.mesh_for(entries,i)
+		art.material_override=ghost_material if preview else (trim_material if i==VISUAL.TRIM else wood_variants[i])
+		add_child(art)
+
 func board(parent: Node3D, at: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh=VISUAL.textured_box(size)
@@ -362,7 +380,7 @@ func hit(amount: int, _attacker: String="") -> void:
 
 func nav_rects() -> Array:
 	if level>0: return [] # Ground navigation does not project upper floors onto terrain.
-	if kind==4: return [LAYOUT.footprint(cell,kind,turn)]
+	if kind in [4,LAYOUT.STAIRS]: return [LAYOUT.footprint(cell,kind,turn)]
 	if (kind>1 and kind<5) or LAYOUT.is_roof(kind): return []
 	var result: Array=[]
 	for p in LAYOUT.parts(kind):

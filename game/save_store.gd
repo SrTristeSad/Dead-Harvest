@@ -22,10 +22,38 @@ const WATER_STATION = preload("res://game/water_station.gd")
 const WATER_NETWORK = preload("res://game/water_network.gd")
 const VEHICLE_CONDITION = preload("res://game/vehicle_survival.gd")
 
-static func paths(creative: bool=false) -> Array[String]:
+static func paths(creative: bool=false,id: String="") -> Array[String]:
+	if not id.is_empty():
+		if not id.is_valid_identifier(): return []
+		var base: String="user://dh_"+("creative_" if creative else "survival_")+id
+		return [base+".save",base+".tmp",base+".writing",base+".backup"]
 	if creative:
 		return ["user://harvest_creative.save","user://harvest_creative.tmp","user://harvest_creative.writing","user://harvest_creative.backup"]
 	return [SAVE,TEMP,WRITING,BACKUP]
+
+# Discover every verified generation, even if a crash left only a staging file.
+# Names never become paths. The original single slot remains available in place.
+static func list_worlds(creative: bool) -> Array[Dictionary]:
+	var prefix: String="dh_"+("creative_" if creative else "survival_")
+	var ids: Dictionary={"":true}
+	for file in DirAccess.get_files_at("user://"):
+		if file.begins_with(prefix) and file.get_extension() in ["save","tmp","writing","backup"]:
+			var id:=file.get_basename().trim_prefix(prefix)
+			if id.is_valid_identifier(): ids[id]=true
+	var result: Array[Dictionary]=[]
+	for id in ids:
+		var files:=paths(creative,id)
+		var slot:=inspect(files)
+		if slot.present==0: continue
+		var best: Dictionary=slot.best
+		var record: Dictionary=best.get("record",{})
+		var title:=str(record.get("slot_title","")).strip_edges().left(28)
+		if title.is_empty(): title="Partida anterior" if id=="" else "Mundo "+str(record.get("seed",""))
+		var path: String=best.get("path","")
+		result.append({"id":id,"title":title,"seed":record.get("seed",0),"valid":not best.is_empty(),
+			"modified":FileAccess.get_modified_time(path) if not path.is_empty() else 0,"recovery":path!=files[0]})
+	result.sort_custom(func(a,b): return a.modified>b.modified)
+	return result
 
 static func number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value))
@@ -97,6 +125,8 @@ static func valid_record(record: Variant) -> bool:
 		if item.size()>7 and not VEHICLE_CONDITION.valid_components(item[7]): return false
 		if item.size()>8 and not VEHICLE_CONDITION.valid_modules(int(item[2]),item[8]): return false
 		if item.size()>9 and (not item[9] is int or item[9] not in [-1,0,1]): return false
+		if item.size()>10 and (not item[10] is int or item[10]<0 or item[10]>100): return false
+		if item.size()>11 and (not item[11] is bool or (item[11] and item[10]!=0)): return false
 	for item in record.ores:
 		if point(item): continue
 		if not item is Array or item.size()!=2 or not point(item[0]) or item[1] not in ["ore","coal","copper"]: return false
@@ -175,8 +205,8 @@ static func read_candidate(path: String) -> Dictionary:
 
 # Older saves have no mode marker and always belong to survival.
 static func matches_slot(record: Dictionary,slot_paths: Array[String]) -> bool:
-	if slot_paths==paths(true): return record.get("creative",false)
-	if slot_paths==paths(): return not record.get("creative",false)
+	if slot_paths==paths(true) or slot_paths[0].begins_with("user://dh_creative_"): return record.get("creative",false)
+	if slot_paths==paths() or slot_paths[0].begins_with("user://dh_survival_"): return not record.get("creative",false)
 	return true # Custom paths used by isolated recovery tests.
 
 # Newest verified revision wins. For legacy ties retain the primary-first rule.

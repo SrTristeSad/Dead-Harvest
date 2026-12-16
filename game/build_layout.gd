@@ -4,7 +4,8 @@ const CELL := 4.0
 const HEIGHT := 2.8
 const LIMIT := 29
 const MAX_LEVEL := 2
-const LEVEL_STRIDE := 52
+const LEVEL_STRIDE := 56
+const STAIRS := 13
 const WINDOW := 11
 const PITCHED_ROOF := 12
 const ROOF_RISE: float=1.15
@@ -22,9 +23,9 @@ const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas"]
-const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12]
-const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada"]
+const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12, 10]
+const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160, 140]
 
 static func is_door(kind: int) -> bool:
 	return kind in [DOOR, REINFORCED_DOOR]
@@ -53,7 +54,7 @@ static func edited_health(old_kind: int, new_kind: int, hp: int, material: int=0
 	return clampi(floori(float(hp)*max_health(new_kind,material)/max_health(old_kind,material)),1,max_health(new_kind,material))
 
 static func valid(cell: Vector2i, kind: int, turn: int, level: int=0) -> bool:
-	return level>=0 and level<=MAX_LEVEL and (kind<5 or is_wall(kind) or is_roof(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
+	return level>=0 and level<=MAX_LEVEL and (kind<5 or kind==STAIRS or is_wall(kind) or is_roof(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
 
 static func encode(cell: Vector2i) -> int:
 	return (cell.x+LIMIT)*(LIMIT*2+1)+cell.y+LIMIT
@@ -99,6 +100,7 @@ static func parts(kind: int) -> Array:
 		2: return [[Vector3(0,0.09,0),Vector3(3.98,0.18,3.98),0.0]]
 		3: return [[Vector3(0,2.89,0),Vector3(3.98,0.18,3.98),0.0]]
 		PITCHED_ROOF: return pitched_parts()
+		STAIRS: return [[Vector3(0,1.47,0),Vector3(2.1,0.18,sqrt(CELL*CELL+HEIGHT*HEIGHT)),atan2(HEIGHT,CELL)]]
 		4: return [[Vector3(0,1.506,0),Vector3(3.65,0.18,sqrt(CELL*CELL+HEIGHT*HEIGHT)),atan2(HEIGHT,CELL)]]
 		5: return [[Vector3(0,0.85,0),Vector3(3.78,1.7,0.16),0.0]]
 		6: return [[Vector3(-1.78,2.25,0),Vector3(0.24,4.5,0.3),0.0],[Vector3(1.78,2.25,0),Vector3(0.24,4.5,0.3),0.0],[Vector3(0,1.05,0),Vector3(3.3,2.1,0.24),0.0]]
@@ -110,6 +112,7 @@ static func footprint(cell: Vector2i, kind: int, turn: int) -> Rect2:
 	var size := Vector2(3.98,3.98)
 	if is_wall(kind) or kind==5: size=Vector2(3.78,0.22) if turn%2==0 else Vector2(0.22,3.78)
 	elif is_edge(kind) and kind>=6: size=Vector2(3.8,0.35) if turn%2==0 else Vector2(0.35,3.8)
+	elif kind==STAIRS: size=Vector2(2.1,4.0) if turn%2==0 else Vector2(4.0,2.1)
 	elif kind==PITCHED_ROOF: size=Vector2.ONE*4.12
 	return Rect2(Vector2(p.x,p.z)-size/2.0,size)
 
@@ -145,7 +148,7 @@ static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2
 # Preserve legacy piece IDs and costs. Alternative materials apply to house
 # pieces only; special defensive fences and reinforced gates keep their recipes.
 static func supports_material(kind: int) -> bool:
-	return kind in [0,1,2,3,4,DOOR,WINDOW,PITCHED_ROOF]
+	return kind in [0,1,2,3,4,DOOR,WINDOW,PITCHED_ROOF,STAIRS]
 
 static func normalize_material(kind: int,material: int) -> int:
 	return clampi(material,0,2) if supports_material(kind) else 0

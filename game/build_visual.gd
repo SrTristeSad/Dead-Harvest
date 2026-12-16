@@ -12,6 +12,9 @@ static var geometry_cache: Dictionary={}
 
 static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -> Array:
 	if kind==BUILD.PITCHED_ROOF: return roof_boards(size,material)
+	if kind==BUILD.STAIRS:
+		# Inclined stringers share the smooth walkable collision plane.
+		return [[Vector3(-0.96,0,0),Vector3(0.14,0.16,size.z),TRIM],[Vector3(0.96,0,0),Vector3(0.14,0.16,size.z),TRIM]]
 	if material==1: return masonry(kind,size)
 	if material==2: return metal_panels(kind,size)
 	var result: Array=[]
@@ -76,7 +79,8 @@ static func timber_deck(kind: int,size: Vector3) -> Array:
 	var tread: float=0.024 if kind==4 else 0.0
 	var top: float=size.y*0.5-tread
 	var bottom: float=-size.y*0.5+0.044
-	result.append([Vector3(0,bottom+0.018,0),Vector3(size.x,0.036,size.z),TRIM])
+	# Recess backing behind the boards. The previous underside was coplanar.
+	result.append([Vector3(0,bottom+0.018,0),Vector3(inner_x,0.018,inner_z),TRIM])
 	var rows: int=maxi(1,roundi(inner_z/0.38))
 	var width: float=inner_z/float(rows)
 	for row in range(rows):

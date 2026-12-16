@@ -154,7 +154,7 @@ func icon_rect(parent: Control, key: String, pixels: int=24) -> TextureRect:
 func _ready() -> void:
 	layer=20
 	layout=HOTBAR.normalize(HOTBAR.DEFAULTS)
-	compact_quick=bool(world.rules.survival_mode)
+	compact_quick=is_instance_valid(world) and bool(world.rules.survival_mode)
 	var overlay := Control.new()
 	UI.apply(overlay)
 	add_child(overlay)
@@ -217,15 +217,18 @@ func _ready() -> void:
 	var title := label(header,"INVENTÁRIO  /  FABRICAÇÃO",24)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color",UI.ACCENT)
+	if is_instance_valid(world) and world.get("creative_mode")==true:
+		add_button(header,"catalog","Todos os itens [B]",open_catalog)
+		buttons.catalog.add_theme_color_override("font_color",UI.ACCENT)
 	add_button(header,"basic_craft","Receitas",open_basic_craft)
 	buttons.basic_craft.custom_minimum_size=Vector2(130,38)
 	buttons.basic_craft.size_flags_horizontal=Control.SIZE_SHRINK_END
 	add_button(header,"close","Voltar [E / Esc]",close)
 	buttons.close.size_flags_horizontal=Control.SIZE_SHRINK_END
-	label(outer,"Arraste ou clique em dois espaços para mover. Selecione um item para usar as ações.",14).modulate=UI.MUTED
+	label(outer,"Arraste materiais para a grade. Clique em dois espaços para mover uma pilha.",14).modulate=UI.MUTED
 	var scroll := ScrollContainer.new()
 	inventory_scroll=scroll
-	scroll.custom_minimum_size=Vector2(875,520)
+	scroll.custom_minimum_size=Vector2(912,285)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(scroll)
 	var body := VBoxContainer.new()
@@ -233,7 +236,9 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation",5)
 	scroll.add_child(body)
 	craft_host=VBoxContainer.new()
-	body.add_child(craft_host)
+	outer.add_child(craft_host)
+	outer.move_child(craft_host,scroll.get_index())
+	craft_host.add_child(HSeparator.new())
 	carry_title=label(body,"BARRA RÁPIDA",18)
 	var hands := HBoxContainer.new()
 	hands.add_theme_constant_override("separation",4)
@@ -256,9 +261,10 @@ func _ready() -> void:
 		var button=SLOT_BUTTON.new()
 		button.inventory=self
 		button.slot_index=i
-		button.custom_minimum_size=Vector2(101,64)
+		button.custom_minimum_size=Vector2(107,64)
 		button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		button.expand_icon=true
 		button.add_theme_constant_override("icon_max_width",28)
 		button.add_theme_stylebox_override("normal",style())
 		button.add_theme_stylebox_override("hover",style(true))
@@ -812,6 +818,10 @@ func open() -> void:
 	if opened: return
 	opened=true
 	ensure_inventory_craft()
+	if is_instance_valid(inventory_craft):
+		inventory_craft.free_grid.clear()
+		inventory_craft.free_grid.switch(true)
+	inventory_scroll.scroll_vertical=0
 	ensure_survivor_preview()
 	if is_instance_valid(survivor_view): survivor_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	world.player.preview_tap=false
@@ -831,7 +841,9 @@ func close() -> void:
 	if not opened: return
 	opened=false
 	if is_instance_valid(survivor_view): survivor_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	if is_instance_valid(inventory_craft): inventory_craft.clear_ingredients()
+	if is_instance_valid(inventory_craft):
+		inventory_craft.free_grid.clear()
+		inventory_craft.clear_ingredients()
 	refresh_vest_preview(0,0)
 	move_from=-1
 	panel.hide()
@@ -844,11 +856,17 @@ func ensure_inventory_craft() -> void:
 	craft_host.add_child(inventory_craft)
 	inventory_craft.setup(world.survival)
 
+func open_catalog() -> void:
+	if not opened or not world.creative_mode or not is_instance_valid(world.build_menu.catalog): return
+	if is_instance_valid(world.player.car) or world.player.swimming: return
+	close()
+	world.build_menu.open()
+	world.build_menu.catalog.select_page(4)
+
 func open_basic_craft() -> void:
 	if not opened or not last_view.get("can_equip",false) or not is_instance_valid(world.survival): return
 	ensure_inventory_craft()
 	if is_instance_valid(inventory_craft):
-		inventory_scroll.ensure_control_visible(inventory_craft)
 		if inventory_craft.free_grid.visible: inventory_craft.free_grid.switch(false)
 		inventory_craft.picker.grab_focus()
 
@@ -866,6 +884,7 @@ func select_piece(kind: int) -> void:
 	if not opened or not last_view.get("can_equip",false): return
 	var p=world.player
 	p.build_mode=true
+	p.cottage_plan=false
 	p.build_kind=kind
 	p.build_material=BUILD.normalize_material(kind,p.build_material)
 	p.build_auto_snap=true

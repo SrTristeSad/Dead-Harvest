@@ -58,7 +58,7 @@ func run() -> void:
 	w.inventory.open()
 	var panel=w.inventory.inventory_craft
 	var board=panel.free_grid
-	board.toggle.pressed.emit()
+	check(board.visible,"manual by default")
 	check(board.visible and board.side==2,"manual inventory grid")
 	for recipe in w.survival.CRAFT_GRID.catalogue():
 		var cost: Dictionary=panel.costs_for(recipe,pack)
@@ -92,6 +92,7 @@ func run() -> void:
 	furniture.add_piece("bench",base-Vector3.RIGHT*1.7)
 	w.survival.open_market(true,true)
 	var station=w.survival.craft_panel
+	station.free_grid.toggle.pressed.emit()
 	station.select_category("tools")
 	station.select_recipe("gear_wood_pick")
 	var grid=station.free_grid

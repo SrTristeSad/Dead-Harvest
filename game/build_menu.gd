@@ -15,6 +15,7 @@ var floor_level: int=0
 var auto_snap: CheckButton
 var balance: Label
 var last_selection: int=0
+var cabin:=Button.new()
 
 func setup(w) -> void:
 	world=w
@@ -95,6 +96,10 @@ func setup(w) -> void:
 		button.pressed.connect(choose.bind(i))
 		grid.add_child(button)
 		piece_buttons.append(button)
+	cabin.custom_minimum_size.y=35
+	cabin.add_theme_color_override("font_color",UI.ACCENT)
+	cabin.pressed.connect(choose_cottage)
+	construction.add_child(cabin)
 	auto_snap=CheckButton.new()
 	auto_snap.text="Encaixe automático nas bordas do piso"
 	auto_snap.button_pressed=true
@@ -144,6 +149,9 @@ func refresh() -> void:
 	var state: Dictionary=world.rules.living("local")
 	balance.text="Disponível: %d madeira  •  %d pedra  •  %d ferro  •  %d cobre" % [int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
 	if world.creative_mode: balance.text="Construção livre • Sem custo de materiais"
+	cabin.text="Cabana 4 × 4 m   •   Porta, duas janelas e telhado   •   "+("Livre" if world.creative_mode else world.COTTAGE.price_text(material))
+	cabin.disabled=floor_level!=0
+	cabin.tooltip_text="Escolha o térreo e gire a entrada com Q. As seis peças podem ser editadas."
 	for i in range(material_buttons.size()):
 		material_buttons[i].set_pressed_no_signal(i==material)
 	for i in range(level_buttons.size()):
@@ -163,10 +171,17 @@ func refresh() -> void:
 		else: button.remove_theme_stylebox_override("normal")
 		if not enough: button.tooltip_text+=" | Materiais insuficientes"
 
+func choose_cottage() -> void:
+	if not opened or floor_level!=0: return
+	choose(2)
+	world.player.cottage_plan=true
+	world.player.build_turn=posmod(world.player.build_turn+2,4)
+
 func choose(kind: int) -> void:
 	if not opened or kind<0 or kind>=piece_buttons.size() or piece_buttons[kind].disabled: return
 	var p=world.player
 	p.build_mode=true
+	p.cottage_plan=false
 	p.build_kind=kind
 	p.build_material=BUILD.normalize_material(kind,material)
 	p.build_level=floor_level

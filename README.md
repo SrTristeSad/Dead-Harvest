@@ -3,6 +3,19 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
+# Dead Harvest — Mundos salvos, construção e veículos
+
+**Partidas.** Selecione Sobrevivência ou Criativo. Escolha uma partida da lista e clique em **Jogar partida selecionada**, ou escreva um nome e clique em **Criar mundo**. O jogo salva o novo mundo separadamente, mesmo quando há outro com o mesmo nome. O salvamento antigo aparece como **Partida anterior**. Durante o jogo, **Esc → Salvar partida e voltar ao menu inicial** grava o mundo atual. Se a gravação falhar, o jogo permanece aberto.
+
+**Inventário.** Pressione **E** a pé para ver a grade livre 2×2 e os itens. Escolha o material e a quantidade ou arraste um item até uma casa. O botão direito limpa a casa. A bancada abre a grade 3×3. Use **Livro de receitas → Levar receita para a grade** para obter ajuda. No Criativo, abra **E → Todos os itens** ou **B → Todos** e pesquise pelo nome. Clique em um item para receber uma pilha ou em um móvel para começar a posicioná-lo.
+
+**Construção.** Em **B → Térreo**, escolha a cabana de 4 × 4 m. Gire a entrada com **Q** e confirme com o botão esquerdo em terreno plano e livre. A versão de madeira custa 60 madeiras. O piso, as duas janelas, a parede, a porta e o telhado de duas águas continuam editáveis separadamente. Também é possível construir peça por peça. Para subir, instale a escada no andar de baixo, deixe a área acima dela aberta e encaixe um piso na célula vizinha no topo. A escada de madeira custa 10 madeiras.
+
+**Carro.** O painel indica a integridade da carroceria. A velocidade de aproximação, o ângulo, o tipo de obstáculo e o porte do animal influenciam o dano. A partir de 18 km/h o carro pode atropelar animais e zumbis. Água rasa reduz a velocidade. Quando a água chega à altura do motor, ele apaga.
+
+- Com gasolina no tanque e integridade zero, o carro explode. Saia do local de impacto, recupere a carga e retire os módulos antes de desmontar a carcaça.
+- Com o tanque vazio e integridade zero, o carro fica quebrado onde parou. A pé, mire nele e use **Shift + botão direito**. Repare a carroceria e abasteça. Cada reparo recupera até 25 pontos por 2 ferros, ou de graça no Criativo. Verifique também o motor e a bateria.
+
 # Dead Harvest — Reciclagem, fabricação livre e veículos
 
 - **Recicladora**. Reúna 8 madeiras e 6 pedras. Abra o inventário com **E**, fabrique a recicladora e selecione o móvel para instalar. Com o botão direito na máquina, processe um lote de até uma pilha de cada tipo de sucata carregada. Os materiais e as peças que não couberem ficam no chão. Se faltar espaço também no chão, a operação é cancelada.

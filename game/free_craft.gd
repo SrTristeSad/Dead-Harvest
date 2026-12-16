@@ -19,6 +19,7 @@ var preview:=PREVIEW.new()
 var choices: Array[Dictionary]=[]
 var signature: String=""
 var book: Array[Node]=[]
+var heading:=Label.new()
 var toggle:=Button.new()
 var transfer:=Button.new()
 
@@ -58,6 +59,8 @@ func setup(panel,in_inventory: bool) -> void:
 	var mode:=HBoxContainer.new()
 	host.add_child(mode)
 	host.move_child(mode,0)
+	heading.add_theme_color_override("font_color",Color("d6b575"))
+	mode.add_child(heading)
 	mode.add_child(toggle)
 	toggle.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	toggle.pressed.connect(func(): switch(not visible))
@@ -68,6 +71,7 @@ func setup(panel,in_inventory: bool) -> void:
 	add_child(top)
 	sources.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	sources.clip_text=true
+	sources.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(sources)
 	amount.min_value=1
 	amount.max_value=99
@@ -115,6 +119,7 @@ func setup(panel,in_inventory: bool) -> void:
 func switch(enabled: bool) -> void:
 	if not host.pending_recipe.is_empty(): return
 	for child in book: child.visible=not enabled
+	heading.text=("GRADE LIVRE  %d × %d" % [side,side]) if enabled else "RECEITAS"
 	toggle.text="Livro de receitas" if enabled else "Grade livre  %d × %d" % [side,side]
 	transfer.visible=not enabled
 	visible=enabled
@@ -166,7 +171,9 @@ func place_stack(index: int,slot: int) -> void:
 	var stack:=CARRY.stack(state(),bag.slot_key(slot))
 	sources.select(sources_for(stack.kind))
 	bag.move_from=-1
+	bag.carry_signature=""
 	place(index)
+	bag.update_view()
 
 func place(index: int) -> void:
 	if sources.selected<0: return
@@ -217,6 +224,8 @@ func refresh(force: bool=false) -> void:
 		button.tooltip_text=button.text if not cell.is_empty() else "Clique para inserir o material selecionado"
 	results.visible=choices.size()>1
 	select_result(0)
+	if kinds.is_empty() and choices.is_empty():
+		hint.text="Sem materiais na mochila. Abra o livro de receitas para ver o que coletar."
 
 func select_result(index: int) -> void:
 	if choices.is_empty():

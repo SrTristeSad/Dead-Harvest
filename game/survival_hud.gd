@@ -295,6 +295,7 @@ func draw_vehicle(vehicle: Dictionary) -> void:
 	caption(Vector2(rpm_at.x,size.y-28),"RPM ×1000",10,NORMAL,-1,true)
 	var warning: String=vehicle_warning(fuel)
 	var status: String="Faróis ligados" if bool(vehicle.get("lights",false)) else "Faróis desligados"
+	status="Carro %d%%  •  " % vehicle.get("integrity",100)+status
 	if not warning.is_empty(): status+="  •  "+warning
 	caption(center+Vector2(0,-r-12),status,12,fuel_color if not warning.is_empty() else NORMAL,-1,true)
 	var mechanical: String=str(vehicle.get("component_warning",""))

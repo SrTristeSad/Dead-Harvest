@@ -42,11 +42,13 @@ func run() -> void:
 	var hp: int=state.hp
 	check(mob.strike_prey(driver,1.65),"bumper in reach")
 	check(state.hp==hp and car.get_meta("components").engine<100.0,"vehicle absorbs damage")
+	var integrity: int=car.get_meta("integrity")
 	var start:=car.position
 	for i in range(29):
 		w.drive_vehicle(driver,0.0,-1.0,1.0/60.0,"local")
 		await physics_frame
 	check(car.position.z-start.z>0.7 and driver.drive_speed>w.RUNOVER_SPEED,"accelerates against a zombie from rest")
+	check(car.get_meta("integrity")<integrity,"zombie contact damages car")
 	check(mob.dead,"existing speed threshold still works")
 	w.collider(w,Vector3(0,1,7),Vector3(10,2,0.4))
 	for i in range(45):

@@ -54,6 +54,7 @@ var selected_car: Node3D
 var cabin_storage := false
 var refuel_button: Button
 var component_status: Label
+var body_repair: Button
 var repair_component_choice: OptionButton
 var repair_component_button: Button
 var replace_component_button: Button
@@ -233,11 +234,19 @@ func aimed_index(hit: Dictionary) -> int:
 	if hit.is_empty(): return -1
 	return int(hit.collider.get_meta("furniture_index",-1))
 
+# Measure the nearest point on the rotated furniture instead of its floor pivot.
+func use_distance(item: Dictionary) -> float:
+	if not is_instance_valid(item.get("node")): return INF
+	var size:=piece_size(item.kind)
+	var local: Vector3=item.node.to_local(survival.world.player.global_position)
+	var half:=size*0.5
+	return local.distance_to(local.clamp(Vector3(-half.x,0,-half.z),Vector3(half.x,size.y,half.z)))
+
 func interaction_hint(hit: Dictionary) -> String:
 	var index := aimed_index(hit)
 	if index<0 or index>=pieces.size(): return ""
 	var item: Dictionary=pieces[index]
-	var distance: float=survival.world.player.global_position.distance_to(item.at)
+	var distance: float=use_distance(item)
 	if WATER_NETWORK.source_kind(str(item.kind)) or WATER_NETWORK.capacity(str(item.kind))>0:
 		var pack: Dictionary=survival.world.rules.living("local")
 		if distance<=3.5 and CARRY.selected_stack_kind(pack)=="pipe_kit":
@@ -473,7 +482,7 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 	if not is_instance_valid(item.get("node")) or item.node.is_queued_for_deletion(): return
 	var kind: String=str(item.kind)
 	var reach: float=5.5 if kind in ["chest","bed"] else 3.5
-	if w.player.global_position.distance_to(item.at)>reach:
+	if use_distance(item)>reach:
 		w.message("Aproxime-se do móvel")
 		return
 	if WATER_NETWORK.capacity(kind)>0 and Input.is_physical_key_pressed(KEY_CTRL):
@@ -688,7 +697,7 @@ func update_placement() -> void:
 func use_power(index: int) -> void:
 	var w=survival.world
 	var item: Dictionary=pieces[index]
-	if w.player.global_position.distance_to(item.at)>=3.5:
+	if use_distance(item)>=3.5:
 		w.message("Aproxime-se do equipamento")
 		return
 	if item.kind=="generator":
@@ -727,7 +736,7 @@ func tick_power(dt: float) -> void:
 
 func open_furnace(index: int) -> void:
 	var w=survival.world
-	if survival.market_open or w.player.global_position.distance_to(pieces[index].at)>=3.5: return
+	if survival.market_open or use_distance(pieces[index])>=3.5: return
 	furnace_selected=index
 	survival.market_open=true
 	survival.active_shop="furnace"
@@ -769,7 +778,7 @@ func open_furnace(index: int) -> void:
 	refresh_furnace_panel()
 
 func furnace_access() -> bool:
-	return survival.market_open and survival.active_shop=="furnace" and furnace_selected>=0 and furnace_selected<pieces.size() and pieces[furnace_selected].kind=="furnace" and survival.world.player.global_position.distance_to(pieces[furnace_selected].at)<3.5 and not survival.world.rules.living("local").is_empty() and not is_instance_valid(survival.world.player.car)
+	return survival.market_open and survival.active_shop=="furnace" and furnace_selected>=0 and furnace_selected<pieces.size() and pieces[furnace_selected].kind=="furnace" and use_distance(pieces[furnace_selected])<3.5 and not survival.world.rules.living("local").is_empty() and not is_instance_valid(survival.world.player.car)
 
 func furnace_action(recipe: String, fuel: String) -> void:
 	if not furnace_access(): return
@@ -951,7 +960,7 @@ func chest_access() -> bool:
 	for i in range(pieces.size()):
 		if pieces[i].node==selected_chest_node and is_storage_kind(str(pieces[i].kind)):
 			selected_chest=i
-			return w.player.global_position.distance_to(pieces[i].at)<=(3.5 if pieces[i].kind=="shelf" else 5.5)
+			return use_distance(pieces[i])<=(3.5 if pieces[i].kind=="shelf" else 5.5)
 	return false
 
 func open_storage(vehicle: bool) -> void:
@@ -1059,6 +1068,9 @@ func open_storage(vehicle: bool) -> void:
 		refuel_button.text="Abastecer (+25% por galão da mochila)"
 		refuel_button.pressed.connect(refuel_vehicle)
 		col.add_child(refuel_button)
+		body_repair=Button.new()
+		body_repair.pressed.connect(repair_body)
+		col.add_child(body_repair)
 		component_status=Label.new()
 		component_status.add_theme_font_size_override("font_size",13)
 		component_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1216,7 +1228,12 @@ func update_ui() -> void:
 		var fuel: float=float(selected_car.get_meta("fuel",0.0))
 		summary.text+="   |   Tanque: %d%%" % ceili(fuel)
 		if not cabin_storage:
-			refuel_button.disabled=int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
+			var hp: int=selected_car.get_meta("integrity",100)
+			var burned: bool=selected_car.get_meta("burned",false)
+			body_repair.visible=not burned
+			body_repair.text="Carroceria %d%%  •  Reparar +25%%  (%s)" % [hp,"livre" if survival.world.creative_mode else "2 ferro"]
+			body_repair.disabled=hp>=100 or (not survival.world.creative_mode and pack.get("iron",0)<2)
+			refuel_button.disabled=hp==0 or int(pack.get("fuel",0))<=0 or fuel>VEHICLES.TANK-VEHICLES.CAN_VALUE
 			if is_instance_valid(component_status):
 				component_status.text="Estado mecânico: "+VEHICLES.component_summary(selected_car.get_meta("components",{}))
 			update_repair_controls(pack)
@@ -1371,7 +1388,7 @@ func update_module_controls(pack: Dictionary) -> void:
 	var front: String=str(VEHICLES.MODULE_LABELS.get(modules.get("front",""),"Livre"))
 	var rear: String="Ocupado pela cama" if modules.get("front","")=="bed" else str(VEHICLES.MODULE_LABELS.get(modules.get("rear",""),"Livre"))
 	module_status.text="Caçamba: %s / %s" % [front,rear]
-	module_install_button.disabled=not VEHICLES.can_mount(kind,modules,slot,module) or int(pack.get("furniture_"+module,0))<1
+	module_install_button.disabled=selected_car.get_meta("burned",false) or not VEHICLES.can_mount(kind,modules,slot,module) or int(pack.get("furniture_"+module,0))<1
 	module_install_button.tooltip_text="Usa 1 móvel fabricado. Cama ocupa os dois encaixes; baú acrescenta %d unidades." % VEHICLES.MODULE_CHEST_CAPACITY
 	module_remove_button.disabled=installed.is_empty() or not VEHICLES.can_unmount(kind,modules,slot,total(selected_car.get_meta("cargo",{}))) or CARRY.space_for(pack,"furniture_"+installed)<1
 	module_remove_button.tooltip_text="Devolve o móvel à mochila; baús só saem se a carga couber na capacidade restante."
@@ -1389,7 +1406,7 @@ func rest_in_vehicle() -> void:
 	survival.begin_vehicle_rest(car)
 
 func install_vehicle_module() -> void:
-	if not service_access(): return
+	if not service_access() or selected_car.get_meta("burned",false): return
 	var selection: Dictionary=module_selection()
 	if selection.is_empty(): return
 	var slot: String=selection.slot
@@ -1435,6 +1452,11 @@ func selected_component_key() -> String:
 
 func update_repair_controls(pack: Dictionary) -> void:
 	if not is_instance_valid(repair_component_button) or not is_instance_valid(repair_component_detail): return
+	if selected_car.get_meta("integrity",100)==0:
+		repair_component_detail.text="Carcaça • recupere a carga e os módulos" if selected_car.get_meta("burned",false) else "Repare a carroceria primeiro"
+		repair_component_button.disabled=true
+		replace_component_button.disabled=true
+		return
 	var key: String=selected_component_key()
 	var condition: Dictionary=selected_car.get_meta("components",{})
 	var quote: Dictionary=VEHICLES.repair_quote(condition,key)
@@ -1456,7 +1478,18 @@ func update_repair_controls(pack: Dictionary) -> void:
 	repair_component_detail.text="%.1f%% → %.1f%%   |   %s" % [float(quote.before),float(quote.after)," + ".join(parts)]
 	if repair_component_button.disabled: repair_component_detail.text+="   |   Faltam materiais"
 
+func repair_body() -> void:
+	if not service_access() or selected_car.get_meta("burned",false): return
+	var hp: int=selected_car.get_meta("integrity",100)
+	if hp>=100: return
+	var w=survival.world
+	if not w.creative_mode and not CARRY.try_change(w.rules.living("local"),{"iron":-2}): return
+	selected_car.set_meta("integrity",mini(hp+25,100))
+	update_ui()
+	w.refresh()
+
 func repair_selected_component() -> void:
+	if not is_instance_valid(selected_car) or selected_car.get_meta("integrity",100)==0: return
 	# Recheck access and payment on every click, including stale UI callbacks.
 	if not service_access(): return
 	var key: String=selected_component_key()
@@ -1474,6 +1507,7 @@ func repair_selected_component() -> void:
 	survival.world.refresh()
 
 func replace_selected_component() -> void:
+	if not is_instance_valid(selected_car) or selected_car.get_meta("integrity",100)==0: return
 	if not service_access(): return
 	var key: String=selected_component_key()
 	var pack: Dictionary=survival.world.rules.living("local")
@@ -1490,6 +1524,7 @@ func replace_selected_component() -> void:
 	survival.world.refresh()
 
 func refuel_vehicle() -> void:
+	if not is_instance_valid(selected_car) or selected_car.get_meta("integrity",100)==0: return
 	if not service_access(): return
 	var pack: Dictionary=survival.world.rules.living("local")
 	selected_car.set_meta("fuel",VEHICLES.refuel(pack,float(selected_car.get_meta("fuel",0.0))))

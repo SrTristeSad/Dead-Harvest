@@ -28,7 +28,9 @@ var mode_picker: OptionButton
 var resume_button: Button
 var new_button: Button
 var description: Label
-var confirm: ConfirmationDialog
+var world_list: ItemList
+var world_name: LineEdit
+var slots: Array[Dictionary]=[]
 var replicas: Dictionary = {}
 var my_server_id := ""
 var last_local_hp := 100
@@ -69,12 +71,12 @@ func menu() -> void:
 	lobby.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size=Vector2(490,0)
+	frame.custom_minimum_size=Vector2(640,0)
 	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,28.0,8,1))
 	center.add_child(frame)
 	var panel:=VBoxContainer.new()
 	panel.custom_minimum_size=Vector2(410,0)
-	panel.add_theme_constant_override("separation",12)
+	panel.add_theme_constant_override("separation",7)
 	frame.add_child(panel)
 	var kicker := Label.new()
 	kicker.text="MODO DE JOGO  /  OFFLINE"
@@ -94,6 +96,32 @@ func menu() -> void:
 	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	description.add_theme_color_override("font_color",UI.MUTED)
 	panel.add_child(description)
+	world_list=ItemList.new()
+	world_list.custom_minimum_size=Vector2(0,130)
+	world_list.add_theme_font_size_override("font_size",16)
+	world_list.add_theme_constant_override("v_separation",7)
+	world_list.item_selected.connect(select_world)
+	world_list.item_activated.connect(func(index):
+		select_world(index)
+		if not resume_button.disabled: launch(true))
+	panel.add_child(world_list)
+	resume_button=Button.new()
+	resume_button.custom_minimum_size.y=40
+	resume_button.pressed.connect(launch.bind(true))
+	panel.add_child(resume_button)
+	panel.add_child(HSeparator.new())
+	var create:=HBoxContainer.new()
+	panel.add_child(create)
+	world_name=LineEdit.new()
+	world_name.max_length=28
+	world_name.placeholder_text="Nome do novo mundo"
+	world_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	create.add_child(world_name)
+	new_button=Button.new()
+	new_button.text="Criar mundo"
+	new_button.custom_minimum_size=Vector2(170,40)
+	new_button.pressed.connect(create_world)
+	create.add_child(new_button)
 	panel.add_child(HSeparator.new())
 	var quality := OptionButton.new()
 	quality_option=quality
@@ -105,19 +133,6 @@ func menu() -> void:
 	settings_button.text="Configurações"
 	settings_button.pressed.connect(world.open_settings)
 	panel.add_child(settings_button)
-	confirm=ConfirmationDialog.new()
-	lobby.add_child(confirm)
-	confirm.confirmed.connect(launch.bind(false))
-	new_button=Button.new()
-	new_button.custom_minimum_size.y=44
-	panel.add_child(new_button)
-	new_button.pressed.connect(func():
-		if SAVE_STORE.inspect(SAVE_STORE.paths(world.creative_mode)).present>0: confirm.popup_centered()
-		else: launch(false))
-	resume_button=Button.new()
-	resume_button.custom_minimum_size.y=44
-	resume_button.pressed.connect(launch.bind(true))
-	panel.add_child(resume_button)
 	var quit_button:=Button.new()
 	quit_button.text="Sair"
 	panel.add_child(quit_button)
@@ -132,21 +147,46 @@ func menu() -> void:
 func select_mode(index: int) -> void:
 	if world.started: return
 	world.creative_mode=index==1
-	var title: String=mode_picker.get_item_text(index)
-	var paths:=SAVE_STORE.paths(world.creative_mode)
-	var slot:=SAVE_STORE.inspect(paths)
-	description.text="Construa e pegue itens pelo B. Sem dano, fome ou sede. O mundo criativo é salvo à parte." if world.creative_mode else "Explore, construa e sobreviva. Cada modo tem seu próprio mundo."
-	new_button.text="Novo mundo • "+title
-	confirm.title=new_button.text
-	confirm.dialog_text="O próximo salvamento substituirá apenas a partida de "+title+". Criar um novo mundo?"
-	resume_button.disabled=slot.best.is_empty()
-	resume_button.text="Continuar • "+title
-	status.text="F5 salva  •  F10 salva e volta ao menu"
-	if slot.present>0 and slot.best.is_empty():
-		status.text="Nenhum salvamento válido neste modo. Os arquivos existentes foram preservados."
-	elif not slot.best.is_empty() and slot.best.path!=paths[0]:
-		resume_button.text="Recuperar • "+title
-		status.text="Cópia válida encontrada para este modo."
+	description.text="Criativo  •  Itens livres em E e B, sem fome, sede ou dano." if world.creative_mode else "Sobrevivência  •  Escolha uma partida ou crie outro mundo."
+	world.slot_id=""
+	world.slot_title=""
+	world_list.clear()
+	slots=SAVE_STORE.list_worlds(world.creative_mode)
+	resume_button.disabled=true
+	resume_button.text="Continuar partida"
+	status.text="Nenhum mundo salvo neste modo. Crie um para começar."
+	var first: int=-1
+	for i in slots.size():
+		var slot: Dictionary=slots[i]
+		var label: String=slot.title+"    •    "+("Semente %d" % slot.seed if slot.valid else "Arquivo inválido • preservado")
+		if slot.valid:
+			var date:=Time.get_datetime_string_from_unix_time(slot.modified+int(Time.get_time_zone_from_system().bias)*60,true)
+			label+="    •    "+date.left(16)
+			if first<0: first=i
+		world_list.add_item(label)
+		world_list.set_item_disabled(i,not slot.valid)
+	if first>=0:
+		world_list.select(first)
+		select_world(first)
+
+func select_world(index: int) -> void:
+	if index<0 or index>=slots.size(): return
+	var slot: Dictionary=slots[index]
+	resume_button.disabled=not slot.valid
+	if not slot.valid: return
+	world.slot_id=slot.id
+	world.slot_title=slot.title
+	resume_button.text="Recuperar partida" if slot.recovery else "Jogar partida selecionada"
+	status.text="Cópia de recuperação disponível." if slot.recovery else "F5 salva   •   Esc abre as configurações   •   F10 salva e volta ao menu"
+
+func create_world() -> void:
+	if world.started: return
+	world.slot_id="w"+Crypto.new().generate_random_bytes(12).hex_encode()
+	world.slot_title=world_name.text.strip_edges()
+	if world.slot_title.is_empty(): world.slot_title="Mundo %d" % (slots.size()+1)
+	launch(false)
+	if world.started and not world.survival.save_world(false):
+		world.message("Falha ao gravar o novo mundo. Tente F5.")
 
 func launch(resume: bool) -> void:
 	world.resume_requested=resume

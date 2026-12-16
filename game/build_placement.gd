@@ -25,7 +25,7 @@ static func snap_on_slab(point: Vector3,kind: int,turn: int,level: int,slab_cell
 		var along: float=Vector2(offset.x,offset.z).dot(Vector2(normal))
 		if along<=-BUILD.CELL*0.5+EDGE_ZONE: return slab_cell-normal
 		return slab_cell
-	if kind==4 and level==surface: return slab_cell
+	if kind in [4,BUILD.STAIRS] and level==surface: return slab_cell
 	return BUILD.snap_cell(point,kind,turn)
 
 static func costs(kind: int,material: int=0) -> Dictionary:

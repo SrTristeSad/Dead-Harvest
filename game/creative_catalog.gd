@@ -4,7 +4,8 @@ const CARRY=preload("res://game/carry_slots.gd")
 const ITEMS=preload("res://game/item_presentation.gd")
 const RULES=preload("res://game/rules.gd")
 const UI=preload("res://game/ui_identity.gd")
-const PAGES:=["Estruturas","Móveis","Recursos","Equipamentos"]
+const PAGES:=["Estruturas","Móveis","Recursos","Equipamentos","Todos"]
+var search:=LineEdit.new()
 var menu
 var structures: Control
 var tabs: Array[Button]=[]
@@ -27,6 +28,10 @@ func setup(owner_menu,construction: Control) -> void:
 		tab.pressed.connect(select_page.bind(i))
 		row.add_child(tab)
 		tabs.append(tab)
+	search.placeholder_text="Pesquisar itens, móveis e equipamentos"
+	search.clear_button_enabled=true
+	search.text_changed.connect(filter_items)
+	add_child(search)
 	scroll=ScrollContainer.new()
 	scroll.custom_minimum_size.y=300
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -61,10 +66,22 @@ func add_entry(key: String,equipment: Dictionary={}) -> void:
 	grid.add_child(button)
 	entries.append({"key":key,"equipment":equipment,"title":title,"amount":amount})
 
+func filter_items(value: String) -> void:
+	var query:=value.strip_edges().to_lower()
+	var found:=0
+	for i in entries.size():
+		var show_item: bool=query.is_empty() or str(entries[i].title).to_lower().contains(query)
+		grid.get_child(i).visible=show_item
+		if show_item: found+=1
+	scroll.scroll_vertical=0
+	status.text="Nenhum item encontrado." if found==0 else "%d opções • Clique para pegar ou posicionar. E abre a mochila." % found
+
 func select_page(index: int) -> void:
 	page=index
 	for i in range(tabs.size()): tabs[i].set_pressed_no_signal(page==i)
 	structures.visible=page==0
+	search.visible=page!=0
+	search.text=""
 	scroll.visible=page!=0
 	status.visible=page!=0
 	for child in grid.get_children():
@@ -74,16 +91,17 @@ func select_page(index: int) -> void:
 	if page==0: return
 	scroll.scroll_vertical=0
 	status.text="Escolha um móvel para posicionar. Q gira e o botão direito cancela." if page==1 else "Clique para adicionar à mochila. O botão mostra o tamanho de uma pilha."
-	if page==3:
+	if page in [3,4]:
 		for kind in ["axe","pick","rod"]:
 			for tier in range(4):
 				if kind=="rod" and not CARRY.RODS.valid_tier(tier): continue
 				add_entry("equipment",{"kind":kind,"tier":tier,"wear":0})
 		for tier in [1,2]: add_entry("equipment",{"kind":"armor","tier":tier,"wear":0})
 		for model in ["pistol","rifle","heavy"]: add_entry("equipment",{"kind":"gun","model":model})
-	else:
+	if page!=3:
 		for key in CARRY.LIMITS:
-			if str(key).begins_with("furniture_")==(page==1): add_entry(key)
+			if page==4 or str(key).begins_with("furniture_")==(page==1): add_entry(key)
+	if page==4: filter_items("")
 
 func take(index: int) -> void:
 	if not menu.opened or not menu.world.creative_mode or index<0 or index>=entries.size(): return

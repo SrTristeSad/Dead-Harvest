@@ -19,7 +19,7 @@ func run() -> void:
 	var cell := Vector2i(10,10)
 	check(BUILD.key(cell,3,0,0)==BUILD.key(cell,2,0,1),"roof and next floor share slot")
 	check(BUILD.key(cell,0,0,0)!=BUILD.key(cell,0,0,1),"wall slots separated by height")
-	check(not BUILD.valid(cell,0,0,-1) and not BUILD.valid(cell,0,0,3),"height limits")
+	check(not BUILD.valid(cell,0,0,-1) and BUILD.valid(cell,0,0,5) and not BUILD.valid(cell,0,0,6),"height limits")
 	check(world.try_build_piece(world.player,"local",cell,0,0,1).contains("Precisa"),"floating wall blocked")
 	check(world.rules.players.local.wood==500,"invalid build free")
 	check(world.try_build_piece(world.player,"local",cell,0,0,0).contains("construída"),"ground wall one")

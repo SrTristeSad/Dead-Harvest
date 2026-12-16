@@ -57,7 +57,7 @@ func run() -> void:
 	world.player.position=Vector3(40,1,35.5)
 	var door=world.spawn_build_piece(cell,BUILD.DOOR,0,"local")
 	check(world.maintain_piece(world.player,"local",door,"lock_piece")=="Trancada","owner locks")
-	check(world.maintain_piece(world.player,"local",door,"edit_piece")=="Trancada: Shift+G para destrancar","locked door rejects interaction")
+	check(world.maintain_piece(world.player,"local",door,"edit_piece")=="Trancada • B → Reformar → Destrancar","locked door rejects interaction")
 	check(not door.door_moving,"locked interaction leaves door still")
 	var initial_hp: int=door.hp
 	door.hit(5)

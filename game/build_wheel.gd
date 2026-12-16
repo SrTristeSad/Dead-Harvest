@@ -75,44 +75,6 @@ func caption(at: Vector2,value: String,pixels: int,color: Color) -> void:
 	var width:=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x
 	draw_string(font,at+Vector2(-width*0.5,pixels*0.34),value,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels,color)
 
-# Small line illustrations for the building parts. No scene or texture loads.
-func icon(at: Vector2,kind: int,ink: Color) -> void:
-	var lines: Array=[]
-	match kind:
-		0,1,BUILD.DOOR,BUILD.WINDOW:
-			lines=[[-21,16,-21,-16],[-21,-16,21,-16],[21,-16,21,16]]
-			if kind in [1,BUILD.DOOR]:
-				lines.append_array([[-21,16,-10,16],[-10,16,-10,-9],[-10,-9,10,-9],[10,-9,10,16],[10,16,21,16]])
-				if kind==BUILD.DOOR:
-					lines.append([-10,16,10,16])
-					draw_circle(at+Vector2(5,4),2.0,ink)
-			else:
-				lines.append([-21,16,21,16])
-				if kind==BUILD.WINDOW:
-					draw_rect(Rect2(at-Vector2(12,8),Vector2(24,16)),ink,false,2.0)
-					lines.append([0,-8,0,8])
-				else: lines.append_array([[-21,-5,21,-5],[-21,5,21,5]])
-		2,3:
-			lines=[[0,-12,23,-2],[23,-2,0,8],[0,8,-23,-2],[-23,-2,0,-12],[-23,-2,-23,4],[-23,4,0,14],[0,14,23,4],[23,4,23,-2],[0,8,0,14]]
-			if kind==3: lines.append_array([[-21,4,-21,14],[21,4,21,14]])
-			else: lines.append_array([[-12,-7,11,3],[-11,3,12,-7]])
-		BUILD.TRIANGLE: lines=[[-21,-10,21,-10],[21,-10,-21,14],[-21,14,-21,-10],[-15,-10,-15,-4],[-15,-4,-21,-4]]
-		BUILD.POST: lines=[[-10,-15,10,-15],[-10,15,10,15],[-6,-15,-6,15],[6,-15,6,15],[-7,-9,7,-9],[-7,9,7,9]]
-		BUILD.BEAM: lines=[[-20,-12,20,-12],[-20,-4,20,-4],[-20,-12,-20,-4],[20,-12,20,-4],[-16,-4,-16,14],[16,-4,16,14]]
-		BUILD.HALF_WALL: lines=[[-19,0,19,0],[-19,7,19,7],[-19,14,19,14],[-19,0,-19,14],[19,0,19,14],[-19,-7,-19,-12],[19,-7,19,-12],[-19,-12,-10,-12],[10,-12,19,-12]]
-		BUILD.DIAGONAL: lines=[[-19,17,-19,-4],[-19,-4,19,-17],[19,-17,19,4],[19,4,-19,17],[-19,6,19,-7]]
-		BUILD.STAIRS:
-			for j in 4:
-				var x:=j*10-20
-				var y:=16-j*8
-				lines.append([x,y,x,y-8])
-				lines.append([x,y-8,x+10,y-8])
-			lines.append([-12,16,20,-10])
-		4: lines=[[-21,14,21,-14],[21,-14,21,14],[21,14,-21,14]]
-		BUILD.PITCHED_ROOF: lines=[[-24,7,0,-13],[0,-13,24,7],[-18,3,-18,13],[-18,13,18,13],[18,13,18,3]]
-	for line in lines:
-		draw_line(at+Vector2(line[0],line[1]),at+Vector2(line[2],line[3]),ink,2.3,true)
-
 func _draw() -> void:
 	if not is_instance_valid(menu): return
 	var c:=center()
@@ -129,7 +91,7 @@ func _draw() -> void:
 		draw_colored_polygon(vertices,UI.ACCENT if active else (Color("455341") if selected else Color("27382f")))
 		var ink:=UI.INK if active else UI.TEXT
 		var at:=point_for(i)
-		icon(at-Vector2(0,11),kind,ink if active else UI.ACCENT)
+		preload("res://game/build_icon.gd").icon(self,at-Vector2(0,11),kind,ink if active else UI.ACCENT)
 		caption(at+Vector2(0,20),piece_label(i),13,ink)
 	draw_circle(c,INNER-3,UI.INK,true,-1,true)
 	if hover>=0:

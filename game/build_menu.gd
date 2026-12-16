@@ -4,6 +4,11 @@ const UI = preload("res://game/ui_identity.gd")
 const GUIDE = preload("res://game/build_placement.gd")
 const CREATIVE_CATALOG=preload("res://game/creative_catalog.gd")
 var catalog: CREATIVE_CATALOG
+const TOOLS=preload("res://game/build_tools.gd")
+const GROUPS:=[[2,BUILD.TRIANGLE,BUILD.STAIRS,4,3,BUILD.PITCHED_ROOF,BUILD.POST,BUILD.BEAM],[0,1,BUILD.DOOR,BUILD.WINDOW,BUILD.DIAGONAL,BUILD.HALF_WALL,BUILD.REINFORCED_DOOR],[5,6,7,8]]
+var tools:=TOOLS.new()
+var groups: Array[Button]=[]
+var grid:=GridContainer.new()
 var world
 var opened: bool=false
 var panel: Control
@@ -35,7 +40,7 @@ func setup(w) -> void:
 	panel.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size=Vector2(680,0)
+	frame.custom_minimum_size=Vector2(890,0)
 	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,12.0,8))
 	center.add_child(frame)
 	var column := VBoxContainer.new()
@@ -49,6 +54,12 @@ func setup(w) -> void:
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
+	for mode in [TOOLS.EDIT,TOOLS.MOVE,TOOLS.REMOVE]:
+		var tool:=Button.new()
+		tool.text=mode
+		tool.pressed.connect(choose_tool.bind(mode))
+		if mode==TOOLS.REMOVE: tool.add_theme_color_override("font_color",Color("ffad8a"))
+		heading.add_child(tool)
 	var radial:=Button.new()
 	radial.text="Roda de peças"
 	radial.pressed.connect(open_wheel)
@@ -59,10 +70,9 @@ func setup(w) -> void:
 	heading.add_child(cancel)
 	var construction:=VBoxContainer.new()
 	construction.add_theme_constant_override("separation",7)
-	if world.creative_mode:
-		catalog=CREATIVE_CATALOG.new()
-		column.add_child(catalog)
-		catalog.setup(self,construction)
+	catalog=CREATIVE_CATALOG.new()
+	column.add_child(catalog)
+	catalog.setup(self,construction)
 	column.add_child(construction)
 	var materials := HBoxContainer.new()
 	construction.add_child(materials)
@@ -79,7 +89,7 @@ func setup(w) -> void:
 	construction.add_child(levels)
 	for i in range(BUILD.MAX_LEVEL+1):
 		var button := Button.new()
-		button.text="Térreo" if i==0 else "Andar %d" % (i+1)
+		button.text="Térreo" if i==0 else "%dº andar" % (i+1)
 		button.toggle_mode=true
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		button.pressed.connect(select_level.bind(i))
@@ -103,20 +113,39 @@ func setup(w) -> void:
 			plank_row.add_child(saw)
 			saw_buttons.append(saw)
 	else: plank_row.free()
-	var grid := GridContainer.new()
-	grid.columns=5
-	grid.add_theme_constant_override("h_separation",5)
-	grid.add_theme_constant_override("v_separation",5)
+	var group_row:=HBoxContainer.new()
+	construction.add_child(group_row)
+	for title_text in ["Pisos, escadas e cobertura","Paredes e portas","Cercas e portões"]:
+		var tab:=Button.new()
+		tab.text=title_text
+		tab.toggle_mode=true
+		tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(select_group.bind(groups.size()))
+		group_row.add_child(tab)
+		groups.append(tab)
+	grid.columns=4
+	grid.add_theme_constant_override("h_separation",6)
+	grid.add_theme_constant_override("v_separation",6)
+	grid.custom_minimum_size.y=148
 	construction.add_child(grid)
-	for i in range(BUILD.NAMES.size()):
-		var button := Button.new()
-		button.custom_minimum_size=Vector2(158,54)
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size",12)
-		button.clip_text=true
-		button.pressed.connect(choose.bind(i))
-		grid.add_child(button)
-		piece_buttons.append(button)
+	piece_buttons.resize(BUILD.NAMES.size())
+	for group in GROUPS:
+		for i in group:
+			var button:=Button.new()
+			button.custom_minimum_size=Vector2(200,71)
+			button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			button.add_theme_font_size_override("font_size",13)
+			button.clip_text=true
+			button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+			for state in ["normal","hover","focus","pressed","disabled"]:
+				var style: StyleBoxFlat=UI.theme().get_stylebox(state,"Button").duplicate()
+				style.content_margin_left=55
+				button.add_theme_stylebox_override(state,style)
+			button.add_child(preload("res://game/build_icon.gd").new(i))
+			button.pressed.connect(choose.bind(i))
+			grid.add_child(button)
+			piece_buttons[i]=button
+	select_group(0)
 	cabin.custom_minimum_size.y=35
 	cabin.add_theme_color_override("font_color",UI.ACCENT)
 	cabin.pressed.connect(choose_cottage)
@@ -126,12 +155,29 @@ func setup(w) -> void:
 	auto_snap.button_pressed=true
 	construction.add_child(auto_snap)
 	var tip := Label.new()
-	tip.text="Clique coloca   •   Botão direito abre a roda   •   Q gira   •   R reativa encaixe   •   Z / X mudam andar"
+	tip.text="Clique para colocar   •   Role para girar   •   Shift + rolagem muda o andar   •   Botão direito abre a roda"
 	tip.add_theme_font_size_override("font_size",13)
 	construction.add_child(tip)
 	panel.hide()
+	add_child(tools)
+	tools.setup(world)
 	add_child(wheel)
 	wheel.setup(self)
+
+func select_group(index: int) -> void:
+	for i in groups.size(): groups[i].set_pressed_no_signal(i==index)
+	for i in piece_buttons.size(): piece_buttons[i].visible=i in GROUPS[index]
+	if index==2 and opened: select_material(0)
+
+func choose_tool(mode: String) -> void:
+	if not opened: return
+	var p=world.player
+	p.build_mode=true
+	p.cottage_plan=false
+	p.build_level=floor_level
+	close(false)
+	tools.select(mode)
+	world.refresh()
 
 func prepare(amount: int) -> void:
 	if not opened or world.creative_mode or amount not in [1,5,10]: return
@@ -160,14 +206,19 @@ func open() -> void:
 	if world.rules.living("local").is_empty(): return
 	var p=world.player
 	opened=true
-	last_selection=p.build_kind
+	tools.cancel_press()
+	tools.hide()
+	last_selection=p.build_kind if p.build_mode else -1
+	if last_selection>=0:
+		for i in GROUPS.size():
+			if last_selection in GROUPS[i]: select_group(i)
 	material=clampi(p.build_material,0,2)
 	floor_level=p.build_level if p.build_mode else world.SITE.floor_at(world,p.global_position)
 	auto_snap.set_pressed_no_signal(p.build_auto_snap)
 	p.preview_tap=false
 	world.hide_build_preview()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	if is_instance_valid(catalog) and p.build_mode: catalog.select_page(0)
+	if p.build_mode or not world.creative_mode: catalog.select_page(0)
 	panel.show()
 	refresh()
 
@@ -177,7 +228,9 @@ func close(cancel: bool=false) -> void:
 	wheel.hide()
 	panel.hide()
 	if is_instance_valid(world.player):
-		if cancel: world.player.build_mode=false
+		if cancel:
+			tools.select("")
+			world.player.build_mode=false
 		world.player.suppress_attack_until_release=true
 		world.player.suppress_support_until_release=true
 		world.player.right_interaction_consumed=true
@@ -209,25 +262,33 @@ func refresh() -> void:
 		var button: Button=piece_buttons[i]
 		var cost:=BUILD.payment(BUILD.material_costs(i,m),state)
 		var price:=BUILD.resource_text(cost)
-		if cost.size()>2:
+		if price.length()>21 or cost.size()>2:
 			var rows:=PackedStringArray()
 			var keys:=cost.keys()
-			for j in range(0,keys.size(),2):
+			var step:=1 if keys.size()==2 else 2
+			for j in range(0,keys.size(),step):
 				var row: Dictionary={}
-				for key in keys.slice(j,j+2): row[key]=cost[key]
+				for key in keys.slice(j,j+step): row[key]=cost[key]
 				rows.append(BUILD.resource_text(row))
 			price="\n".join(rows)
-		button.text="%s\n%s" % [BUILD.display_name(i,floor_level),"Livre" if world.creative_mode else price]
+		var lines:=PackedStringArray([BUILD.display_name(i,floor_level)])
+		lines.append_array(("Livre" if world.creative_mode else price).split("\n"))
+		button.text="\n".join(lines)
 		button.tooltip_text=BUILD.NAMES[i] if world.creative_mode else GUIDE.material_text(i,state,m)
 		match i:
 			BUILD.POST: button.tooltip_text+="\nMire em um canto do piso ou coloque em terreno plano."
 			BUILD.BEAM: button.tooltip_text+="\nLigue dois pilares. Duas vigas sustentam um teto ou piso."
 			BUILD.HALF_WALL: button.tooltip_text+="\nGuarda-corpo de 1,40 m. Cabe sob uma viga."
 		button.disabled=not BUILD.valid(Vector2i.ZERO,i,0,floor_level) or m!=material
+		if m!=material: button.tooltip_text="Selecione Madeira para esta peça."
+		if i in [4,BUILD.STAIRS] and floor_level==BUILD.MAX_LEVEL:
+			button.disabled=true
+			button.tooltip_text="Você já está no último andar."
 		var enough: bool=world.creative_mode or BUILD.affords(cost,state)
 		button.modulate=Color.WHITE if enough else Color("d1b19a")
-		if i==last_selection: button.add_theme_stylebox_override("normal",UI.panel_style(Color("4b4934"),UI.ACCENT,9.0))
-		else: button.remove_theme_stylebox_override("normal")
+		var style: StyleBoxFlat=button.get_theme_stylebox("normal")
+		style.bg_color=Color("4b4934") if i==last_selection else Color("303c32")
+		style.border_color=UI.ACCENT if i==last_selection else UI.EDGE
 		if not enough: button.tooltip_text+=" | Materiais insuficientes"
 
 func choose_cottage() -> void:
@@ -241,6 +302,7 @@ func choose(kind: int) -> void:
 	var p=world.player
 	p.build_mode=true
 	p.cottage_plan=false
+	tools.select("")
 	p.build_kind=kind
 	p.build_material=BUILD.normalize_material(kind,material)
 	p.build_level=floor_level

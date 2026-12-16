@@ -3,7 +3,7 @@ extends RefCounted
 const CELL := 4.0
 const HEIGHT := 2.8
 const LIMIT := 29
-const MAX_LEVEL := 2
+const MAX_LEVEL := 5
 const LEVEL_STRIDE := 76
 const POST := 16
 const BEAM := 17
@@ -32,7 +32,7 @@ const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada","Base triangular","Parede diagonal","Pilar","Viga","Meia parede"]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portão", "Cerca reforçada", "Cerca elétrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada","Base triangular","Parede diagonal","Pilar","Viga","Meia parede"]
 const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12, 10, 4, 12, 4, 4, 4]
 const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160, 140, 75, 180, 160, 140, 90]
 
@@ -254,7 +254,7 @@ static func dismantle_yield(kind: int,material: int,hp: int) -> Dictionary:
 	return result
 
 static func resource_text(items: Dictionary) -> String:
-	var labels: Dictionary={"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre","part_plank":"tábua" if items.get("part_plank")==1 else "tábuas"}
+	var labels: Dictionary={"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre","cloth":"tecido","glass":"vidro","steel":"aço","hide":"couro","part_plank":"tábua" if items.get("part_plank")==1 else "tábuas"}
 	var parts := PackedStringArray()
 	for key in items:
 		if int(items[key])>0: parts.append("%d %s" % [items[key],labels.get(key,key)])

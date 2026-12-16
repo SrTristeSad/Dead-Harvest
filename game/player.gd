@@ -147,6 +147,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			world.inventory.activate_slot(int(event.keycode)-int(KEY_1))
 			get_viewport().set_input_as_handled()
 			return
+		if build_mode and world.rules.survival_mode:
+			if event.keycode not in [KEY_Q,KEY_R,KEY_Z,KEY_X,KEY_V,KEY_L,KEY_F5,KEY_ESCAPE,KEY_B]: return
+			if event.keycode==KEY_V and is_instance_valid(world.build_menu): world.build_menu.tools.select("")
 		match event.keycode:
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_1:
@@ -214,8 +217,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:
 				if not world.rules.survival_mode: world.action("eat")
 				else: world.submit_distraction()
-			KEY_G: world.submit_maintenance("lock_piece" if event.shift_pressed else "edit_piece")
-			KEY_H: world.submit_maintenance("repair_piece")
 			KEY_B:
 				if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_instance_valid(car) and not swimming and not crawling:
 					build_mode=not build_mode

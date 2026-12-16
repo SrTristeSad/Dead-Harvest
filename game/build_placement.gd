@@ -98,6 +98,13 @@ static func guide_lines(cell: Vector2i,kind: int,turn: int,level: int) -> Packed
 	else:
 		var at: Vector3=BUILD.location(cell,kind,turn,level)
 		var direction: Vector3=Vector3.FORWARD.rotated(Vector3.UP,float(turn)*PI/2.0)
+		if kind in [4,BUILD.STAIRS]:
+			# The arrow sits above the last step and points into the next cell.
+			var start:=at+Vector3.UP*(BUILD.HEIGHT+0.32)+direction*1.45
+			var end:=start+direction*1.8
+			var wing:=direction.cross(Vector3.UP)*0.48
+			result.append_array(PackedVector3Array([start,end,end,end-direction*0.55+wing,end,end-direction*0.55-wing]))
+			return result
 		var tip: Vector3=Vector3(at.x,y+0.015,at.z)+direction*1.45
 		var tail: Vector3=Vector3(at.x,y+0.015,at.z)-direction*0.55
 		var side: Vector3=direction.cross(Vector3.UP)*0.35

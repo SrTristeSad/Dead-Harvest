@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local furniture and durable storage. No world simulation while offline.
 const CAPACITY := 240
+const TABLE_CAPACITY := 40
 const SHELF_CAPACITY := 120
 const DECOR_COSTS := {"table":{"wood":10},"chair":{"wood":6},"shelf":{"wood":14},"sofa":{"wood":12,"hide":4}}
 const LIMIT := 24
@@ -69,6 +70,9 @@ var summary: Label
 var furnace_panel_status: Label
 var furnace_selected: int=-1
 var furnace_buttons: Array[Button]=[]
+var placement_status:=""
+var placement_ok:=false
+var moving_node: Node3D
 var placement_kind: String=""
 var placement_precrafted: bool=false
 var placement_turn: int=0
@@ -275,21 +279,21 @@ func interaction_hint(hit: Dictionary) -> String:
 		if distance>3.5: return "Aproxime-se: "+name
 		var seconds: int=int(survival.REST_RECOVERY.INTERVALS[item.kind])
 		if item.kind=="bed": return "Cama | F3: dormir • +1 vida/%ds\nBotão direito: renascimento • Shift + botão direito: descansar" % seconds
-		return "%s | +1 vida/%ds\nBotão direito: descansar • F4 desmontar" % [name,seconds]
+		return "%s | +1 vida/%ds\nBotão direito: descansar" % [name,seconds]
 	if item.kind=="torch":
 		if distance>3.5: return "Aproxime-se: "+name
 		var state: String="Acesa" if TORCH.burning(item) else ("Apagada" if float(item.fuel_left)>0.0 else "Sem combustível")
-		return "Tocha • %s | %ds\nBotão direito: acender/apagar • Shift + botão direito: +1 madeira\nF4: desmontar apagada" % [state,ceili(float(item.fuel_left))]
+		return "Tocha • %s | %ds\nBotão direito: acender/apagar • Shift + botão direito: +1 madeira" % [state,ceili(float(item.fuel_left))]
 	if FURNITURE_ART.ORIGINALS.has(item.kind):
 		if distance>3.5: return "Aproxime-se: "+name
-		if item.kind=="shelf": return "%s • %d/%d unidades\nBotão direito: abrir estante | F4 desmontar" % [name,total(item.stock),SHELF_CAPACITY]
-		return name+" | Decoração • F4 desmontar"
+		if item.kind=="shelf": return "%s • %d/%d unidades\nBotão direito: abrir estante" % [name,total(item.stock),SHELF_CAPACITY]
+		return "Mesa • %d/%d unidades\nBotão direito para guardar ou retirar" % [total(item.stock),TABLE_CAPACITY]
 	if (item.kind in ["bench","furnace","generator","lamp","sprinkler"] and distance>=3.5) or (item.kind=="chest" and distance>5.5):
 		return "Aproxime-se: "+name
 	var labels := {"chest":"abrir baú","bed":"definir renascimento","bench":"usar bancada","furnace":"usar fornalha","generator":"abastecer gerador","lamp":"ligar/desligar","sprinkler":"ligar/desligar"}
 	if item.kind=="chest": name+=" • %d itens" % total(item.stock)
 	if item.kind=="generator": name+=" • %ds de energia" % ceili(float(item.get("fuel_left",0.0)))
-	return name+"\nBotão direito • "+str(labels.get(item.kind,"interagir"))+" | F4 desmontar"
+	return name+"\nBotão direito • "+str(labels.get(item.kind,"interagir"))+""
 
 # Site reservation rectangles are for natural generation, not interior furniture.
 # Inspect actual geometry and the support surface at the player's aim point.
@@ -350,7 +354,12 @@ func placement(hit: Dictionary, kind: String,turn: int=0) -> Vector3:
 	query.shape=shape
 	query.transform=Transform3D(Basis(Vector3.UP,posmod(turn,4)*PI/2.0),at+Vector3(0,size.y/2+0.035,0))
 	query.collision_mask=1|2|4|8
-	if floor: query.exclude=[body.get_rid()]
+	var exclusions: Array[RID]=[]
+	if floor: exclusions.append(body.get_rid())
+	if is_instance_valid(moving_node):
+		for item in pieces:
+			if item.node==moving_node: exclusions.append(item.body.get_rid())
+	query.exclude=exclusions
 	if not w.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return Vector3.INF
 	return at
 
@@ -359,7 +368,10 @@ func placement_hit() -> Dictionary:
 	var w=survival.world
 	var origin: Vector3=w.player.camera.global_position
 	var direction: Vector3=-w.player.camera.global_transform.basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*5.0,15,[w.player.get_rid()])
+	var ignored: Array[RID]=[w.player.get_rid()]
+	var moving:=moving_item()
+	if not moving.is_empty(): ignored.append(moving.body.get_rid())
+	var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*5.0,15,ignored)
 	return w.get_world_3d().direct_space_state.intersect_ray(query)
 
 func piece_size(kind: String) -> Vector3:
@@ -517,8 +529,7 @@ func interact_existing(index: int,alternate: bool=false) -> void:
 				if is_instance_valid(w.inventory): w.inventory.apply_selected()
 				w.structure_sound("build",item.at)
 				w.refresh()
-		"chest","shelf": open(index)
-		"table": w.message(str(LABELS["furniture_"+kind])+" | Móvel decorativo. F4 desmonta.")
+		"chest","shelf","table": open(index)
 		"chair","sofa": survival.begin_rest(item)
 		"trough_feed","trough_water": use_trough(item,alternate)
 		"rain_collector","water_tank": use_rain_collector(item,alternate)
@@ -637,16 +648,47 @@ func place_piece(kind: String,hit: Dictionary,turn: int=0,precrafted: bool=false
 	w.message(hints.get(kind,"Construído"))
 	return true
 
-func begin_placement(kind: String,precrafted: bool=false) -> bool:
+# The live object stays at its origin until the new position is confirmed.
+# Resolve it by node so moving a container preserves the contents and bed index.
+func move_error(item: Dictionary) -> String:
+	if item.is_empty() or not is_instance_valid(item.node) or item.node.is_queued_for_deletion(): return "Móvel indisponível"
+	if use_distance(item)>5.0: return "Fique a até 5 m do móvel"
+	if item.has("pipe_source"): return "Desconecte a tubulação primeiro"
+	for other in pieces:
+		if other.get("pipe_source",Vector3.INF)==item.at: return "Desconecte a tubulação primeiro"
+	if survival.rest_active() and survival.rest_session.get("node")==item.node: return "Encerre o descanso primeiro"
+	return ""
+
+func moving_item() -> Dictionary:
+	if is_instance_valid(moving_node):
+		for item in pieces:
+			if item.node==moving_node: return item
+	return {}
+
+func relocate(at: Vector3) -> bool:
+	var item:=moving_item()
+	if at==Vector3.INF or not move_error(item).is_empty(): return false
+	item.node.position=at
+	item.node.rotation.y=placement_turn*PI/2.0
+	item.at=at
+	item.turn=placement_turn
+	item.bounds=footprint(at,piece_size(item.kind),placement_turn)
+	survival.world.navigation_dirty=true
+	survival.world.structure_sound("place",at)
+	survival.world.message("Móvel reposicionado")
+	return true
+
+func begin_placement(kind: String,precrafted: bool=false,source: Dictionary={}) -> bool:
 	var w=survival.world
-	var error: String=placement_error(kind,precrafted)
+	var error: String=placement_error(kind,precrafted) if source.is_empty() else move_error(source)
 	if not error.is_empty():
 		w.message(error)
 		return false
 	cancel_placement()
+	if not source.is_empty(): moving_node=source.node
 	placement_kind=kind
 	placement_precrafted=precrafted
-	placement_turn=0
+	placement_turn=int(source.get("turn",0))
 	w.player.build_mode=false
 	w.player.cancel_consumption()
 	w.player.suppress_attack_until_release=true
@@ -660,10 +702,12 @@ func begin_placement(kind: String,precrafted: bool=false) -> bool:
 	w.add_child(placement_preview)
 	FURNITURE_ART.attach(placement_preview,kind,1.0,Vector3.ZERO,placement_material)
 	placement_preview.hide()
-	w.message("Mire no local desejado. Q gira • clique posiciona • botão direito cancela.")
+	placement_status="Mire em solo plano ou piso livre"
+	placement_ok=false
 	return true
 
 func cancel_placement() -> void:
+	moving_node=null
 	placement_kind=""
 	placement_precrafted=false
 	placement_turn=0
@@ -682,7 +726,7 @@ func update_placement() -> void:
 	var hit: Dictionary=placement_hit()
 	var candidate: Vector3=placement_candidate(hit)
 	var at: Vector3=placement(hit,placement_kind,placement_turn)
-	var error: String=placement_error(placement_kind,placement_precrafted)
+	var error: String=move_error(moving_item()) if moving_node!=null else placement_error(placement_kind,placement_precrafted)
 	var valid: bool=at!=Vector3.INF and error.is_empty()
 	if is_instance_valid(placement_preview):
 		placement_preview.visible=candidate!=Vector3.INF
@@ -690,11 +734,19 @@ func update_placement() -> void:
 			placement_preview.position=candidate
 			placement_preview.rotation.y=placement_turn*PI/2.0
 			placement_material.albedo_color=Color(0.12,0.85,0.95,0.38) if valid else Color(1,0.2,0.2,0.4)
-	w.interaction_hint.text="Posicionar móvel | Q gira • Clique confirma • botão direito cancela\n"+("Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre"))
+	placement_ok=valid
+	placement_status="Local válido" if valid else (error if not error.is_empty() else "Mire em solo plano ou piso livre")
+	w.interaction_hint.text="Posicionar móvel | Q gira • Clique confirma • botão direito cancela\n"+placement_status
 	if placement_commit:
 		placement_commit=false
-		if place_piece(placement_kind,hit,placement_turn,placement_precrafted):
+		if not valid:
+			w.message(error if not error.is_empty() else "Escolha um piso livre")
+			return
+		var placed:=relocate(at) if moving_node!=null else place_piece(placement_kind,hit,placement_turn,placement_precrafted)
+		if placed:
 			cancel_placement()
+			w.interaction_hint.text=""
+			if is_instance_valid(w.inventory): w.inventory.apply_selected()
 			w.player.suppress_attack_until_release=true
 			w.refresh()
 
@@ -840,9 +892,12 @@ func bounds() -> Array:
 	for item in pieces: result.append(item.bounds)
 	return result
 
-func dismantle() -> void:
+func dismantle(expected: Node3D=null) -> void:
 	var w=survival.world
 	var hit:=at_aim()
+	if expected!=null:
+		var aimed:=aimed_index(hit)
+		if aimed<0 or aimed>=pieces.size() or pieces[aimed].node!=expected: return
 	if not hit.is_empty() and hit.collider.has_meta("house_key"):
 		w.message(survival.settlement.salvage.dismantle(w,hit))
 		return
@@ -851,26 +906,17 @@ func dismantle() -> void:
 		w.message("Mire no móvel ou objeto a desmontar")
 		return
 	var item: Dictionary=pieces[index]
-	if item.has("pipe_source"):
-		w.message("Desconecte a entrada com Ctrl + Shift + botão direito")
-		return
-	for other in pieces:
-		if other.get("pipe_source",Vector3.INF)==item.at:
-			w.message("Desconecte as tubulações nos destinos primeiro")
-			return
-	if survival.rest_active() and survival.rest_session.get("node")==item.node: survival.stop_rest("Descanso encerrado.")
-	if total(item.stock)>0 or int(item.get("smelt_output",0))>0 or (item.kind!="torch" and float(item.get("fuel_left",0.0))>0) or TORCH.burning(item):
-		w.message("Retire os itens, produto ou aguarde o combustivel acabar")
+	var error:=removal_error(item)
+	if not error.is_empty():
+		w.message(error)
 		return
 	var pack: Dictionary=w.rules.living("local")
 	if pack.is_empty(): return
-	if item.kind=="furnace": pack.stone=int(pack.get("stone",0))+10
-	elif item.kind in ["generator","lamp","sprinkler"]:
-		for key in POWER.COSTS[item.kind]: pack[key]=int(pack.get(key,0))+floori(float(POWER.COSTS[item.kind][key])/2.0)
-	elif item.kind in ["trough_feed","trough_water","rain_collector","water_station","water_tank","torch","recycler"] or DECOR_COSTS.has(item.kind):
-		for key in recipe_cost(item.kind): pack[key]=int(pack.get(key,0))+floori(float(recipe_cost(item.kind)[key])/2.0)
-		if pack.has("carry_slots"): CARRY.sync(pack)
-	else: pack.wood+=6 if item.kind in ["chest","bench"] else 8
+	var receipt: Dictionary=w.recover_build_materials(w.player,pack,recovery(item.kind))
+	if not receipt.ok:
+		w.message(receipt.message)
+		return
+	if survival.rest_active() and survival.rest_session.get("node")==item.node: survival.stop_rest("Descanso encerrado.")
 	w.structure_sound("break",item.at)
 	if w.interaction_highlight.focused==item.node: w.interaction_highlight.clear()
 	item.body.collision_layer=0
@@ -881,7 +927,24 @@ func dismantle() -> void:
 	elif active_bed>index: active_bed-=1
 	update_beds()
 	w.navigation_dirty=true
-	w.message("Movel desmontado. Parte dos materiais recuperada.")
+	w.message("Móvel desmontado • "+str(receipt.message))
+
+static func recovery(kind: String) -> Dictionary:
+	var reward: Dictionary={}
+	var bill:=recipe_cost(kind)
+	for key in bill:
+		var amount:=floori(float(bill[key])*0.5)
+		if amount>0: reward[key]=amount
+	return reward
+
+func removal_error(item: Dictionary) -> String:
+	if item.has("pipe_source"): return "Desconecte a entrada com Ctrl + Shift + botão direito"
+	for other in pieces:
+		if other.get("pipe_source",Vector3.INF)==item.at: return "Desconecte as tubulações nos destinos primeiro"
+	if total(item.stock)>0: return "Esvazie o móvel antes de desmontar"
+	if int(item.get("smelt_output",0))>0 or (item.kind!="torch" and float(item.get("fuel_left",0.0))>0) or TORCH.burning(item):
+		return "Retire o produto ou aguarde o combustível acabar"
+	return ""
 
 func update_beds() -> void:
 	for i in range(pieces.size()):
@@ -893,8 +956,14 @@ func respawn(fallback: Vector3) -> Vector3:
 	var bed: Vector3=pieces[active_bed].at
 	var space: PhysicsDirectSpaceState3D=w.get_world_3d().direct_space_state
 	for offset in [Vector3(1.25,0,0),Vector3(-1.25,0,0),Vector3(0,0,1.65),Vector3(0,0,-1.65)]:
-		var pos: Vector3=w.terrain.grounded(bed+offset)
-		if absf(pos.y-bed.y)>0.55 or not w.terrain.dry_area(Vector2(pos.x,pos.z),0.45): continue
+		var pos: Vector3=bed+offset
+		var ray:=PhysicsRayQueryParameters3D.create(pos+Vector3.UP*0.35,pos-Vector3.UP*0.55,1,[w.player.get_rid()])
+		var surface:=space.intersect_ray(ray)
+		if not surface.is_empty() and surface.collider in w.build_pieces and surface.collider.kind in [2,3,w.BUILD.TRIANGLE]:
+			pos.y=surface.position.y
+		else:
+			pos=w.terrain.grounded(pos)
+			if absf(pos.y-bed.y)>0.55 or not w.terrain.dry_area(Vector2(pos.x,pos.z),0.45): continue
 		var shape := CapsuleShape3D.new()
 		shape.radius=0.43
 		shape.height=1.8
@@ -964,7 +1033,7 @@ func chest_access() -> bool:
 	for i in range(pieces.size()):
 		if pieces[i].node==selected_chest_node and is_storage_kind(str(pieces[i].kind)):
 			selected_chest=i
-			return use_distance(pieces[i])<=(3.5 if pieces[i].kind=="shelf" else 5.5)
+			return use_distance(pieces[i])<=(3.5 if pieces[i].kind!="chest" else 5.5)
 	return false
 
 func open_storage(vehicle: bool) -> void:
@@ -994,7 +1063,7 @@ func open_storage(vehicle: bool) -> void:
 	var header := HBoxContainer.new()
 	col.add_child(header)
 	var title := Label.new()
-	storage_target_name="Porta-malas" if vehicle else ("Estante" if pieces[selected_chest].kind=="shelf" else "Baú")
+	storage_target_name="Porta-malas" if vehicle else str(LABELS["furniture_"+pieces[selected_chest].kind])
 	title.text=storage_target_name.to_upper()
 	title.add_theme_font_size_override("font_size",24)
 	title.add_theme_color_override("font_color",UI.ACCENT)
@@ -1794,7 +1863,8 @@ static func craft_item(pack: Dictionary,kind: String,drop: Callable=Callable(),a
 	return "Fabricado: "+str(LABELS[output])+" | no chão"
 
 static func is_storage_kind(kind: String) -> bool:
-	return kind in ["chest","shelf"]
+	return kind in ["chest","shelf","table"]
 
 static func storage_capacity(kind: String) -> int:
+	if kind=="table": return TABLE_CAPACITY
 	return SHELF_CAPACITY if kind=="shelf" else (CAPACITY if kind=="chest" else 0)

@@ -5,6 +5,20 @@
 
 # Dead Harvest — Construção modular
 
+Abra **B** para escolher estruturas e móveis ou trabalhar em uma peça existente. O painel inferior substitui a barra rápida durante a obra. Mostra andar, peça, material, custo e o motivo de uma posição estar bloqueada. **Esc** encerra a ferramenta.
+
+| Ação | Como fazer |
+| --- | --- |
+| Colocar | Clique esquerdo na prévia válida. |
+| Girar | Role o mouse ou use **Q**. **R** retoma o encaixe automático. |
+| Mudar de nível | Selecione o andar no catálogo, use **Shift + rolagem** ou **Z / X**. |
+| Reformar | Em **B → Reformar**, clique na peça para reparar, trocar o material ou mudar a abertura. |
+| Abrir e fechar portas | Fora da obra, use o botão direito. Em **Reformar**, também dá para abrir, fechar, trancar e destrancar. |
+| Mover móvel | Em **B → Mover móvel**, clique no móvel e depois confirme no destino. O botão direito cancela. O conteúdo acompanha o móvel. Desconecte os canos primeiro. |
+| Desmontar | Em **B → Desmontar**, mantenha o clique esquerdo no mesmo alvo por meio segundo. Solte ou desvie a mira para cancelar. Esvazie os móveis e reforce as peças que sustentam outras. |
+
+**Móveis e estações.** Em **B → Móveis**, pesquise entre as 18 opções. A mesa guarda 40 unidades, a estante 120 e o baú 240. Use o botão direito nas cadeiras e sofás para descansar. Na Sobrevivência, a instalação usa o móvel pronto da mochila ou cobra os materiais ao confirmar. No Criativo, é gratuita.
+
 **Comece pelo B.** Escolha uma fundação em terreno seco e confirme com o botão esquerdo. Mire na borda para estender o piso. Com uma parede selecionada, a mira escolhe a lateral da fundação. Mire na ponta de uma parede para virar o canto. Para ampliar um cômodo, selecione a fundação e mire na base da parede que separa os dois espaços.
 
 **Garagem aberta.** Em **B**, selecione **Pilar** e coloque um em cada canto do módulo. Escolha **Viga**, mire em um pilar e aponte para a extremidade vizinha. Ligue os pilares em dois lados opostos e coloque o teto. Deixe a entrada livre. O carro atravessa a borda baixa de uma fundação em solo plano. Para uma garagem mais comprida, repita o módulo aproveitando os pilares compartilhados.
@@ -21,7 +35,7 @@
 
 **Tábuas.** No catálogo, corte 1, 5 ou 10 tábuas por vez. Cada uma vale 2 madeiras. A construção usa as tábuas prontas primeiro e corta automaticamente o que faltar da madeira disponível. A prévia mostra o custo antes da confirmação. O Criativo continua gratuito.
 
-**Andares.** **X** sobe um andar na prévia e **Z** desce. Com o piso do andar superior selecionado, mire nos últimos degraus da escada para encaixar o piso no cômodo à frente. Deixe a abertura sobre a escada livre.
+**Até seis níveis, incluindo o térreo.** Reserve dois módulos vizinhos. No primeiro, instale uma escada apontada para o segundo. A seta indica a saída e o jogo seleciona o piso de cima automaticamente. Apoie o segundo módulo com duas paredes ou vigas laterais e mire no topo da escada para encaixar o piso. Deixe livre a abertura sobre os degraus. Repita nos próximos níveis. O limite total continua em 160 peças e 24 móveis por jogador.
 
 **Varandas e salas abertas.** Primeiro, apoie um piso ou teto plano em duas paredes, duas vigas ou uma de cada. Com o piso do mesmo andar selecionado, mire na borda para estender a área por mais um módulo de 4 m, sem construir uma parede debaixo da varanda. Para avançar novamente, dê apoio direto ao trecho novo com paredes ou vigas. O telhado de duas águas e o piso triangular continuam exigindo dois apoios diretos.
 
@@ -36,7 +50,7 @@
 
 A prévia também fica vermelha quando outro impedimento bloqueia a construção, como falta de material. O aviso explica o motivo. Se a desmontagem derrubaria uma peça, o menu identifica a peça e o andar. Se o último apoio for destruído, a parte sem sustentação cai.
 
-**Reforma.** Saia da construção com **Esc**. Mire em uma parede sua e use **Shift + botão direito** para trocar entre parede, vão livre, porta comum e janela. A troca mantém o acabamento, a proporção de vida e o apoio do teto. O preço aparece antes da troca. Feche e destranque portas antes da reforma. Portas reforçadas mantêm suas regras próprias.
+**Reforma.** Use **B → Reformar** ou mire em uma parede sua fora da obra e use **Shift + botão direito** para trocar entre parede, vão livre, porta comum e janela. A troca mantém o acabamento, a proporção de vida e o apoio do teto. O preço aparece antes da troca. Feche e destranque portas antes da reforma. Portas reforçadas mantêm suas regras próprias.
 
 ## Partidas e outros controles
 
@@ -638,7 +652,7 @@ Abra `project.godot` no Godot e execute F6/F5 a partir da cena principal (F5 par
 
 ## Controles
 
-WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, G porta/portão, Shift+G trava, H reparo, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
+WASD mover, Shift + W correr, mouse olhar, espaço pular, 1–8 barra rápida configurável (1 ferramenta, 2 arma por padrão), clique esquerdo atacar/coletar, botão direito mira, R recarga, F comer, E veículo, L lanterna, T recolher caixa, B construção, V peça, Q girar, Z/X altura, botão direito na porta, B → Reformar para trancar ou reparar, J armadilha, K fogueira, U água, I plantar/colher, O cultura, M buscar sementes e mudas, Shift+M plantar muda, N fabricação, P pescar, Y galinhas, Tab mochila, F1 carga/abastecer veiculo estacionado, F2 baú, F3 cama, F4 desmontar móveis, F7 habilidades, F8 construir/interagir com bancada, F9 construir/interagir com fornalha, F5 salvar, F10 salvar e sair, Esc voltar/configurações.
 
 ## Verificação e limitações
 

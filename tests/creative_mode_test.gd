@@ -45,7 +45,7 @@ func run() -> void:
 	w.hurt_player(5)
 	var state: Dictionary=w.rules.living("local")
 	check(state.hp==w.rules.max_health("local")-5,"normal damage in survival")
-	check(not is_instance_valid(w.build_menu.catalog),"no catalog in survival")
+	check(w.build_menu.catalog.tabs.size()==2,"survival only lists construction and paid furniture")
 	check(not s.furniture.recipe_error("bed").is_empty(),"paid furniture in survival")
 	check(w.build_error(w.player,"local",Vector2i(1,0),0,0).contains("insuficientes"),"paid construction in survival")
 	check(s.save_world(false),"saved survival")

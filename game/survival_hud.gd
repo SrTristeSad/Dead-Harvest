@@ -15,6 +15,7 @@ const LOW := Color("d6ad70")
 const CRITICAL := Color("e47b6a")
 var last_view: Dictionary={}
 var bearing: float=0.0
+var building:=false
 var compass_visible: bool=true
 var clock_text: String=""
 var mirror_viewport: SubViewport
@@ -331,6 +332,7 @@ func _draw() -> void:
 		var col: int=i%4
 		var row: int=floori(float(i)/4.0)
 		draw_ring(rings[i],Vector2(size.x-20.0-(3-col)*42.0-18.0,size.y-24.0-row*42.0-18.0))
+	if building: return
 	var equipment: String=str(last_view.equipment)
 	var detail: String=str(last_view.detail)
 	var width: float=minf(350.0,maxf(100.0,size.x*0.5-230.0))

@@ -117,6 +117,7 @@ const COTTAGE=preload("res://game/cottage.gd")
 var build_preview: Node3D
 var build_preview_key := -1
 var build_preview_error: String=""
+var build_stability_text: String=""
 var build_guide: MeshInstance3D
 var build_guide_material: StandardMaterial3D
 var build_guide_signature: Array=[]
@@ -1131,8 +1132,12 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if player.build_mode:
+				if event is InputEventMouseButton and build_menu.tools.handle(event):
+					get_viewport().set_input_as_handled()
+					return
 				if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 					player.build_mode=false
+					build_menu.tools.select("")
 					hide_build_preview()
 					get_viewport().set_input_as_handled()
 					return
@@ -1141,6 +1146,16 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 	if furniture_placement_active():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_B:
+			survival.furniture.cancel_placement()
+			build_menu.open()
+			build_menu.catalog.select_page(1)
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			survival.furniture.placement_turn=posmod(survival.furniture.placement_turn+(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1),4)
+			get_viewport().set_input_as_handled()
+			return
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_Q:
 			survival.furniture.placement_turn=posmod(survival.furniture.placement_turn+(-1 if event.shift_pressed else 1),4)
 			get_viewport().set_input_as_handled()
@@ -1230,7 +1245,11 @@ func sync_play_hud() -> void:
 	if not is_instance_valid(survival_hud) or not is_instance_valid(player): return
 	var playing: bool=not gameplay_ui_open()
 	survival_hud.visible=rules.survival_mode and is_instance_valid(survival) and playing
-	if is_instance_valid(inventory): inventory.quick.visible=playing and not is_instance_valid(player.car)
+	var building: bool=player.build_mode or furniture_placement_active()
+	if survival_hud.building!=building:
+		survival_hud.building=building
+		survival_hud.queue_redraw()
+	if is_instance_valid(inventory): inventory.quick.visible=playing and not building and not is_instance_valid(player.car)
 
 func _process(dt: float) -> void:
 	sync_play_hud()
@@ -2775,7 +2794,7 @@ func _physics_process(dt: float) -> void:
 		if request.size()>5 and request[5]:
 			message(COTTAGE.build(self,request[0],request[2],request[4]))
 		else:
-			message(try_build_piece(player,"local",request[0],request[1],request[2],request[3],int(request[4]) if request.size()>4 else 0,false))
+			message(place_selected_piece(request))
 		refresh()
 	if not renovation_request.is_empty():
 		var request: Array=renovation_request.duplicate()
@@ -2820,6 +2839,7 @@ func _physics_process(dt: float) -> void:
 		update_interaction_hint(dt)
 		update_build_preview()
 		if furniture_placement_active(): survival.furniture.update_placement()
+		if is_instance_valid(build_menu) and rules.survival_mode: build_menu.tools.tick(dt)
 		sync_hint_panel()
 
 func sync_hint_panel() -> void:
@@ -2828,7 +2848,7 @@ func sync_hint_panel() -> void:
 	if value!=last_hint_text:
 		last_hint_text=value
 		interaction_panel.reset_size()
-	interaction_panel.visible=not value.strip_edges().is_empty()
+	interaction_panel.visible=not value.strip_edges().is_empty() and not (is_instance_valid(build_menu) and build_menu.tools.visible)
 
 # One camera ray decides which local survival object owns the interaction.
 # Crates have no physical collision: compare their virtual bounds with the first solid hit.
@@ -3028,18 +3048,15 @@ func refresh_interaction_hint() -> void:
 		if piece.builder_id=="local":
 			var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
 			if cost>0:
-				interaction_hint.text+=" | H reparar"
+				interaction_hint.text+=" | Reparar em B → Reformar"
 				if not creative_mode: interaction_hint.text+=" (%d %s)" % [cost,BUILD.repair_label(piece.kind,piece.material_kind)]
 			if (piece.kind==6 or BUILD.is_door(piece.kind)):
 				if piece.door_moving: interaction_hint.text+=" | Porta bloqueada: libere o arco" if piece.door_blocked else " | Porta em movimento"
-				elif piece.locked: interaction_hint.text+=" | TRANCADA | Shift+G destrancar"
+				elif piece.locked: interaction_hint.text+=" | TRANCADA | B → Reformar"
 				elif piece.gate_open: interaction_hint.text+=" | Botão direito fechar"
-				else: interaction_hint.text+=" | Botão direito abrir | Shift+G trancar"
+				else: interaction_hint.text+=" | Botão direito abrir"
 			if is_instance_valid(structure_menu):
 				interaction_hint.text+="\nShift + botão direito: reformar" if (piece.kind==6 or BUILD.is_door(piece.kind) or RULES.CARRY.selected_stack_kind(rules.living("local"))=="food") else "\nBotão direito: reformar"
-			if piece.kind<=1:
-				interaction_hint.text+="\nG abrir entrada" if piece.kind==0 else "\nG fechar entrada"
-				if not creative_mode: interaction_hint.text+=" (%d %s)" % [BUILD.EDIT_COST,BUILD.repair_label(piece.kind,piece.material_kind)]
 		else: interaction_hint.text+=" | Estrutura de outro jogador"
 		return
 	if rules.survival_mode and not player.swimming and not player.aquatic.underwater:
@@ -4114,6 +4131,7 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		if kind in [2,3]: return "Use duas paredes, duas vigas ou um piso vizinho com apoio direto"
 		if kind==BUILD.DIAGONAL: return "Encaixe na diagonal da base triangular"
 		return "Use duas paredes ou vigas de apoio" if BUILD.is_floor(kind) or BUILD.is_roof(kind) else "Precisa de piso ou teto seu neste andar"
+	if kind in [4,BUILD.STAIRS] and level==BUILD.MAX_LEVEL: return "Você já está no último andar"
 	# Keep the stairwell clear. A slab above a ramp blocks the exit.
 	if kind in [4,BUILD.STAIRS] and is_instance_valid(piece_at(BUILD.key(cell,2,0,level+1))): return "Deixe livre a saída da escada" if kind==BUILD.STAIRS else "Rampa precisa de saída livre"
 	if BUILD.is_roof(kind) or (BUILD.is_floor(kind) and level>0):
@@ -4126,10 +4144,10 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if is_instance_valid(survival):
 		for plot in survival.plots:
 			if area.grow(0.65).has_point(Vector2(plot.pos.x,plot.pos.z)): return "Plantacao ocupa o terreno"
+		for item in survival.furniture.pieces:
+			if item.at.y>=high-0.01 or item.at.y+survival.furniture.piece_size(item.kind).y<=low+0.01: continue
+			if area.grow(0.06).intersects(item.bounds): return "Um móvel ocupa esse espaço"
 		if level==0:
-			if not BUILD.is_roof(kind):
-				for rect in survival.furniture.bounds():
-					if area.grow(0.06).intersects(rect): return "Movel ocupa o terreno"
 			for pen in survival.homestead.pens:
 				if area.grow(0.65).has_point(Vector2(pen.pos.x,pen.pos.z)): return "Galinha ocupa o terreno"
 	if area.grow(1.2).has_point(Vector2(spawn.x,spawn.z)): return "Proteção do nascimento"
@@ -4148,6 +4166,25 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 		if top<=low-float(site.depth)+0.03 or bottom>=high-0.03: continue
 		if area.grow(radius).has_point(Vector2(node.position.x,node.position.z)): return "Espaço ocupado"
 	return ""
+
+# Only a successful player placement advances the selection. Loading a save,
+# scripted construction and clicking an occupied slot must not change floors.
+func place_selected_piece(request: Array) -> String:
+	var cell: Vector2i=request[0]
+	var kind: int=request[1]
+	var turn: int=request[2]
+	var level: int=request[3]
+	var material: int=int(request[4]) if request.size()>4 else 0
+	var flight: bool=kind in [4,BUILD.STAIRS] and rules.survival_mode and player.build_mode and player.build_kind==kind
+	var slot:=BUILD.key(cell,kind,turn,level)
+	var follow: bool=flight and not is_instance_valid(piece_at(slot))
+	var result:=try_build_piece(player,"local",cell,kind,turn,level,material,false)
+	if follow and is_instance_valid(piece_at(slot)):
+		player.build_level=level+1
+		player.build_kind=2
+		player.build_auto_snap=true
+		return "Mire no topo da escada para encaixar o piso do %dº andar" % (level+2)
+	return result
 
 func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int, level: int=0,material: int=0,align_roof: bool=true) -> String:
 	if client_mode: return "Construção indisponível"
@@ -4374,6 +4411,13 @@ func dismantle_piece(actor: CharacterBody3D,id: String,piece: Node3D) -> String:
 	if not error.is_empty(): return error
 	var reward: Dictionary=BUILD.dismantle_yield(piece.kind,piece.material_kind,piece.hp)
 	var state: Dictionary=rules.living(id)
+	var receipt:=recover_build_materials(actor,state,reward)
+	if not receipt.ok: return receipt.message
+	structure_sound("break",piece.global_position+Vector3.UP*0.7)
+	discard_piece(piece)
+	return "Desmontada • "+str(receipt.message)
+
+func recover_build_materials(actor: CharacterBody3D,state: Dictionary,reward: Dictionary) -> Dictionary:
 	var trial: Dictionary=state.duplicate(true)
 	var overflow: Dictionary={}
 	for key in reward:
@@ -4381,14 +4425,12 @@ func dismantle_piece(actor: CharacterBody3D,id: String,piece: Node3D) -> String:
 		if fit>0:
 			var change: Dictionary={}
 			change[key]=fit
-			if not RULES.CARRY.try_change(trial,change): return "Inventário indisponível"
+			if not RULES.CARRY.try_change(trial,change): return {"ok":false,"message":"Inventário indisponível"}
 		if fit<int(reward[key]): overflow[key]=int(reward[key])-fit
 	if not overflow.is_empty():
-		if actor!=player or not drop_crafted_output(overflow): return "Libere espaço ou recolha itens do chão"
+		if actor!=player or not drop_crafted_output(overflow): return {"ok":false,"message":"Libere espaço ou recolha itens do chão"}
 	state.merge(trial,true)
-	structure_sound("break",piece.global_position+Vector3.UP*0.7)
-	discard_piece(piece)
-	return "Desmontada • recuperou "+BUILD.resource_text(reward)+(" • excedente no chão" if not overflow.is_empty() else "")
+	return {"ok":true,"message":"recuperou "+BUILD.resource_text(reward)+(" • excedente no chão" if not overflow.is_empty() else "")}
 
 # Replace a piece in its existing slot. Do not briefly remove its support,
 # heal it for free or refund the old recipe during a material change.
@@ -4448,7 +4490,7 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		if piece.gate_open: return "Feche antes de trancar"
 		if not piece.set_locked(not piece.locked): return "Trava indisponível"
 		return "Trancada" if piece.locked else "Destrancada"
-	if command=="edit_piece" and piece.locked: return "Trancada: Shift+G para destrancar"
+	if command=="edit_piece" and piece.locked: return "Trancada • B → Reformar → Destrancar"
 	if command=="edit_piece" and BUILD.is_door(piece.kind):
 		if piece.door_moving: return "Porta bloqueada: libere o arco" if piece.door_blocked else "Porta em movimento"
 		if door_sweep_occupied(piece): return "Porta bloqueada"
@@ -4515,7 +4557,7 @@ func aimed_site_cell(kind: int, turn: int, level: int) -> Vector2i:
 				return piece.cell
 			# The upper landing is one cell forward. Keep the stairwell open.
 			if player.build_auto_snap and piece.kind in [4,BUILD.STAIRS] and kind==2 and level==piece.level+1:
-				if piece.to_local(point).z < -BUILD.CELL*0.2:
+				if piece.to_local(point).z < 0.0:
 					return BUILD.edge(piece.cell,piece.turn)-piece.cell
 			if player.build_auto_snap and BUILD.is_wall(piece.kind) and piece.level==level:
 				if BUILD.is_wall(kind):
@@ -4599,6 +4641,10 @@ func update_build_guide(cell: Vector2i,kind: int,turn: int,level: int,valid: boo
 
 func update_build_preview() -> void:
 	if not is_instance_valid(player): return
+	build_stability_text=""
+	if is_instance_valid(build_menu) and not build_menu.tools.mode.is_empty():
+		hide_build_preview()
+		return
 	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED or rules.living("local").is_empty():
 		hide_build_preview()
 		return
@@ -4662,11 +4708,13 @@ func update_build_preview() -> void:
 	build_preview.set_valid(valid)
 	if valid and rating>=0:
 		build_preview.ghost_material.albedo_color=Color(STABILITY.tint(rating),0.42)
+	build_stability_text=stability
 	update_build_guide(cell,kind,turn,level,valid,rating)
 	interaction_hint.text=BUILD_PLACEMENT.preview_text(kind,level,rules.living("local"),0,true,build_preview_error,material,creative_mode,stability)
 	if site.depth>0.04: interaction_hint.text+="\nFundação nivelada • %.2f m de desnível" % site.depth
 
 func submit_build() -> void:
+	if is_instance_valid(build_menu) and not build_menu.tools.mode.is_empty(): return
 	if not player.build_mode or gameplay_ui_open() or is_instance_valid(player.car) or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED: return
 	# The displayed ghost is the placement contract. Never recalculate a different
 	# target in an input callback; the authority still validates cost and collision.

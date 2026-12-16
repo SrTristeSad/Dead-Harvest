@@ -9,6 +9,8 @@ var title: Label
 var condition: Label
 var balance: Label
 var status: Label
+var latch: Button
+var operate: Button
 var repair: Button
 var material_buttons: Array[Button]=[]
 var forms:=VBoxContainer.new()
@@ -38,13 +40,21 @@ func setup(w) -> void:
 	frame.add_theme_stylebox_override("panel",UI.panel_style(UI.PANEL,UI.EDGE,12.0,12))
 	center.add_child(frame)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",8)
+	column.add_theme_constant_override("separation",5)
 	frame.add_child(column)
 	title=label(column,"",22)
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	condition=label(column,"",15)
 	balance=label(column,"",14)
 	column.add_child(HSeparator.new())
+	var door_row:=HBoxContainer.new()
+	column.add_child(door_row)
+	operate=make_button(door_row,"Abrir")
+	latch=make_button(door_row,"Trancar")
+	operate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	latch.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	operate.pressed.connect(request.bind("edit_piece"))
+	latch.pressed.connect(request.bind("lock_piece"))
 	repair=make_button(column,"Reparar")
 	repair.pressed.connect(request.bind("repair_piece"))
 	label(column,"Trocar material (mantém posição e condição)",14)
@@ -92,7 +102,7 @@ func label(parent: Control,content: String,size: int) -> Label:
 func make_button(parent: Control,content: String) -> Button:
 	var result := Button.new()
 	result.text=content
-	result.custom_minimum_size.y=36
+	result.custom_minimum_size.y=32
 	parent.add_child(result)
 	return result
 
@@ -169,6 +179,11 @@ func refresh() -> void:
 		for resource in cost:
 			if not world.creative_mode and int(state.get(resource,0))<int(cost[resource]): b.disabled=true
 		b.tooltip_text="Sem custo" if world.creative_mode else "Custo total da troca; não reembolsa o material anterior."
+	operate.get_parent().visible=kind==6 or BUILD.is_door(kind)
+	operate.text="Fechar" if target.gate_open else "Abrir"
+	operate.disabled=target.locked or target.door_moving
+	latch.text="Destrancar" if target.locked else "Trancar"
+	latch.disabled=target.gate_open or target.door_moving
 	forms.visible=kind in BUILD.WALL_FORMS
 	if forms.visible:
 		var blocked: bool=target.locked or target.door_moving or target.gate_open

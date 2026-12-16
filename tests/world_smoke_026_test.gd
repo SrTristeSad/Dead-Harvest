@@ -751,7 +751,7 @@ func run() -> void:
 	check(player_state.wood==wood_before_full_shelf and decor.total(decor.pieces[3].stock)==120,"full shelf refuses excess deposit")
 	check(decor.storage_fx.total_receipts==0 and decor.storage_fx.flights.is_empty(),"full shelf shows no successful transfer animation")
 	world.survival.close_market()
-	decor.add_piece("table",Vector3(20,0.2,20),{},1)
+	decor.add_piece("table",Vector3(20,0.2,20),{"food":3},1)
 	decor.add_piece("chair",Vector3(22,0.2,20),{},3)
 	decor.add_piece("sofa",Vector3(24,0.2,20),{},2)
 	for index in range(3,7):
@@ -906,6 +906,12 @@ func run() -> void:
 	check(world.player.posture()=="crawl","crawl posture prepared for save")
 	var camp_at: Vector3=world.terrain.grounded(Vector3(3,0,4))
 	world.survival.add_camp(camp_at)
+	# A complete tower exercises upper-storey restoration on an existing save schema.
+	var tower:=Vector2i(11,11)
+	for storey in range(6):
+		world.spawn_build_piece(tower,2,0,"local",storey,0,1.0)
+		if storey<5:
+			for side in [1,3]: world.spawn_build_piece(tower,0,side,"local",storey,0,1.0)
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
@@ -1000,6 +1006,9 @@ func run() -> void:
 		check(loaded.get(key) == expected_player.get(key), "saved player field restored: " + key)
 	check(world.player.tool_mode and world.rules.tool_kind("local")=="pick", "selected pickaxe restored through physical inventory")
 	check(world.resource_remaining == expected_remaining, "harvested source balance restored")
+	var top_floor=world.piece_at(world.BUILD.key(tower,2,0,5))
+	check(is_instance_valid(top_floor) and is_equal_approx(top_floor.position.y,15.0) and world.supported(tower,2,0,"local",5),"sixth floor restored with supports")
+	check(world.survival.furniture.pieces[4].kind=="table" and world.survival.furniture.pieces[4].stock.get("food")==3,"table storage restored")
 	check(world.survival.furniture.pieces.size() == 9, "station, storage and decorative furniture count restored")
 	check(world.survival.furniture.pieces[3].kind=="shelf" and world.survival.furniture.pieces[3].stock.wood==120 and world.survival.furniture.pieces[3].turn==2,"shelf contents and orientation restored")
 	for index in range(3,7):

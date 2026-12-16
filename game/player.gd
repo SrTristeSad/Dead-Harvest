@@ -254,7 +254,7 @@ func play_consumption(kind: String="food") -> void:
 	camera.add_child(consumption_node)
 	var meal := CONSUMPTION_PROP.new()
 	consumption_node.add_child(meal)
-	meal.configure(kind)
+	meal.configure(kind,true)
 	var hands := CONSUMPTION_HANDS.new()
 	consumption_node.add_child(hands)
 	hands.configure("resource:"+kind,CONSUMPTION_PROP.GRIP)

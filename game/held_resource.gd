@@ -1,5 +1,6 @@
 extends Node3D
 ## Lightweight cosmetic held props. Never creates a collision body or changes inventory.
+const PACK_ART=preload("res://game/survival_models.gd")
 const GRIP := Vector3(0,-0.095,0.025)
 const FURNITURE_ART = preload("res://game/furniture_art.gd")
 const TOOL_PARTS = preload("res://game/tool_parts.gd")
@@ -50,8 +51,9 @@ func cylinder(at: Vector3, radius: float, length: float, tint: Color, top_ratio:
 	shape.radial_segments=8
 	return part(shape,at,tint)
 
-func configure(kind: String) -> void:
+func configure(kind: String,consuming: bool=false) -> void:
 	if not COLORS.has(kind): return
+	if PACK_ART.held(self,kind,consuming): return
 	var tint: Color=COLORS[kind]
 	if kind==PORTABLE_LIGHT.ID:
 		PORTABLE_LIGHT.attach(self)
@@ -98,14 +100,18 @@ func configure(kind: String) -> void:
 			block(Vector3(0,0.02,-0.04),Vector3(0.33,0.045,0.105),tint)
 			for x in [-0.10,0.08]: block(Vector3(x,0.044,-0.04),Vector3(0.008,0.004,0.095),tint.darkened(0.16))
 		elif kind.begins_with("part_handle"):
-			var handle:=cylinder(Vector3(0,0.04,-0.04),0.034 if kind=="part_handle_heavy" else 0.028,0.33 if kind=="part_handle_heavy" else 0.29,tint)
-			handle.rotation.z=-0.30
+			var handle:=PACK_ART.centered(self,"Axe" if kind=="part_handle_heavy" else "Axe_Small",0.33 if kind=="part_handle_heavy" else 0.29,Vector3(0,0.04,-0.04),"handle")
+			if not is_instance_valid(handle):
+				handle=cylinder(Vector3(0,0.04,-0.04),0.028,0.29,tint)
+			handle.transform=Transform3D(Basis(Vector3.FORWARD,0.30),Vector3.ZERO)*handle.transform
 			if kind in ["part_handle_reinforced","part_handle_heavy"]:
 				for y in [-0.055,-0.015,0.025]:
 					var wrap:=cylinder(Vector3(y*0.30,y,-0.04),0.037 if kind=="part_handle_heavy" else 0.031,0.023,Color("4a4236"))
 					wrap.rotation.z=-0.30
 		else:
 			var info: Dictionary=TOOL_PARTS.PARTS[kind]
+			var imported:=PACK_ART.head(self,bool(info.axe),int(info.tier),Vector3(0,-0.01,-0.04),0.19 if info.axe else 0.32)
+			if is_instance_valid(imported): return
 			var head:=part(TOOL_VISUAL.head_mesh(bool(info.axe),int(info.tier)),Vector3(0,-0.14,-0.04),tint,Vector3.ONE*0.46)
 			if int(info.tier)>=2:
 				var finish: StandardMaterial3D=head.material_override

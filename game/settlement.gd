@@ -148,6 +148,8 @@ func render_site(node: Node3D, index: int, layout_version: int=LEGACY_LAYOUT) ->
 		world.box(node,Vector3(0,2.62,-1.6),Vector3(5.9,0.23,2.0),Color("444b45"),true)
 		part(node,Vector3(-1.7,0.45,-1.6),Vector3(1.2,0.9,0.65),Color("544c3d"))
 		world.model(node,"res://assets/survival/Radio.fbx",Vector3(-1.7,0.9,-1.6),0.38)
+		world.PACK_ART.on_surface(node,"Compass_Open",0.19,Vector3(-2.12,0.901,-1.51),true)
+		world.PACK_ART.on_surface(node,"Battery_Small",0.115,Vector3(-1.29,0.901,-1.51))
 		world.model(node,"res://assets/survival/GasCan.fbx",Vector3(1.7,0,-1.5),0.48)
 	elif index==8:
 		cabin(node,Color("9a8875"))

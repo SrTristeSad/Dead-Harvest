@@ -1,5 +1,6 @@
 extends RefCounted
 ## Independent fuel-powered lighting. All values are fictional game balance.
+const PACK_ART=preload("res://game/survival_models.gd")
 const CARRY = preload("res://game/carry_slots.gd")
 const FUEL_SECONDS := 120.0
 const MAX_FUEL := 360.0
@@ -39,23 +40,24 @@ static func add_effect(parent: Node3D,tip_y: float) -> void:
 	effect.name="TorchFlame"
 	parent.add_child(effect)
 	effect.position.y=tip_y
-	for i in range(2):
-		var mesh:=CylinderMesh.new()
-		mesh.top_radius=0.0
-		mesh.bottom_radius=0.085 if i==0 else 0.042
-		mesh.height=0.24 if i==0 else 0.16
-		mesh.radial_segments=6
-		var material:=StandardMaterial3D.new()
-		material.albedo_color=Color("ef8a36") if i==0 else Color("ffe2a0")
-		material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.emission_enabled=true
-		material.emission=material.albedo_color
-		var part:=MeshInstance3D.new()
-		part.mesh=mesh
-		part.material_override=material
-		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		effect.add_child(part)
-		part.position.y=mesh.height*0.5
+	var flame:=PACK_ART.centered(effect,"WoodenTorch_Fire",0.36,Vector3.UP*0.12,"flame")
+	if flame==null:
+		var shape:=CylinderMesh.new()
+		shape.top_radius=0.0
+		shape.bottom_radius=0.085
+		shape.height=0.24
+		shape.radial_segments=6
+		flame=MeshInstance3D.new()
+		flame.mesh=shape
+		flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		effect.add_child(flame)
+		flame.position.y=shape.height*0.5
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=Color("ff983e")
+	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.emission_enabled=true
+	material.emission=material.albedo_color
+	flame.material_override=material
 	var light:=OmniLight3D.new()
 	light.name="TorchLight"
 	light.light_color=Color("ffad61")

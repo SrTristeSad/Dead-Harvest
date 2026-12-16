@@ -3,6 +3,14 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
+# Dead Harvest — Ferramentas e suprimentos em 3D
+
+Os machados usam os dois modelos do **Survival Pack de Quaternius**. As picaretas combinam um cabo do pacote com uma cabeça original do Dead Harvest, editável em [mining_pick_head.obj](assets/tools/mining_pick_head.obj). Madeira, pedra, ferro e aço têm acabamentos próprios. A prévia de fabricação, as duas mãos e os objetos largados compartilham as mesmas malhas.
+
+Para comparar os modelos, abra **B → Equipamentos** no Criativo. Coloque um machado e uma picareta nos dois primeiros atalhos e selecione um deles. Confira também as garrafas, a lata ao comer, a bancada e os utensílios junto à fogueira. Os utensílios são decorativos e acompanham a fogueira ao recarregar a partida.
+
+A integração está em [survival_models.gd](game/survival_models.gd). Depois da importação no Godot 4, execute `godot --headless --path . -s tests/survival_models_test.gd` para conferir os encaixes e a posição dos objetos.
+
 # Dead Harvest — Modo criativo e painel do carro
 
 No menu inicial, selecione **Sobrevivência** ou **Criativo** antes de criar ou continuar um mundo. Cada modo tem seu próprio salvamento, cópia de recuperação e salvamento automático. Os mundos antigos continuam em Sobrevivência. **F5** salva e **F10** salva e volta ao menu.

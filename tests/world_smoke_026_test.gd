@@ -896,6 +896,8 @@ func run() -> void:
 	check(not expected_corpses.is_empty(),"partially looted zombie corpse prepared")
 	world.player.restore_posture("crawl")
 	check(world.player.posture()=="crawl","crawl posture prepared for save")
+	var camp_at: Vector3=world.terrain.grounded(Vector3(3,0,4))
+	world.survival.add_camp(camp_at)
 	check(world.survival.save_world(false), "world save succeeds")
 	var saved: Dictionary = world.survival.read_save()
 	check(not saved.is_empty() and int(saved.get("version", 0)) == 21, "save can be read with current schema")
@@ -997,7 +999,16 @@ func run() -> void:
 	check(not world.survival.rest_active() and world.survival.furniture.active_bed==8 and world.survival.furniture.pieces[8].kind=="bed","bed respawn persists but rest sessions never resume offline")
 	var restored_torch: Dictionary=world.survival.furniture.pieces[7]
 	check(restored_torch.kind=="torch" and restored_torch.enabled and restored_torch.node.get_node("TorchFlame").visible and is_equal_approx(float(restored_torch.fuel_left),float(saved.furniture.pieces[7][6])),"lit torch and remaining fuel restored without offline consumption")
+	check(world.survival.camps.size()==1 and world.survival.camps[0].position.is_equal_approx(camp_at),"camp restored once")
+	if not world.survival.camps.is_empty():
+		var camp_art: Array=[]
+		for prop in world.survival.camps[0].get_children():
+			if prop.has_meta("source_model"): camp_art.append(str(prop.get_meta("source_model")).get_file())
+		camp_art.sort()
+		check(camp_art==["Matchbox.fbx","Pan_Small.fbx","Pot_Small.fbx"],"cooking props restored exactly once")
 	check(world.survival.furniture.pieces[0].kind == "bench", "bench restored")
+	var bench_head: Node=world.survival.furniture.pieces[0].node.get_node_or_null("HarvestTool/ToolHead")
+	check(is_instance_valid(bench_head) and bench_head.get_meta("source_model","")=="res://assets/survival/Axe.fbx","workbench retains the imported axe")
 	check(world.survival.furniture.pieces[0].turn==1 and is_equal_approx(world.survival.furniture.pieces[0].node.rotation.y,PI/2.0),"rotated bench restored")
 	check(world.survival.furniture.pieces[1].stock.ammo == 9 and world.survival.furniture.pieces[1].stock.steel == 2, "chest contents restored")
 	check(is_equal_approx(float(world.survival.furniture.pieces[2].smelt_left), float(saved.furniture.pieces[2][3])), "furnace remaining processing time restored")

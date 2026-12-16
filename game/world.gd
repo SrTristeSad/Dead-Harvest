@@ -3076,8 +3076,15 @@ func update_feedback(dt: float) -> void:
 
 const FIRST_PERSON_HANDS = preload("res://game/first_person_hands.gd")
 const HELD_RESOURCE = preload("res://game/held_resource.gd")
+const PACK_ART = preload("res://game/survival_models.gd")
 
-func make_held_tool(parent: Node3D,key: String,tier: int) -> Vector3:
+func make_held_tool(parent: Node3D,key: String,tier: int,left: bool=false) -> Vector3:
+	var imported:=PACK_ART.tool(parent,key.begins_with("axe_"),clampi(tier,0,3))
+	if is_instance_valid(imported):
+		imported.rotation_degrees=Vector3(-6,-150 if left else -30,14 if left else -14)
+		imported.position=Vector3(0,-0.025,0)
+		return imported.position
+	# Retain a lightweight fallback for an incomplete project import.
 	var tool:=Node3D.new()
 	parent.add_child(tool)
 	tool.rotation_degrees=Vector3(8,0,-28)
@@ -3146,7 +3153,7 @@ func update_support_hand(dt: float) -> void:
 			rig.add_child(prop)
 			prop.configure(str(descriptor.resource))
 		else:
-			grip=make_held_tool(rig,str(descriptor.kind),int(descriptor.tier))
+			grip=make_held_tool(rig,str(descriptor.kind),int(descriptor.tier),true)
 		var hands:=FIRST_PERSON_HANDS.new()
 		rig.add_child(hands)
 		hands.configure_support(grip)
@@ -4468,11 +4475,12 @@ func refresh_loose_drop(crate: Node3D) -> void:
 	if has_equipment:
 		match str(item.kind):
 			"axe","pick":
-				var pivot := Node3D.new()
-				art.add_child(pivot)
-				pivot.position.y=0.13
-				pivot.rotation.x=PI/2.0
-				make_held_tool(pivot,str(item.kind)+"_0",int(item.tier))
+				if not PACK_ART.flat_tool(art,item.kind=="axe",int(item.tier),Vector3.UP*0.012,0.54):
+					var pivot := Node3D.new()
+					art.add_child(pivot)
+					pivot.position.y=0.04
+					pivot.rotation.x=PI/2.0
+					make_held_tool(pivot,str(item.kind)+"_0",int(item.tier))
 			"armor":
 				var vest := VEST_MODEL.new()
 				vest.name="VestDisplay"
@@ -4501,6 +4509,8 @@ func refresh_loose_drop(crate: Node3D) -> void:
 		art.add_child(prop)
 		prop.configure(str(kind))
 		prop.position=Vector3((-0.25+displayed*0.5) if has_equipment or payload.size()>1 else 0.0,0.12,0.24 if has_equipment else 0.0)
+		if PACK_ART.HELD.has(kind) or RULES.TOOL_PARTS.PARTS.has(kind) or kind in ["medkit","bandage"]:
+			PACK_ART.rest_on_floor(prop)
 		displayed+=1
 
 func spawn_loot_crate(at: Vector3, items: Dictionary, expiry: float, supply: bool=false,cache_kind: String="",fixture: StaticBody3D=null) -> Node3D:

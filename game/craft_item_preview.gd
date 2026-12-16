@@ -78,9 +78,10 @@ func show_recipe(world,item: Dictionary,pack: Dictionary) -> void:
 		var recipe: Dictionary=RULES.GEAR.get(gear,{})
 		if recipe.has("kind"):
 			var tier: int=int(recipe.get("grade",0))
-			world.make_held_tool(art,str(recipe.kind)+"_"+str(tier),tier)
-			center.y=0.15
-			extent=0.66
+			var preview:=HELD_RESOURCE.PACK_ART.tool(art,recipe.kind=="axe",tier)
+			if not is_instance_valid(preview): world.make_held_tool(art,str(recipe.kind)+"_"+str(tier),tier)
+			center.y=0.12
+			extent=0.57
 		else:
 			if gear in ["pistol","rifle","heavy"]:
 				var model: Node3D=world.make_weapon_art(art,gear,Vector3.ZERO)

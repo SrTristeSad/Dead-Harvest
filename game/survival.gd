@@ -371,6 +371,10 @@ func add_camp(at: Vector3) -> void:
 	world.add_child(node)
 	node.position=at
 	world.model(node,ASSETS+"Bonfire_Fire.fbx",Vector3.ZERO,0.65)
+	# Keep the cooking props inside the camp footprint, including on reload.
+	for prop in [["Pot_Small",0.32,Vector3(-0.44,0,0.22)],["Pan_Small",0.39,Vector3(-0.445,0,-0.22)],["Matchbox",0.12,Vector3(-0.32,0,0.43)]]:
+		var offset: Vector3=world.terrain.grounded(at+prop[2])-at
+		world.PACK_ART.on_surface(node,prop[0],prop[1],offset,prop[0]=="Matchbox")
 	var light := OmniLight3D.new()
 	light.light_color=Color("ff9b48")
 	light.light_energy=1.2

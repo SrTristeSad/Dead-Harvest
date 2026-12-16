@@ -4,7 +4,9 @@ const CELL := 4.0
 const HEIGHT := 2.8
 const LIMIT := 29
 const MAX_LEVEL := 2
-const LEVEL_STRIDE := 56
+const LEVEL_STRIDE := 64
+const TRIANGLE := 14
+const DIAGONAL := 15
 const STAIRS := 13
 const WINDOW := 11
 const PITCHED_ROOF := 12
@@ -25,9 +27,9 @@ const MAINTENANCE_REACH := 4.5
 const EDIT_COST := 2
 const HP_PER_WOOD := 25
 
-const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada"]
-const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12, 10]
-const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160, 140]
+const NAMES := ["Parede", "Entrada", "Piso", "Teto", "Rampa", "Cerca", "Portao", "Cerca reforcada", "Cerca eletrica", "Parede com porta", "Porta reforçada", "Parede com janela", "Telhado duas águas","Escada","Base triangular","Parede diagonal"]
+const COSTS := [8, 10, 6, 8, 10, 4, 12, 10, 10, 14, 18, 10, 12, 10, 4, 12]
+const HEALTH := [150, 120, 100, 120, 120, 85, 180, 240, 200, 150, 340, 140, 160, 140, 75, 180]
 
 static func is_door(kind: int) -> bool:
 	return kind in [DOOR, REINFORCED_DOOR]
@@ -56,7 +58,7 @@ static func edited_health(old_kind: int, new_kind: int, hp: int, material: int=0
 	return clampi(floori(float(hp)*max_health(new_kind,material)/max_health(old_kind,material)),1,max_health(new_kind,material))
 
 static func valid(cell: Vector2i, kind: int, turn: int, level: int=0) -> bool:
-	return level>=0 and level<=MAX_LEVEL and (kind<5 or kind==STAIRS or is_wall(kind) or is_roof(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
+	return level>=0 and level<=MAX_LEVEL and (kind<5 or kind in [STAIRS,TRIANGLE,DIAGONAL] or is_wall(kind) or is_roof(kind) or level==0) and absi(cell.x)<=LIMIT and absi(cell.y)<=LIMIT and kind>=0 and kind<NAMES.size() and turn>=0 and turn<4
 
 static func encode(cell: Vector2i) -> int:
 	return (cell.x+LIMIT)*(LIMIT*2+1)+cell.y+LIMIT
@@ -83,8 +85,25 @@ static func key(cell: Vector2i, kind: int, turn: int, level: int=0) -> String:
 	if is_edge(kind):
 		var e := edge(cell,turn)
 		return "edge:%d:%d:%d" % [e.x,e.y,level]
-	if kind==2 or is_roof(kind): return "slab:%d:%d:%d" % [cell.x,cell.y,level+(1 if is_roof(kind) else 0)]
+	if kind==DIAGONAL: return "diagonal:%d:%d:%d" % [cell.x,cell.y,level]
+	if is_floor(kind) or is_roof(kind): return "slab:%d:%d:%d" % [cell.x,cell.y,level+(1 if is_roof(kind) else 0)]
 	return "ramp:%d:%d:%d" % [cell.x,cell.y,level]
+
+static func is_floor(kind: int) -> bool:
+	return kind in [2,TRIANGLE]
+
+# The right angle is in the north-west corner at turn zero. The two
+# full-length edges connect to ordinary four-metre walls.
+static func solid_edge(turn: int,side: int) -> bool:
+	return posmod(side-turn,4)<2
+
+static func triangle_distance(offset: Vector3,turn: int) -> float:
+	var local:=offset.rotated(Vector3.UP,-turn*PI/2)
+	return (local.x+local.z)/sqrt(2.0)
+
+static func triangle_vertices() -> PackedVector3Array:
+	var h:=CELL*0.5-0.01
+	return PackedVector3Array([Vector3(-h,0,-h),Vector3(h,0,-h),Vector3(-h,0,h)])
 
 static func is_wall(kind: int) -> bool:
 	return kind in [0,1,WINDOW] or is_door(kind)
@@ -96,6 +115,7 @@ static func door_transform(angle: float) -> Transform3D:
 static func parts(kind: int) -> Array:
 	# [local center, box dimensions, slope angle]. One solid box per structural part.
 	match kind:
+		DIAGONAL: return [[Vector3(0,1.4,0),Vector3(CELL*sqrt(2.0)-0.28,2.8,0.22),0.0]]
 		0: return [[Vector3(0,1.4,0),Vector3(3.78,2.8,0.22),0.0]]
 		1, DOOR, REINFORCED_DOOR: return [[Vector3(-1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(1.37,1.4,0),Vector3(1.04,2.8,0.22),0.0],[Vector3(0,2.56,0),Vector3(1.70,0.48,0.22),0.0]]
 		WINDOW: return [[Vector3(0,0.48,0),Vector3(3.78,0.96,0.22),0.0],[Vector3(0,2.53,0),Vector3(3.78,0.54,0.22),0.0],[Vector3(-1.36,1.61,0),Vector3(1.06,1.30,0.22),0.0],[Vector3(1.36,1.61,0),Vector3(1.06,1.30,0.22),0.0]]
@@ -150,7 +170,7 @@ static func aim_cell(origin: Vector3, forward: Vector3, level: int=0) -> Vector2
 # Preserve legacy piece IDs and costs. Alternative materials apply to house
 # pieces only; special defensive fences and reinforced gates keep their recipes.
 static func supports_material(kind: int) -> bool:
-	return kind in [0,1,2,3,4,DOOR,WINDOW,PITCHED_ROOF,STAIRS]
+	return kind in [0,1,2,3,4,DOOR,WINDOW,PITCHED_ROOF,STAIRS,TRIANGLE,DIAGONAL]
 
 static func normalize_material(kind: int,material: int) -> int:
 	return clampi(material,0,2) if supports_material(kind) else 0
@@ -182,13 +202,13 @@ static func is_edge(kind: int) -> bool:
 	return is_wall(kind) or kind in [5,6,7,8]
 
 # Two joined slopes. Their collision meets at the ridge and at the eaves.
-# Keep the 4 m module and a small overlapping eave to avoid rain seams.
+# Exact module length prevents coplanar overlap at ridge extensions.
 static func pitched_parts() -> Array:
 	var angle: float=atan2(ROOF_RISE,ROOF_RUN)
-	var slope: float=Vector2(ROOF_RUN,ROOF_RISE).length()+0.06
+	var slope: float=Vector2(ROOF_RUN,ROOF_RISE).length()
 	var parts_list: Array=[]
 	for side in [-1.0,1.0]:
-		parts_list.append([Vector3(0,HEIGHT+ROOF_RISE*0.5,side*ROOF_RUN*0.5),Vector3(CELL+0.04,ROOF_THICKNESS,slope),side*angle])
+		parts_list.append([Vector3(0,HEIGHT+ROOF_RISE*0.5,side*ROOF_RUN*0.5),Vector3(CELL,ROOF_THICKNESS,slope),side*angle])
 	return parts_list
 
 # A triangular prism at each gable end. Local positions are shared by the
@@ -224,6 +244,7 @@ static func material_health(kind: int,old_material: int,new_material: int,hp: in
 
 static func display_name(kind: int,level: int) -> String:
 	if kind==2 and level==0: return "Fundação"
+	if kind==TRIANGLE and level>0: return "Piso triangular"
 	return NAMES[kind]
 
 # Costs are still denominated in raw wood. Use already prepared boards first.

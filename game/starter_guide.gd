@@ -97,12 +97,15 @@ static func shelter_progress(records: Array) -> Dictionary:
 			edges[BUILD.key(cell,kind,turn,level)]=true
 			cells[cell]=true
 			cells[cell+directions[turn]]=true
-		elif (BUILD.is_roof(kind) and level==0) or (kind==2 and level==1):
+		elif level==0 and kind==BUILD.DIAGONAL:
+			edges[BUILD.key(cell,kind,turn)]=true
+			cells[cell]=true
+		elif (BUILD.is_roof(kind) and level==0) or (BUILD.is_floor(kind) and level==1):
 			roofs[cell]=true
 			cells[cell]=true
 	var best: Dictionary={"walls":0,"roof":false,"done":false,"wood":2*BUILD.COSTS[0]+BUILD.COSTS[3]}
 	for cell in cells:
-		var walls: int=0
+		var walls: int=1 if edges.has(BUILD.key(cell,BUILD.DIAGONAL,0)) else 0
 		for turn in range(4):
 			if edges.has(BUILD.key(cell,0,turn,0)): walls+=1
 		walls=mini(walls,2)

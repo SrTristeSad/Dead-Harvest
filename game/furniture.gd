@@ -298,7 +298,7 @@ func placement_candidate(hit: Dictionary) -> Vector3:
 	var w=survival.world
 	var body: CollisionObject3D=hit.collider
 	if not is_instance_valid(body): return Vector3.INF
-	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3]
+	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3,w.BUILD.TRIANGLE]
 	if not floor and body.name!="NaturalTerrain": return Vector3.INF
 	var at: Vector3=hit.position
 	at.x=snappedf(at.x,0.10)
@@ -315,7 +315,7 @@ func placement(hit: Dictionary, kind: String,turn: int=0) -> Vector3:
 	if at==Vector3.INF: return at
 	var w=survival.world
 	var body: CollisionObject3D=hit.collider
-	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3]
+	var floor: bool=body in w.build_pieces and int(body.get("kind")) in [2,3,w.BUILD.TRIANGLE]
 	var size: Vector3=piece_size(kind)
 	var area: Rect2=footprint(at,size,turn)
 	var center := Vector2(at.x,at.z)
@@ -330,6 +330,10 @@ func placement(hit: Dictionary, kind: String,turn: int=0) -> Vector3:
 		# on the supporting slab; exact aim within it is no longer center-only.
 		var support := Rect2(Vector2(body.global_position.x,body.global_position.z)-Vector2(1.99,1.99),Vector2(3.98,3.98))
 		if not support.encloses(area): return Vector3.INF
+		if body.kind==w.BUILD.TRIANGLE:
+			for x in [area.position.x,area.end.x]:
+				for z in [area.position.y,area.end.y]:
+					if w.BUILD.triangle_distance(Vector3(x,0,z)-body.global_position,body.turn)>0: return Vector3.INF
 	# Farms and other small outdoor objects may lack a physical collider.
 	if not floor or at.y<0.3:
 		for plot in survival.plots:

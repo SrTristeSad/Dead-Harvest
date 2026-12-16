@@ -380,7 +380,7 @@ func _physics_process(dt: float) -> void:
 		entities.append([c.get_instance_id(),"car",c.global_position,c.rotation.y,c.get_meta("car_index",i),c.get_meta("driver",""),c.get_meta("wheel_spin",0.0),c.get_meta("steering",0.0),c.get_meta("speed",0.0)])
 	for piece in world.build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
-			entities.append([piece.get_instance_id(),"piece",piece.cell,piece.kind,piece.turn,piece.builder_id,piece.hp,piece.level,piece.gate_open])
+			entities.append([piece.get_instance_id(),"piece",piece.cell,piece.kind,piece.turn,piece.builder_id,piece.hp,piece.level,piece.gate_open,piece.base_y])
 	for crate in world.loot_crates:
 		if is_instance_valid(crate) and not crate.is_queued_for_deletion():
 			entities.append([crate.get_instance_id(),"loot",crate.global_position,crate.get_meta("loot"),crate.get_meta("expiry"),crate.get_meta("supply")])
@@ -461,7 +461,7 @@ func sync_entities(entities: Array) -> void:
 					n=world.deposits.back()
 				"car": n=world.spawn_car(e[2],e[4])
 				"loot": n=world.spawn_loot_crate(e[2],e[3],e[4],e[5])
-				"piece": n=world.spawn_build_piece(e[2],e[3],e[4],client_id(str(e[5])),int(e[7]) if e.size()>7 else 0)
+				"piece": n=world.spawn_build_piece(e[2],e[3],e[4],client_id(str(e[5])),int(e[7]) if e.size()>7 else 0,0,float(e[9]) if e.size()>9 else 0.0)
 			if not is_instance_valid(n): continue
 			replicas[id]=n
 		if e[1]=="mob": queue_pose(n,e[2],e[3])

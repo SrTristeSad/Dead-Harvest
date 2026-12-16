@@ -2,12 +2,16 @@ extends Control
 ## House palette. Geometry and hit testing use the same angle and radius.
 const BUILD=preload("res://game/build_layout.gd")
 const UI=preload("res://game/ui_identity.gd")
-const KINDS:=[2,0,BUILD.DOOR,BUILD.WINDOW,1,BUILD.STAIRS,4,3,BUILD.PITCHED_ROOF]
-const NAMES:=["Fundação","Parede","Porta","Janela","Entrada","Escada","Rampa","Teto","Telhado"]
-const STEP:=TAU/9.0
+const KINDS:=[2,0,BUILD.DOOR,BUILD.WINDOW,1,BUILD.STAIRS,4,3,BUILD.PITCHED_ROOF,BUILD.TRIANGLE,BUILD.DIAGONAL]
+const NAMES:=["Fundação","Parede","Porta","Janela","Entrada","Escada","Rampa","Teto","Telhado","Triângulo","Diagonal"]
+const STEP:=TAU/11.0
 const INNER:=102.0
 const OUTER:=252.0
 var menu
+func piece_label(index: int) -> String:
+	if menu.floor_level>0 and KINDS[index]==2: return "Piso"
+	return NAMES[index]
+
 var hover:=-1
 var material_hover:=-1
 
@@ -92,6 +96,8 @@ func icon(at: Vector2,kind: int,ink: Color) -> void:
 			lines=[[0,-12,23,-2],[23,-2,0,8],[0,8,-23,-2],[-23,-2,0,-12],[-23,-2,-23,4],[-23,4,0,14],[0,14,23,4],[23,4,23,-2],[0,8,0,14]]
 			if kind==3: lines.append_array([[-21,4,-21,14],[21,4,21,14]])
 			else: lines.append_array([[-12,-7,11,3],[-11,3,12,-7]])
+		BUILD.TRIANGLE: lines=[[-21,-10,21,-10],[21,-10,-21,14],[-21,14,-21,-10],[-15,-10,-15,-4],[-15,-4,-21,-4]]
+		BUILD.DIAGONAL: lines=[[-19,17,-19,-4],[-19,-4,19,-17],[19,-17,19,4],[19,4,-19,17],[-19,6,19,-7]]
 		BUILD.STAIRS:
 			for j in 4:
 				var x:=j*10-20
@@ -121,7 +127,7 @@ func _draw() -> void:
 		var ink:=UI.INK if active else UI.TEXT
 		var at:=point_for(i)
 		icon(at-Vector2(0,11),kind,ink if active else UI.ACCENT)
-		caption(at+Vector2(0,22),"Piso" if i==0 and menu.floor_level>0 else NAMES[i],16,ink)
+		caption(at+Vector2(0,22),piece_label(i),15,ink)
 	draw_circle(c,INNER-3,UI.INK,true,-1,true)
 	if hover>=0:
 		var kind: int=KINDS[hover]
@@ -129,7 +135,7 @@ func _draw() -> void:
 		var free: bool=menu.world.creative_mode
 		var ok: bool=free or BUILD.affords(bill,pack)
 		caption(c+Vector2(0,-42),BUILD.MATERIAL_NAMES[menu.material].to_upper(),13,UI.ACCENT)
-		caption(c+Vector2(0,-13),"Piso" if kind==2 and menu.floor_level>0 else NAMES[hover],17,UI.TEXT)
+		caption(c+Vector2(0,-13),piece_label(hover),17,UI.TEXT)
 		var price: String="Livre" if free else BUILD.resource_text(bill)
 		caption(c+Vector2(0,14),price,12 if price.length()>22 else 14,UI.MUTED)
 		caption(c+Vector2(0,43),"Selecionar" if ok else "Falta material",14,Color("87dfb2") if ok else Color("ffa28b"))

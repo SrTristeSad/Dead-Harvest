@@ -26,6 +26,10 @@ static func preview(base,material: int) -> void:
 		base.add_child(ghost)
 		ghost.add_to_group("cottage_preview")
 
+static func roof_direction(world,cell: Vector2i,turn: int) -> int:
+	var site: Dictionary=world.SITE.profile(world,cell,2,turn,0,"local",true)
+	return world.SITE.roof_turn(world,cell,0,site.base,posmod(turn+1,4))
+
 static func error(world,cell: Vector2i,turn: int,material: int) -> String:
 	if world.client_mode or not world.rules.survival_mode: return "Construção indisponível"
 	var owned:=0
@@ -47,9 +51,11 @@ static func build(world,cell: Vector2i,turn: int,material: int) -> String:
 	var debit:=BUILD.payment(cost(material),world.rules.living("local"))
 	for key in debit: debit[key]=-int(debit[key])
 	if not world.creative_mode and not world.RULES.CARRY.try_change(world.rules.living("local"),debit): return "Faltam materiais"
+	var ridge:=roof_direction(world,cell,turn)
 	for entry in PARTS:
-		world.spawn_build_piece(cell,entry[0],posmod(turn+entry[1],4),"local",0,material)
-	world.structure_sound("place",BUILD.center(cell))
+		var orientation:=ridge if entry[0]==BUILD.PITCHED_ROOF else posmod(turn+entry[1],4)
+		world.spawn_build_piece(cell,entry[0],orientation,"local",0,material)
+	world.structure_sound("place",world.piece_at(BUILD.key(cell,2,0)).position)
 	world.navigation_dirty=true
 	world.player.build_mode=false
 	world.player.cottage_plan=false

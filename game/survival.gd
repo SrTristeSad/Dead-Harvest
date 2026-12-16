@@ -747,7 +747,7 @@ func tick(dt: float) -> void:
 			var target: Node3D
 			var best := 35.0
 			for piece in world.build_pieces:
-				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4] or ((piece.kind==6 or world.BUILD.is_door(piece.kind)) and piece.gate_open and not piece.door_moving): continue
+				if not is_instance_valid(piece) or piece.is_queued_for_deletion() or piece.level>0 or piece.kind in [1,2,3,4,world.BUILD.TRIANGLE] or ((piece.kind==6 or world.BUILD.is_door(piece.kind)) and piece.gate_open and not piece.door_moving): continue
 				var distance: float=piece.position.distance_to(world.player.position)
 				if distance<best:
 					best=distance
@@ -884,7 +884,7 @@ func restore(record: Dictionary) -> void:
 		extra_crops[kind]=int(record.get("extra_crops",{}).get(kind,0))
 	for item in record.get("traps",[]): add_trap(item[0],bool(item[1]))
 	for item in record.pieces:
-		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]),int(item[8]) if item.size()>8 else 0)
+		var piece = world.spawn_build_piece(item[0],int(item[1]),int(item[2]),"local",int(item[3]),int(item[8]) if item.size()>8 else 0,float(item[9]) if item.size()>9 else 0.0)
 		if is_instance_valid(piece):
 			piece.set_health(int(item[4]))
 			if item.size()>5:

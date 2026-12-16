@@ -221,7 +221,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					build_mode=not build_mode
 					preview_tap=false
 					build_turn=posmod(roundi(rotation.y/(PI/2.0)),4)
-					build_level=clampi(floori(global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
+					build_level=world.SITE.floor_at(world,global_position)
 			KEY_V:
 				if build_mode:
 					cottage_plan=false
@@ -716,7 +716,7 @@ func step_onto_building(motion: Vector3) -> bool:
 	var hit:=KinematicCollision3D.new()
 	if not test_move(global_transform,motion,hit): return false
 	var piece=hit.get_collider()
-	if piece not in world.build_pieces or piece.kind not in [2,3,4,BUILD.STAIRS]: return false
+	if piece not in world.build_pieces or piece.kind not in [2,3,4,BUILD.STAIRS,BUILD.TRIANGLE]: return false
 	if hit.get_normal().y>0.82: return false
 	var up:=Vector3.UP*0.29
 	var raised:=global_transform

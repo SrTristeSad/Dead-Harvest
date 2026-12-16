@@ -122,7 +122,7 @@ func setup(w) -> void:
 	cabin.pressed.connect(choose_cottage)
 	construction.add_child(cabin)
 	auto_snap=CheckButton.new()
-	auto_snap.text="Encaixe automático nas bordas do piso"
+	auto_snap.text="Encaixe automático de pisos, paredes e telhados"
 	auto_snap.button_pressed=true
 	construction.add_child(auto_snap)
 	var tip := Label.new()
@@ -162,7 +162,7 @@ func open() -> void:
 	opened=true
 	last_selection=p.build_kind
 	material=clampi(p.build_material,0,2)
-	floor_level=p.build_level if p.build_mode else clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
+	floor_level=p.build_level if p.build_mode else world.SITE.floor_at(world,p.global_position)
 	auto_snap.set_pressed_no_signal(p.build_auto_snap)
 	p.preview_tap=false
 	world.hide_build_preview()

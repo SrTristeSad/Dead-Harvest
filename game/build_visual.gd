@@ -19,7 +19,7 @@ static func boards(kind: int, center: Vector3, size: Vector3, material: int=0) -
 	if material==2: return metal_panels(kind,size)
 	var result: Array=[]
 	if kind in [2,3,4]: return timber_deck(kind,size)
-	if BUILD.is_wall(kind): return timber_siding(size)
+	if BUILD.is_wall(kind) or kind==BUILD.DIAGONAL: return timber_siding(size)
 	if kind==6 and not is_zero_approx(center.x):
 		# Gate posts are continuous columns, not floating horizontal boards.
 		return [[Vector3.ZERO,size,TRIM]]

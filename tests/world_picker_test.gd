@@ -103,6 +103,28 @@ func run() -> void:
 	await settle()
 	check(w.settings_open() and w.settings_menu.menu_button.is_visible_in_tree(),"menu option")
 	w.settings_menu.close()
+	# Build on two naturally generated slopes, then load the named slot.
+	var start: Vector3=w.player.position
+	var sites: Array=[]
+	for x in range(-24,25):
+		if sites.size()==2: break
+		for z in range(-24,25):
+			var cell:=Vector2i(x,z)
+			var at: Vector3=w.BUILD.center(cell)
+			var limits: Vector2=w.SITE.terrain_range(w.terrain,cell)
+			if limits.y<0.5 or limits.y-limits.x<0.2 or limits.y-limits.x>1.4: continue
+			w.player.position=at+Vector3(0,limits.y+0.9,-5)
+			if sites.is_empty():
+				if not w.COTTAGE.error(w,cell,0,1).is_empty(): continue
+				check(w.COTTAGE.build(w,cell,0,1).contains("construída"),"real hillside cottage")
+			else:
+				if not w.build_error(w.player,"local",cell,w.BUILD.TRIANGLE,2,0,2).is_empty(): continue
+				check(w.try_build_piece(w.player,"local",cell,w.BUILD.TRIANGLE,2,0,2).contains("construída"),"real hillside triangular foundation")
+			var placed=w.piece_at(w.BUILD.key(cell,2,0))
+			sites.append([cell,placed.kind,placed.turn,placed.material_kind,placed.base_y,placed.footing_depth])
+			if sites.size()==2: break
+	check(sites.size()==2,"two suitable natural slopes")
+	w.player.position=start
 	w.VEHICLE_CONTACT.take_hit(w,w.cars[0],100)
 	w.cars[1].set_meta("fuel",0.0)
 	w.VEHICLE_CONTACT.take_hit(w,w.cars[1],100)
@@ -131,6 +153,13 @@ func run() -> void:
 	check(w.started and w.slot_id==first and w.rules.living("local").copper==32,"selected world restored")
 	check(w.cars[0].get_meta("burned",false) and w.cars[0].get_meta("integrity")==0,"burned wreck persisted")
 	check(not w.cars[1].get_meta("burned",false) and w.cars[1].get_meta("integrity")==0,"dry vehicle persisted")
+	for site in sites:
+		var slab=w.piece_at(w.BUILD.key(site[0],2,0))
+		check(is_instance_valid(slab) and slab.kind==site[1] and slab.turn==site[2] and slab.material_kind==site[3],"restored footing shape and material")
+		check(is_instance_valid(slab) and is_equal_approx(slab.base_y,site[4]) and is_equal_approx(slab.footing_depth,site[5]),"restored slope elevation and depth")
+		if site[1]==2:
+			var roof=w.piece_at(w.BUILD.key(site[0],w.BUILD.PITCHED_ROOF,0))
+			check(is_instance_valid(roof) and is_equal_approx(roof.position.y,site[4]),"cottage roof remains at its original height")
 	var dry=w.cars[1]
 	var work=w.survival.furniture
 	w.player.set_physics_process(false)

@@ -804,9 +804,10 @@ func update_view() -> void:
 	buttons.eat.disabled=not v.can_eat
 	buttons.pick.disabled=not v.can_equip
 	buttons.gun.disabled=not v.can_equip or not v.owned
+	var floor_level: int=world.SITE.floor_at(world,p.global_position)
 	for i in range(piece_buttons.size()):
 		piece_buttons[i].disabled=not v.can_equip
-		piece_buttons[i].text="%s\n%s" % [BUILD.display_name(i,clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)),"Livre" if world.creative_mode else BUILD_PLACEMENT.material_text(i,own,BUILD.normalize_material(i,world.player.build_material))]
+		piece_buttons[i].text="%s\n%s" % [BUILD.display_name(i,floor_level),"Livre" if world.creative_mode else BUILD_PLACEMENT.material_text(i,own,BUILD.normalize_material(i,world.player.build_material))]
 		var enough: bool=world.creative_mode or BUILD.affords(BUILD.payment(BUILD_PLACEMENT.costs(i,BUILD.normalize_material(i,world.player.build_material)),own),own)
 		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else (Color.WHITE if enough else Color("d7a29a"))
 	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B: construção • U: mapa • Z: rastejar/levantar • Armas e munição: bancada."
@@ -887,5 +888,5 @@ func select_piece(kind: int) -> void:
 	p.build_material=BUILD.normalize_material(kind,p.build_material)
 	p.build_auto_snap=true
 	p.build_turn=posmod(roundi(p.rotation.y/(PI/2.0)),4)
-	p.build_level=clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)
+	p.build_level=world.SITE.floor_at(world,p.global_position)
 	close()

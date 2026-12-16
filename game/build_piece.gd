@@ -10,6 +10,9 @@ var cell := Vector2i.ZERO
 var kind := 0
 var turn := 0
 var level := 0
+var base_y:=0.0
+var footing_depth:=0.0
+var gable_ends: Dictionary={}
 var material_kind: int=0
 var palette: Array[Color]=[]
 var builder_id := ""
@@ -48,7 +51,7 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 	preview=ghost
 	hp=LAYOUT.max_health(kind,material_kind)
 	position=LAYOUT.location(cell,kind,turn,level)
-	rotation.y=turn*PI/2.0
+	rotation.y=turn*PI/2.0+(PI/4 if kind==LAYOUT.DIAGONAL else 0.0)
 	collision_layer=0 if ghost else 1
 	collision_mask=0
 	timber_material=StandardMaterial3D.new()
@@ -109,6 +112,12 @@ func configure(c: Vector2i, k: int, r: int, id: String, ghost: bool=false, floor
 		if not ghost and WEAR.supports(kind):
 			wear_sources.append({"parent":pivot,"center":p[0],"size":size,"material":material_kind,"leaf":false})
 
+	if kind==LAYOUT.TRIANGLE:
+		triangle_prism(0.0,0.18,timber_material)
+		var rim:=Node3D.new()
+		add_child(rim)
+		rim.rotation.y=PI/4
+		board(rim,Vector3(0,0.085,0),Vector3(5.55,0.17,0.045),trim_material)
 	if kind==LAYOUT.STAIRS:
 		make_steps()
 	if kind==LAYOUT.PITCHED_ROOF:
@@ -133,6 +142,7 @@ func make_gables() -> void:
 	for side in [-1.0,1.0]:
 		var points: PackedVector3Array=LAYOUT.gable_points(side)
 		var art := MeshInstance3D.new()
+		gable_ends[int(side)]=[art]
 		art.mesh=VISUAL.gable_mesh(points)
 		art.material_override=ghost_material if preview else wood_variants[1]
 		add_child(art)
@@ -141,6 +151,7 @@ func make_gables() -> void:
 		else:
 			var col := CollisionShape3D.new()
 			var hull := ConvexPolygonShape3D.new()
+			gable_ends[int(side)].append(col)
 			hull.points=points
 			col.shape=hull
 			add_child(col)
@@ -239,9 +250,10 @@ func save_record() -> Array:
 	if locked:
 		if entry.size()==6: entry.append([])
 		entry.append(true)
-	if material_kind>0:
+	if material_kind>0 or base_y!=0.0:
 		while entry.size()<8: entry.append([] if entry.size()==6 else false)
 		entry.append(material_kind)
+	if base_y!=0.0: entry.append(base_y)
 	return entry
 
 # Legacy saves have no lock field. Reject inconsistent open/locked records.
@@ -381,7 +393,13 @@ func hit(amount: int, _attacker: String="") -> void:
 func nav_rects() -> Array:
 	if level>0: return [] # Ground navigation does not project upper floors onto terrain.
 	if kind in [4,LAYOUT.STAIRS]: return [LAYOUT.footprint(cell,kind,turn)]
-	if (kind>1 and kind<5) or LAYOUT.is_roof(kind): return []
+	if kind==LAYOUT.DIAGONAL:
+		var blocks: Array=[]
+		for i in 14:
+			var at:=to_global(Vector3((i-6.5)*0.38,0,0))
+			blocks.append(Rect2(Vector2(at.x,at.z)-Vector2.ONE*0.2,Vector2.ONE*0.4))
+		return blocks
+	if kind==LAYOUT.TRIANGLE or (kind>1 and kind<5) or LAYOUT.is_roof(kind): return []
 	var result: Array=[]
 	for p in LAYOUT.parts(kind):
 		if kind==6 and gate_open and is_zero_approx(p[0].x): continue
@@ -408,3 +426,64 @@ func nav_rects() -> Array:
 			first=false
 		result.append(envelope)
 	return result
+
+# The same six corners define the visible prism and the convex collider.
+func triangle_prism(bottom: float,top: float,mat: StandardMaterial3D) -> void:
+	var vertices:=PackedVector3Array()
+	for y in [bottom,top]:
+		for corner in LAYOUT.triangle_vertices():
+			vertices.append(corner+Vector3.UP*y)
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for face in [[0,2,1],[3,4,5],[0,1,4,0,4,3],[1,2,5,1,5,4],[2,0,3,2,3,5]]:
+		for index in face:
+			var v:=vertices[index]
+			var uv:=Vector2(v.x,v.z) if face.size()==3 else Vector2(v.distance_to(Vector3(vertices[face[0]].x,v.y,vertices[face[0]].z)),v.y)
+			st.set_uv(uv/Vector2(1.2,0.42))
+			st.add_vertex(v)
+	st.generate_normals()
+	var art:=MeshInstance3D.new()
+	art.mesh=st.commit()
+	art.material_override=ghost_material if preview else mat
+	add_child(art)
+	if preview:
+		art.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
+	var shape:=ConvexPolygonShape3D.new()
+	shape.points=vertices
+	var col:=CollisionShape3D.new()
+	col.shape=shape
+	add_child(col)
+
+func set_site(elevation: float,depth: float) -> void:
+	base_y=elevation
+	position.y=base_y+level*LAYOUT.HEIGHT
+	if level!=0 or not LAYOUT.is_floor(kind): return
+	footing_depth=depth
+	if depth<0.005: return
+	var drop:=depth+0.04
+	if kind==LAYOUT.TRIANGLE:
+		triangle_prism(-drop,0.0,trim_material)
+	else:
+		var dims:=Vector3(3.94,drop,3.94)
+		var at:=Vector3.DOWN*drop*0.5
+		board(self,at,dims,trim_material)
+		if not preview:
+			var box:=BoxShape3D.new()
+			box.size=dims
+			var col:=CollisionShape3D.new()
+			col.shape=box
+			col.position=at
+			add_child(col)
+		for x in [-1.87,1.87]:
+			for z in [-1.87,1.87]:
+				board(self,Vector3(x,-drop*0.5,z),Vector3(0.232,drop,0.232),timber_material)
+
+func refresh_gables(host) -> void:
+	for side in gable_ends:
+		var direction:=posmod(turn+(3 if side==1 else 1),4)
+		var neighbor:=LAYOUT.edge(cell,direction)-cell
+		var roof=host.piece_at(LAYOUT.key(neighbor,LAYOUT.PITCHED_ROOF,0,level))
+		var joined: bool=is_instance_valid(roof) and roof.kind==LAYOUT.PITCHED_ROOF and roof.turn%2==turn%2 and absf(roof.base_y-base_y)<0.005
+		gable_ends[side][0].visible=not joined
+		if not preview: gable_ends[side][1].disabled=joined

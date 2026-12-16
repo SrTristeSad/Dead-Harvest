@@ -5,7 +5,13 @@
 
 # Dead Harvest — Construção modular
 
-**Comece pelo B.** Escolha uma fundação em terreno plano e confirme com o botão esquerdo. Mire na borda para estender o piso. Com uma parede selecionada, a mira escolhe a lateral da fundação. Mire na ponta de uma parede para virar o canto. Para ampliar um cômodo, selecione a fundação e mire na base da parede que separa os dois espaços.
+**Comece pelo B.** Escolha uma fundação em terreno seco e confirme com o botão esquerdo. Mire na borda para estender o piso. Com uma parede selecionada, a mira escolhe a lateral da fundação. Mire na ponta de uma parede para virar o canto. Para ampliar um cômodo, selecione a fundação e mire na base da parede que separa os dois espaços.
+
+**Casas na encosta.** Comece pela parte mais alta. A fundação cobre o desnível até o solo e as vizinhas mantêm a mesma altura. O limite é de 1,60 m entre a base do piso e o ponto mais baixo de cada peça. Se a prévia ficar vermelha, ajuste o local antes de construir. Para entrar a pé, deixe a porta do lado alto da encosta.
+
+**Cantos em diagonal.** Em **B → Térreo**, escolha **Base triangular**. Ela ocupa metade do quadrado de 4 × 4 m e reserva o módulo inteiro. Gire com **Q** e confirme. Volte ao encaixe automático com **R**. Use paredes comuns nos dois lados retos e **Parede diagonal** no lado comprido. Para cobrir esse canto, suba um andar com **X**, selecione **Piso triangular** e mire na base ou no topo da parede. São necessárias duas paredes de apoio.
+
+**Telhados conectados.** Com o encaixe automático ativo, coloque telhados de duas águas em módulos quadrados vizinhos da mesma altura. A cumeeira se alinha e as divisórias triangulares internas desaparecem na junção. Desmontar um trecho fecha de novo a extremidade exposta. Use **Q** se preferir escolher a direção manualmente.
 
 **Roda de peças.** Durante a construção, segure o botão direito, leve o mouse até a peça e solte. Também dá para dar um toque e escolher com o botão esquerdo. A roda do mouse alterna madeira, pedra e metal. Use **Q** para girar manualmente e **R** para voltar ao encaixe automático. O arco no chão mostra para onde a porta vai abrir. **B** retorna ao catálogo completo.
 
@@ -21,7 +27,7 @@
 
 **Inventário.** Pressione **E** a pé para ver a grade livre 2×2 e os itens. Escolha o material e a quantidade ou arraste um item até uma casa. O botão direito limpa a casa. A bancada abre a grade 3×3. Use **Livro de receitas → Levar receita para a grade** para obter ajuda. No Criativo, abra **E → Todos os itens** ou **B → Todos** e pesquise pelo nome. Clique em um item para receber uma pilha ou em um móvel para começar a posicioná-lo.
 
-**Construção.** Em **B → Térreo**, escolha a cabana de 4 × 4 m. Gire a entrada com **Q** e confirme com o botão esquerdo em terreno plano e livre. A versão de madeira custa 60 madeiras. O piso, as duas janelas, a parede, a porta e o telhado de duas águas continuam editáveis separadamente. Também é possível construir peça por peça. Para subir, instale a escada no andar de baixo, deixe a área acima dela aberta e encaixe um piso na célula vizinha no topo. A escada de madeira custa 10 madeiras.
+**Construção.** Em **B → Térreo**, escolha a cabana de 4 × 4 m. Gire a entrada com **Q** e confirme com o botão esquerdo em terreno seco e livre. A versão de madeira custa 60 madeiras. O piso, as duas janelas, a parede, a porta e o telhado de duas águas continuam editáveis separadamente. Também é possível construir peça por peça. Para subir, instale a escada no andar de baixo, deixe a área acima dela aberta e encaixe um piso na célula vizinha no topo. A escada de madeira custa 10 madeiras.
 
 **Carro.** O painel indica a integridade da carroceria. A velocidade de aproximação, o ângulo, o tipo de obstáculo e o porte do animal influenciam o dano. A partir de 18 km/h o carro pode atropelar animais e zumbis. Água rasa reduz a velocidade. Quando a água chega à altura do motor, ele apaga.
 

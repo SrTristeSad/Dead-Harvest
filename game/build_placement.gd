@@ -17,7 +17,7 @@ static func slab_height(kind: int,level: int) -> int:
 # Aiming near the opposite parallel edge chooses its equivalent adjacent cell.
 static func snap_on_slab(point: Vector3,kind: int,turn: int,level: int,slab_cell: Vector2i,source_kind: int,source_level: int) -> Vector2i:
 	var surface: int=slab_height(source_kind,source_level)
-	if (kind==2 or BUILD.is_roof(kind)) and slab_height(kind,level)==surface:
+	if (BUILD.is_floor(kind) or BUILD.is_roof(kind)) and slab_height(kind,level)==surface:
 		return BUILD.slab_extension(point,slab_cell)
 	if is_edge(kind) and level==surface:
 		var normal: Vector2i=BUILD.edge(Vector2i.ZERO,turn)
@@ -40,7 +40,7 @@ static func material_text(kind: int,state: Dictionary,material: int=0) -> String
 	return " | ".join(parts)
 
 static func support_text(kind: int,level: int,walls: int,has_slab: bool) -> String:
-	if BUILD.is_roof(kind) or (kind==2 and level>0):
+	if BUILD.is_roof(kind) or (BUILD.is_floor(kind) and level>0):
 		return "Apoio: %d/2 paredes próprias" % mini(walls,2)
 	if level>0: return "Apoio: piso presente" if has_slab else "Apoio: precisa de piso neste andar"
 	return ""
@@ -67,6 +67,11 @@ static func guide_lines(cell: Vector2i,kind: int,turn: int,level: int) -> Packed
 	var y: float=float(slab_height(kind,level))*BUILD.HEIGHT+0.22
 	var cell_rect := Rect2(Vector2(center.x,center.z)-Vector2.ONE*BUILD.CELL*0.5,Vector2.ONE*BUILD.CELL)
 	var result: PackedVector3Array=rectangle(cell_rect,y)
+	if kind in [BUILD.TRIANGLE,BUILD.DIAGONAL]:
+		var points:=BUILD.triangle_vertices()
+		for i in 3: points[i]=center+Vector3.UP*y+points[i].rotated(Vector3.UP,turn*PI/2)
+		if kind==BUILD.DIAGONAL: return PackedVector3Array([points[1],points[2],points[2],points[2]+Vector3.UP*2.55,points[1],points[1]+Vector3.UP*2.55,points[1]+Vector3.UP*2.55,points[2]+Vector3.UP*2.55])
+		return PackedVector3Array([points[0],points[1],points[1],points[2],points[2],points[0],points[0].lerp(points[1],0.18),points[0].lerp(points[2],0.18)])
 	if is_edge(kind):
 		result.append_array(rectangle(BUILD.footprint(cell,kind,turn).grow(0.05),y+0.015))
 		if BUILD.is_door(kind):

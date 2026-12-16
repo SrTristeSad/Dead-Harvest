@@ -33,7 +33,7 @@ static func error(world,cell: Vector2i,turn: int,material: int) -> String:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id=="local": owned+=1
 	if owned+PARTS.size()>BUILD.MAX_PIECES or world.build_pieces.size()+PARTS.size()>512: return "Sem espaço para as seis peças"
 	var pack: Dictionary=world.rules.living("local")
-	var price:=cost(material)
+	var price:=BUILD.payment(cost(material),pack)
 	for key in price:
 		if not world.creative_mode and int(pack.get(key,0))<price[key]: return "Faltam materiais"
 	for entry in PARTS:
@@ -44,7 +44,7 @@ static func error(world,cell: Vector2i,turn: int,material: int) -> String:
 static func build(world,cell: Vector2i,turn: int,material: int) -> String:
 	var reason:=error(world,cell,turn,material)
 	if not reason.is_empty(): return reason
-	var debit:=cost(material)
+	var debit:=BUILD.payment(cost(material),world.rules.living("local"))
 	for key in debit: debit[key]=-int(debit[key])
 	if not world.creative_mode and not world.RULES.CARRY.try_change(world.rules.living("local"),debit): return "Faltam materiais"
 	for entry in PARTS:

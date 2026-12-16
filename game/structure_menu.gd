@@ -11,6 +11,8 @@ var balance: Label
 var status: Label
 var repair: Button
 var material_buttons: Array[Button]=[]
+var forms:=VBoxContainer.new()
+var form_buttons: Array[Button]=[]
 var demolition: Button
 var confirmation: HBoxContainer
 var confirm_button: Button
@@ -53,6 +55,16 @@ func setup(w) -> void:
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		b.pressed.connect(request.bind("material_%d" % i))
 		material_buttons.append(b)
+	column.add_child(forms)
+	label(forms,"Mudar abertura e manter o apoio do teto",14)
+	var shapes:=HBoxContainer.new()
+	forms.add_child(shapes)
+	for i in BUILD.WALL_FORMS.size():
+		var button:=make_button(shapes,BUILD.FORM_NAMES[i])
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size",13)
+		button.pressed.connect(request.bind("shape_%d" % BUILD.WALL_FORMS[i]))
+		form_buttons.append(button)
 	label(column,"Desmontagem recupera até 50% dos materiais",14)
 	demolition=make_button(column,"Desmontar")
 	demolition.pressed.connect(ask_demolition)
@@ -134,9 +146,9 @@ func refresh() -> void:
 	var state: Dictionary=world.rules.living("local")
 	var kind: int=target.kind
 	var material: int=target.material_kind
-	title.text=BUILD.NAMES[kind]+" • "+BUILD.MATERIAL_NAMES[material]
+	title.text=BUILD.display_name(kind,target.level)+" • "+BUILD.MATERIAL_NAMES[material]
 	condition.text="Condição: %d / %d HP" % [target.hp,BUILD.max_health(kind,material)]
-	balance.text="Disponível: %d madeira • %d pedra • %d ferro • %d cobre" % [int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
+	balance.text="%d tábuas • %d madeira • %d pedra • %d ferro • %d cobre" % [int(state.get("part_plank",0)),int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
 	if world.creative_mode: balance.text="Criativo • Reformas sem custo"
 	var price: int=BUILD.repair_cost(kind,target.hp,material)
 	var key: String=BUILD.repair_material(kind,material)
@@ -145,12 +157,23 @@ func refresh() -> void:
 	repair.disabled=price==0 or (not world.creative_mode and int(state.get(key,0))<price)
 	for i in range(material_buttons.size()):
 		var b: Button=material_buttons[i]
-		var cost: Dictionary=BUILD.material_costs(kind,i)
-		b.text=BUILD.MATERIAL_NAMES[i]+"\n"+("Atual" if i==material else ("Livre" if world.creative_mode else BUILD.cost_text(kind,i)))
+		var cost:=BUILD.payment(BUILD.material_costs(kind,i),state)
+		b.text=BUILD.MATERIAL_NAMES[i]+"\n"+("Atual" if i==material else ("Livre" if world.creative_mode else BUILD.resource_text(cost)))
 		b.disabled=not BUILD.supports_material(kind) or i==material or target.door_moving
 		for resource in cost:
 			if not world.creative_mode and int(state.get(resource,0))<int(cost[resource]): b.disabled=true
 		b.tooltip_text="Sem custo" if world.creative_mode else "Custo total da troca; não reembolsa o material anterior."
+	forms.visible=kind in BUILD.WALL_FORMS
+	if forms.visible:
+		var blocked: bool=target.locked or target.door_moving or target.gate_open
+		for i in form_buttons.size():
+			var form: int=BUILD.WALL_FORMS[i]
+			var cost:=BUILD.payment(BUILD.reshape_cost(kind,form,material),state)
+			var b:=form_buttons[i]
+			var price_text: String="Livre" if world.creative_mode else BUILD.resource_text(cost)
+			b.text=BUILD.FORM_NAMES[i]+"\n"+("Atual" if form==kind else price_text)
+			b.disabled=blocked or form==kind or (not world.creative_mode and not BUILD.affords(cost,state))
+			b.tooltip_text="Feche e destranque a porta antes de reformar." if blocked else "Mantém o material e a proporção de vida."
 	var error: String=world.demolition_error(target)
 	var recovery: String=BUILD.resource_text(BUILD.dismantle_yield(kind,material,target.hp))
 	demolition.text="Desmontar • recuperar "+recovery

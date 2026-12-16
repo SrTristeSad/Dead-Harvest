@@ -806,10 +806,8 @@ func update_view() -> void:
 	buttons.gun.disabled=not v.can_equip or not v.owned
 	for i in range(piece_buttons.size()):
 		piece_buttons[i].disabled=not v.can_equip
-		piece_buttons[i].text="%s\n%s" % [BUILD.NAMES[i],"Livre" if world.creative_mode else BUILD_PLACEMENT.material_text(i,own,BUILD.normalize_material(i,world.player.build_material))]
-		var enough: bool=true
-		for material in BUILD_PLACEMENT.costs(i):
-			if not world.creative_mode and int(own.get(material,0))<int(BUILD_PLACEMENT.costs(i)[material]): enough=false
+		piece_buttons[i].text="%s\n%s" % [BUILD.display_name(i,clampi(floori(p.global_position.y/BUILD.HEIGHT),0,BUILD.MAX_LEVEL)),"Livre" if world.creative_mode else BUILD_PLACEMENT.material_text(i,own,BUILD.normalize_material(i,world.player.build_material))]
+		var enough: bool=world.creative_mode or BUILD.affords(BUILD.payment(BUILD_PLACEMENT.costs(i,BUILD.normalize_material(i,world.player.build_material)),own),own)
 		piece_buttons[i].modulate=Color("f4c76a") if v.selected==2 and v.kind==i else (Color.WHITE if enough else Color("d7a29a"))
 	hint.text="Saia do veículo para equipar ou construir." if not v.can_equip else "B: construção • U: mapa • Z: rastejar/levantar • Armas e munição: bancada."
 	if world.creative_mode: hint.text="B abre estruturas, móveis, recursos e equipamentos."

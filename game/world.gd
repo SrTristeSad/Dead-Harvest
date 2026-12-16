@@ -1104,6 +1104,15 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if build_menu.opened:
+			if build_menu.wheel.visible:
+				if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_B,KEY_ESCAPE]:
+					if event.keycode==KEY_B: build_menu.show_catalog()
+					else: build_menu.close(false)
+					get_viewport().set_input_as_handled()
+					return
+				if build_menu.wheel.handle(event):
+					get_viewport().set_input_as_handled()
+					return
 			if event is InputEventKey and get_viewport().gui_get_focus_owner() is LineEdit and event.keycode not in [KEY_ESCAPE,KEY_TAB]: return
 			if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_B,KEY_E,KEY_TAB]:
 				build_menu.close(true)
@@ -1123,7 +1132,7 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 				if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
-					build_menu.open()
+					build_menu.open_wheel()
 					get_viewport().set_input_as_handled()
 					return
 	if furniture_placement_active():
@@ -2992,7 +3001,7 @@ func refresh_interaction_hint() -> void:
 	if is_instance_valid(aimed) and aimed in build_pieces:
 		var piece = aimed
 		if maintenance_distance(player,piece)<=BUILD.MAINTENANCE_REACH: highlight_candidate=piece
-		interaction_hint.text="%s | %d/%d HP" % [BUILD.NAMES[piece.kind]+" de "+BUILD.MATERIAL_NAMES[piece.material_kind].to_lower(),piece.hp,BUILD.max_health(piece.kind,piece.material_kind)]
+		interaction_hint.text="%s | %d/%d HP" % [BUILD.display_name(piece.kind,piece.level)+" de "+BUILD.MATERIAL_NAMES[piece.material_kind].to_lower(),piece.hp,BUILD.max_health(piece.kind,piece.material_kind)]
 		if piece.kind==8: interaction_hint.text+=" | ENERGIZADA" if piece.powered else " | SEM ENERGIA"
 		if piece.builder_id=="local":
 			var cost: int = BUILD.repair_cost(piece.kind,piece.hp,piece.material_kind)
@@ -4027,9 +4036,13 @@ func build_error(actor: Node3D, id: String, cell: Vector2i, kind: int, turn: int
 	if pos.distance_to(Vector3(at.x,nearest_y,at.z))>BUILD.REACH: return "Muito longe"
 	if material!=BUILD.normalize_material(kind,material): return "Material incompatível"
 	if material!=0 and (not rules.survival_mode or client_mode or network.dedicated): return "Material disponível no modo sobrevivência local"
-	var costs: Dictionary=BUILD.material_costs(kind,material)
-	for key in costs:
-		if not creative_mode and int(rules.living(id).get(key,0))<int(costs[key]): return "Materiais insuficientes: "+BUILD.cost_text(kind,material)
+	var pack: Dictionary=rules.living(id)
+	var costs:=BUILD.payment(BUILD.material_costs(kind,material),pack)
+	if not creative_mode and not BUILD.affords(costs,pack):
+		if int(pack.get("wood",0))<int(costs.get("wood",0)):
+			return "Materiais insuficientes • Madeira %d/%d" % [int(pack.get("wood",0)),costs.wood]
+		for key in costs:
+			if int(pack.get(key,0))<int(costs[key]): return "Precisa de "+BUILD.resource_text({key:costs[key]})
 	var count := 0
 	for piece in build_pieces:
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion() and piece.builder_id==id: count+=1
@@ -4077,14 +4090,15 @@ func try_build_piece(actor: Node3D, id: String, cell: Vector2i, kind: int, turn:
 	if not error.is_empty(): return error
 	var state: Dictionary=rules.living(id)
 	var changes: Dictionary={}
-	for key in BUILD.material_costs(kind,material): changes[key]=-int(BUILD.material_costs(kind,material)[key])
+	var bill:=BUILD.payment(BUILD.material_costs(kind,material),state)
+	for key in bill: changes[key]=-int(bill[key])
 	if not creative_mode and not RULES.CARRY.try_change(state,changes): return "Materiais insuficientes"
 	var placed := spawn_build_piece(cell,kind,turn,id,level,material)
 	if is_instance_valid(placed): structure_sound("place",placed.global_position+Vector3.UP*0.7)
 	if rules.survival_mode and not creative_mode: rules.gain(rules.living(id),3,0)
 	navigation_dirty=true
-	if creative_mode: return BUILD.NAMES[kind]+" construída"
-	return "%s construída! -%s" % [BUILD.NAMES[kind],BUILD.cost_text(kind,material)]
+	if creative_mode: return BUILD.display_name(kind,level)+" construída"
+	return "%s construída! -%s" % [BUILD.display_name(kind,level),BUILD.resource_text(bill)]
 
 func spawn_build_piece(cell: Vector2i, kind: int, turn: int, owner: String, level: int=0,material: int=0) -> Node3D:
 	if not BUILD.valid(cell,kind,turn,level): return null
@@ -4289,7 +4303,7 @@ func change_piece_material(actor: CharacterBody3D,id: String,piece: Node3D,mater
 	if not BUILD.supports_material(piece.kind) or material!=BUILD.normalize_material(piece.kind,material): return "Material incompatível"
 	if material==piece.material_kind: return "Já usa este material"
 	if piece.door_moving: return "Aguarde a porta parar"
-	var costs: Dictionary=BUILD.material_costs(piece.kind,material)
+	var costs:=BUILD.payment(BUILD.material_costs(piece.kind,material),rules.living(id))
 	var payment: Dictionary={}
 	for key in costs: payment[key]=-int(costs[key])
 	var state: Dictionary=rules.living(id)
@@ -4304,7 +4318,7 @@ func change_piece_material(actor: CharacterBody3D,id: String,piece: Node3D,mater
 	state.merge(trial,true)
 	discard_piece(piece)
 	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
-	return "Material alterado: "+BUILD.MATERIAL_NAMES[material]+("" if creative_mode else " • -"+BUILD.cost_text(replacement.kind,material))
+	return "Material alterado: "+BUILD.MATERIAL_NAMES[material]+("" if creative_mode else " • -"+BUILD.resource_text(costs))
 
 func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: String) -> String:
 	if client_mode or not is_instance_valid(actor) or rules.living(id).is_empty(): return "Manutenção indisponível"
@@ -4312,10 +4326,14 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 	if not is_instance_valid(piece) or not piece in build_pieces or piece.is_queued_for_deletion(): return "Peça indisponível"
 	if piece.builder_id!=id: return "Esta estrutura não é sua"
 	if maintenance_distance(actor,piece)>BUILD.MAINTENANCE_REACH: return "Muito longe"
-	if command=="dismantle_piece" or command.begins_with("material_"):
+	if command=="dismantle_piece" or command.begins_with("material_") or command.begins_with("shape_"):
 		if actor!=player or not rules.survival_mode or client_mode or network.dedicated: return "Disponível apenas na sobrevivência local"
 		if player.swimming or player.aquatic.underwater: return "Volte à margem"
 		if command=="dismantle_piece": return dismantle_piece(actor,id,piece)
+		if command.begins_with("shape_"):
+			for form in BUILD.WALL_FORMS:
+				if command=="shape_%d" % form: return reshape_wall(piece,form,id)
+			return "Formato incompatível"
 		var suffix: String=command.trim_prefix("material_")
 		if suffix not in ["0","1","2"]: return "Material incompatível"
 		return change_piece_material(actor,id,piece,int(suffix))
@@ -4351,22 +4369,24 @@ func maintain_piece(actor: CharacterBody3D, id: String, piece: Node3D, command: 
 		structure_sound("gate_open" if piece.gate_open else "gate_close",piece.global_position+Vector3.UP*1.05)
 		return "Portao aberto" if piece.gate_open else "Portao fechado"
 	if command!="edit_piece" or piece.kind>1: return "Só paredes e entradas podem ser editadas"
-	if piece.kind==1 and entrance_occupied(piece): return "Entrada ocupada"
-	var edit_material: String=BUILD.repair_material(piece.kind,piece.material_kind)
-	var edit_payment: Dictionary={}
-	edit_payment[edit_material]=-BUILD.EDIT_COST
-	if not creative_mode and not RULES.CARRY.try_change(rules.living(id),edit_payment): return "Materiais insuficientes"
-	var original_material: int=piece.material_kind
-	var next_kind: int = 1 if piece.kind==0 else 0
-	var next_hp: int = BUILD.edited_health(piece.kind,next_kind,piece.hp,piece.material_kind)
-	# Both kinds share exactly the same edge and support rules. Replace the
-	# node without invoking collapse between removal and insertion.
-	var replacement := spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level,piece.material_kind)
-	replacement.set_health(next_hp)
+	return reshape_wall(piece,1 if piece.kind==0 else 0,id)
+
+func reshape_wall(piece: Node3D,next_kind: int,id: String) -> String:
+	if piece.kind not in BUILD.WALL_FORMS or next_kind not in BUILD.WALL_FORMS or next_kind==piece.kind: return "Formato incompatível"
+	if piece.locked or piece.gate_open or piece.door_moving: return "Feche e destranque a porta antes de reformar"
+	if piece.kind in [1,BUILD.WINDOW] and entrance_occupied(piece): return "Entrada ocupada"
+	var state: Dictionary=rules.living(id)
+	var bill:=BUILD.payment(BUILD.reshape_cost(piece.kind,next_kind,piece.material_kind),state)
+	var debit: Dictionary={}
+	for key in bill: debit[key]=-int(bill[key])
+	if not creative_mode and not RULES.CARRY.try_change(state,debit): return "Materiais insuficientes"
+	# Same edge and supports throughout the edit. No intermediate collapse.
+	var replacement:=spawn_build_piece(piece.cell,next_kind,piece.turn,id,piece.level,piece.material_kind)
+	replacement.set_health(BUILD.edited_health(piece.kind,next_kind,piece.hp,piece.material_kind))
 	structure_sound("repair",replacement.global_position+Vector3.UP*0.7)
 	discard_piece(piece)
 	if creative_mode: return BUILD.NAMES[next_kind]+" editada"
-	return "%s editada! -%d %s" % [BUILD.NAMES[next_kind],BUILD.EDIT_COST,BUILD.repair_label(next_kind,original_material)]
+	return "%s editada! -%s" % [BUILD.NAMES[next_kind],BUILD.resource_text(bill)]
 
 # Physics-only query. Existing pieces are precise snap references; natural
 # terrain and unrelated objects retain the selected grid-plane projection.
@@ -4380,6 +4400,20 @@ func aimed_build_cell(kind: int, turn: int, level: int) -> Vector2i:
 		var piece = hit.collider
 		if is_instance_valid(piece) and not piece.is_queued_for_deletion():
 			point=hit.position
+			# The upper landing is one cell forward. Keep the stairwell open.
+			if player.build_auto_snap and piece.kind in [4,BUILD.STAIRS] and kind==2 and level==piece.level+1:
+				if piece.to_local(point).z < -BUILD.CELL*0.2:
+					return BUILD.edge(piece.cell,piece.turn)-piece.cell
+			if player.build_auto_snap and BUILD.is_wall(piece.kind) and piece.level==level:
+				if BUILD.is_wall(kind):
+					var joint:=BUILD_PLACEMENT.join_wall(self,piece,point,origin)
+					if not joint.is_empty():
+						player.build_turn=joint.turn
+						return joint.cell
+				elif kind==2 and not player.cottage_plan and point.y-piece.position.y<0.65:
+					var sides:=BUILD_PLACEMENT.roof_candidates(piece.cell,piece.turn)
+					for side in sides:
+						if not is_instance_valid(piece_at(BUILD.key(side,2,0,level))): return side
 			if player.build_auto_snap and BUILD.is_roof(kind):
 				if BUILD.is_wall(piece.kind) and piece.level==level and hit.position.y>=level*BUILD.HEIGHT+BUILD.HEIGHT*0.64:
 					var best: Vector2i=piece.cell
@@ -4396,8 +4430,8 @@ func aimed_build_cell(kind: int, turn: int, level: int) -> Vector2i:
 					return BUILD.slab_extension(point,piece.cell)
 			if piece.kind in [2,3]:
 				if player.build_auto_snap and BUILD_PLACEMENT.is_edge(kind) and level==BUILD_PLACEMENT.slab_height(piece.kind,piece.level):
-					player.build_turn=BUILD.nearest_edge_turn(point,piece.cell,turn)
-					turn=player.build_turn
+					player.build_turn=BUILD_PLACEMENT.free_edge(self,point,piece.cell,level,turn)
+					return piece.cell
 				return BUILD_PLACEMENT.snap_on_slab(point,kind,turn,level,piece.cell,piece.kind,piece.level)
 	return BUILD.snap_cell(point,kind,turn)
 
@@ -4460,7 +4494,7 @@ func update_build_preview() -> void:
 		for part in build_preview.get_children():
 			if part.is_in_group("cottage_preview"): part.set_valid(valid)
 		update_build_guide(cell,kind,turn,level,valid)
-		var price: String="Livre" if creative_mode else COTTAGE.price_text(material)
+		var price: String="Livre" if creative_mode else BUILD.resource_text(BUILD.payment(COTTAGE.cost(material),rules.living("local")))
 		interaction_hint.text="Cabana • %s\n%s\nQ gira a entrada • Esc cancela" % [price,"Clique para construir" if valid else build_preview_error]
 		return
 	build_preview_error=build_error(player,"local",cell,kind,turn,level,material)

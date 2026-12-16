@@ -3,7 +3,19 @@
 >
 > O jogo estava legal aqui, mas ainda não estava perfeito. Se alguma mudança tirar a graça de jogar, vale comparar com [esta versão do Dead Harvest (`b980c58`)](https://github.com/SrTristeSad/Dead-Harvest/tree/b980c58f45dc96decf46241585eeecb90426f578) e voltar a ela se for preciso.
 
-# Dead Harvest — Mundos salvos, construção e veículos
+# Dead Harvest — Construção modular
+
+**Comece pelo B.** Escolha uma fundação em terreno plano e confirme com o botão esquerdo. Mire na borda para estender o piso. Com uma parede selecionada, a mira escolhe a lateral da fundação. Mire na ponta de uma parede para virar o canto. Para ampliar um cômodo, selecione a fundação e mire na base da parede que separa os dois espaços.
+
+**Roda de peças.** Durante a construção, segure o botão direito, leve o mouse até a peça e solte. Também dá para dar um toque e escolher com o botão esquerdo. A roda do mouse alterna madeira, pedra e metal. Use **Q** para girar manualmente e **R** para voltar ao encaixe automático. O arco no chão mostra para onde a porta vai abrir. **B** retorna ao catálogo completo.
+
+**Tábuas.** No catálogo, corte 1, 5 ou 10 tábuas por vez. Cada uma vale 2 madeiras. A construção usa as tábuas prontas primeiro e corta automaticamente o que faltar da madeira disponível. A prévia mostra o custo antes da confirmação. O Criativo continua gratuito.
+
+**Andares.** **X** sobe um andar na prévia e **Z** desce. Com o piso do andar superior selecionado, mire nos últimos degraus da escada para encaixar o piso no cômodo à frente. Ele precisa de duas paredes de apoio embaixo. Deixe a abertura sobre a escada livre.
+
+**Reforma.** Saia da construção com **Esc**. Mire em uma parede sua e use **Shift + botão direito** para trocar entre parede, vão livre, porta comum e janela. A troca mantém o acabamento, a proporção de vida e o apoio do teto. O preço aparece antes da troca. Feche e destranque portas antes da reforma. Portas reforçadas mantêm suas regras próprias.
+
+## Partidas e outros controles
 
 **Partidas.** Selecione Sobrevivência ou Criativo. Escolha uma partida da lista e clique em **Jogar partida selecionada**, ou escreva um nome e clique em **Criar mundo**. O jogo salva o novo mundo separadamente, mesmo quando há outro com o mesmo nome. O salvamento antigo aparece como **Partida anterior**. Durante o jogo, **Esc → Salvar partida e voltar ao menu inicial** grava o mundo atual. Se a gravação falhar, o jogo permanece aberto.
 

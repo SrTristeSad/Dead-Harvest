@@ -33,8 +33,8 @@ static func costs(kind: int,material: int=0) -> Dictionary:
 
 static func material_text(kind: int,state: Dictionary,material: int=0) -> String:
 	var parts := PackedStringArray()
-	var required: Dictionary=costs(kind,material)
-	var labels := {"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre"}
+	var required:=BUILD.payment(costs(kind,material),state)
+	var labels := {"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre","part_plank":"tábuas"}
 	for key in required:
 		parts.append("%s %d/%d" % [labels[key],maxi(0,int(state.get(key,0))),int(required[key])])
 	return " | ".join(parts)
@@ -46,11 +46,11 @@ static func support_text(kind: int,level: int,walls: int,has_slab: bool) -> Stri
 	return ""
 
 static func preview_text(kind: int,level: int,state: Dictionary,walls: int,has_slab: bool,error: String,material: int=0,creative: bool=false) -> String:
-	var lines := PackedStringArray(["%s • %s • andar %d" % [BUILD.NAMES[kind],BUILD.MATERIAL_NAMES[material],level+1],"Criativo • Sem custo" if creative else material_text(kind,state,material)])
+	var lines := PackedStringArray(["%s • %s • andar %d" % [BUILD.display_name(kind,level),BUILD.MATERIAL_NAMES[material],level+1],"Criativo • Sem custo" if creative else material_text(kind,state,material)])
 	var support: String=support_text(kind,level,walls,has_slab)
 	if not support.is_empty(): lines.append(support)
 	lines.append("Clique para construir" if error.is_empty() else "Não pode construir: "+error)
-	lines.append("Botão direito: peças • Q girar • Esc sair")
+	lines.append("Direito • Roda    Q • Girar    R • Encaixar    Esc • Sair")
 	return "\n".join(lines)
 
 static func rectangle(rect: Rect2,y: float) -> PackedVector3Array:
@@ -69,6 +69,15 @@ static func guide_lines(cell: Vector2i,kind: int,turn: int,level: int) -> Packed
 	var result: PackedVector3Array=rectangle(cell_rect,y)
 	if is_edge(kind):
 		result.append_array(rectangle(BUILD.footprint(cell,kind,turn).grow(0.05),y+0.015))
+		if BUILD.is_door(kind):
+			var hinge:=Transform3D(Basis(Vector3.UP,turn*PI/2.0),BUILD.location(cell,kind,turn,level))
+			var previous:=Vector3.ZERO
+			for i in 13:
+				var door:=BUILD.door_transform(i*PI/24.0)
+				var end:=hinge*(door*Vector3(BUILD.DOOR_SIZE.x*0.5,0,0))
+				end.y=y+0.065
+				if i>0: result.append_array(PackedVector3Array([previous,end]))
+				previous=end
 	else:
 		var at: Vector3=BUILD.location(cell,kind,turn,level)
 		var direction: Vector3=Vector3.FORWARD.rotated(Vector3.UP,float(turn)*PI/2.0)
@@ -87,3 +96,38 @@ static func roof_snap_score(point: Vector3,cell: Vector2i,wall_count: int,occupi
 	var center: Vector3=BUILD.center(cell)
 	var distance: float=Vector2(point.x-center.x,point.z-center.z).length()
 	return float(wall_count)*10.0-distance-(100.0 if occupied else 0.0)
+
+# Near a corner both sides are in reach. Do not jump across a room when
+# the only available edge is behind the builder.
+static func free_edge(world,point: Vector3,cell: Vector2i,level: int,turn: int) -> int:
+	var nearest:=BUILD.nearest_edge_turn(point,cell,turn)
+	if not is_instance_valid(world.piece_at(BUILD.key(cell,0,nearest,level))): return nearest
+	var offset:=point-BUILD.center(cell)
+	var next:=1 if offset.x<0 else 3
+	var along:=absf(offset.x)
+	if nearest%2==1:
+		next=0 if offset.z<0 else 2
+		along=absf(offset.z)
+	if along>BUILD.CELL*0.5-EDGE_ZONE and not is_instance_valid(world.piece_at(BUILD.key(cell,0,next,level))):
+		return next
+	return nearest
+
+# At a wall end turn the corner on the facing slab first. If there is a
+# foundation ahead but no free corner, continue along the same wall.
+static func join_wall(world,wall,point: Vector3,origin: Vector3) -> Dictionary:
+	var tangent: Vector3=wall.global_transform.basis.x
+	var along:=tangent.dot(point-wall.global_position)
+	if absf(along)<BUILD.CELL*0.5-EDGE_ZONE: return {}
+	var direction:=tangent*signf(along)
+	var turn:=BUILD.nearest_edge_turn(direction*BUILD.CELL,Vector2i.ZERO,0)
+	var cells:=roof_candidates(wall.cell,wall.turn)
+	if origin.distance_squared_to(BUILD.center(cells[1]))<origin.distance_squared_to(BUILD.center(cells[0])):
+		cells.reverse()
+	for cell in cells:
+		if not world.has_owned_slab(cell,"local",wall.level): continue
+		if not is_instance_valid(world.piece_at(BUILD.key(cell,0,turn,wall.level))):
+			return {"cell":cell,"turn":turn}
+	var ahead: Vector2i=wall.cell+BUILD.edge(Vector2i.ZERO,turn)
+	if world.has_owned_slab(ahead,"local",wall.level) and not is_instance_valid(world.piece_at(BUILD.key(ahead,0,wall.turn,wall.level))):
+		return {"cell":ahead,"turn":wall.turn}
+	return {}

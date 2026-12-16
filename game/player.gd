@@ -208,7 +208,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				if not world.rules.survival_mode: world.action("craft")
 				else: world.message("Munição: use a bancada de trabalho (botão direito)")
-			KEY_R: world.action("reload")
+			KEY_R:
+				if build_mode: build_auto_snap=true
+				else: world.action("reload")
 			KEY_F:
 				if not world.rules.survival_mode: world.action("eat")
 				else: world.submit_distraction()

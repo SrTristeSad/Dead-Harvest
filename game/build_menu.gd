@@ -16,6 +16,9 @@ var auto_snap: CheckButton
 var balance: Label
 var last_selection: int=0
 var cabin:=Button.new()
+var wheel:=preload("res://game/build_wheel.gd").new()
+var plank_row:=HBoxContainer.new()
+var saw_buttons: Array[Button]=[]
 
 func setup(w) -> void:
 	world=w
@@ -46,6 +49,10 @@ func setup(w) -> void:
 	title.add_theme_color_override("font_color",UI.ACCENT)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
+	var radial:=Button.new()
+	radial.text="Roda de peças"
+	radial.pressed.connect(open_wheel)
+	heading.add_child(radial)
 	var cancel := Button.new()
 	cancel.text="Sair (Esc)"
 	cancel.pressed.connect(close.bind(true))
@@ -82,6 +89,20 @@ func setup(w) -> void:
 	balance.add_theme_font_size_override("font_size",14)
 	balance.add_theme_color_override("font_color",UI.MUTED)
 	construction.add_child(balance)
+	if not world.creative_mode:
+		construction.add_child(plank_row)
+		var info:=Label.new()
+		info.text="2 madeiras por tábua  •  Preparo automático ao construir"
+		info.add_theme_font_size_override("font_size",13)
+		info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		plank_row.add_child(info)
+		for amount in [1,5,10]:
+			var saw:=Button.new()
+			saw.text="Cortar %d" % amount
+			saw.pressed.connect(prepare.bind(amount))
+			plank_row.add_child(saw)
+			saw_buttons.append(saw)
+	else: plank_row.free()
 	var grid := GridContainer.new()
 	grid.columns=4
 	grid.add_theme_constant_override("h_separation",5)
@@ -105,10 +126,34 @@ func setup(w) -> void:
 	auto_snap.button_pressed=true
 	construction.add_child(auto_snap)
 	var tip := Label.new()
-	tip.text="Escolha a peça e mire • Clique esquerdo coloca • Botão direito troca peça • Q gira"
+	tip.text="Clique coloca   •   Botão direito abre a roda   •   Q gira   •   R reativa encaixe   •   Z / X mudam andar"
 	tip.add_theme_font_size_override("font_size",13)
 	construction.add_child(tip)
 	panel.hide()
+	add_child(wheel)
+	wheel.setup(self)
+
+func prepare(amount: int) -> void:
+	if not opened or world.creative_mode or amount not in [1,5,10]: return
+	var state: Dictionary=world.rules.living("local")
+	if int(state.get("wood",0))<2*amount: return
+	if not world.RULES.CARRY.try_change(state,{"wood":-2*amount,"part_plank":amount}):
+		balance.text="Libere espaço para as tábuas. A construção automática dispensa espaço extra."
+		return
+	if is_instance_valid(world.inventory): world.inventory.apply_selected()
+	world.refresh()
+	refresh()
+
+func open_wheel() -> void:
+	if not opened: open()
+	if not opened: return
+	panel.hide()
+	wheel.open()
+
+func show_catalog() -> void:
+	wheel.hide()
+	panel.show()
+	refresh()
 
 func open() -> void:
 	if opened or not is_instance_valid(world.player) or is_instance_valid(world.player.car) or world.player.swimming or world.player.aquatic.underwater: return
@@ -129,6 +174,7 @@ func open() -> void:
 func close(cancel: bool=false) -> void:
 	if not opened: return
 	opened=false
+	wheel.hide()
 	panel.hide()
 	if is_instance_valid(world.player):
 		if cancel: world.player.build_mode=false
@@ -147,9 +193,11 @@ func select_level(value: int) -> void:
 
 func refresh() -> void:
 	var state: Dictionary=world.rules.living("local")
-	balance.text="Disponível: %d madeira  •  %d pedra  •  %d ferro  •  %d cobre" % [int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
+	for i in saw_buttons.size():
+		saw_buttons[i].disabled=int(state.get("wood",0))<2*[1,5,10][i]
+	balance.text="%d tábuas  •  %d madeira  •  %d pedra  •  %d ferro  •  %d cobre" % [int(state.get("part_plank",0)),int(state.get("wood",0)),int(state.get("stone",0)),int(state.get("iron",0)),int(state.get("copper",0))]
 	if world.creative_mode: balance.text="Construção livre • Sem custo de materiais"
-	cabin.text="Cabana 4 × 4 m   •   Porta, duas janelas e telhado   •   "+("Livre" if world.creative_mode else world.COTTAGE.price_text(material))
+	cabin.text="Cabana 4 × 4 m   •   Porta, duas janelas e telhado   •   "+("Livre" if world.creative_mode else BUILD.resource_text(BUILD.payment(world.COTTAGE.cost(material),state)))
 	cabin.disabled=floor_level!=0
 	cabin.tooltip_text="Escolha o térreo e gire a entrada com Q. As seis peças podem ser editadas."
 	for i in range(material_buttons.size()):
@@ -159,13 +207,20 @@ func refresh() -> void:
 	for i in range(piece_buttons.size()):
 		var m: int=BUILD.normalize_material(i,material)
 		var button: Button=piece_buttons[i]
-		button.text="%s\n%s" % [BUILD.NAMES[i],"Livre" if world.creative_mode else BUILD.cost_text(i,m)]
+		var cost:=BUILD.payment(BUILD.material_costs(i,m),state)
+		var price:=BUILD.resource_text(cost)
+		if cost.size()>2:
+			var rows:=PackedStringArray()
+			var keys:=cost.keys()
+			for j in range(0,keys.size(),2):
+				var row: Dictionary={}
+				for key in keys.slice(j,j+2): row[key]=cost[key]
+				rows.append(BUILD.resource_text(row))
+			price="\n".join(rows)
+		button.text="%s\n%s" % [BUILD.display_name(i,floor_level),"Livre" if world.creative_mode else price]
 		button.tooltip_text=BUILD.NAMES[i] if world.creative_mode else GUIDE.material_text(i,state,m)
 		button.disabled=not BUILD.valid(Vector2i.ZERO,i,0,floor_level) or m!=material
-		var enough: bool=true
-		var cost: Dictionary=BUILD.material_costs(i,m)
-		for key in cost:
-			if not world.creative_mode and int(state.get(key,0))<int(cost[key]): enough=false
+		var enough: bool=world.creative_mode or BUILD.affords(cost,state)
 		button.modulate=Color.WHITE if enough else Color("d1b19a")
 		if i==last_selection: button.add_theme_stylebox_override("normal",UI.panel_style(Color("4b4934"),UI.ACCENT,9.0))
 		else: button.remove_theme_stylebox_override("normal")

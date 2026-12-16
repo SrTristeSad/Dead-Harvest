@@ -15,6 +15,8 @@ const MATERIAL_NAMES := ["Madeira","Pedra","Metal"]
 const MATERIAL_KEYS := ["wood","stone","iron"]
 const DOOR := 9
 const REINFORCED_DOOR := 10
+const WALL_FORMS:=[0,1,DOOR,WINDOW]
+const FORM_NAMES:=["Parede","Vão livre","Porta","Janela"]
 const DOOR_HINGE := Vector3(-0.83,1.25,0)
 const DOOR_SIZE := Vector3(1.64,2.10,0.16)
 const MAX_PIECES := 160
@@ -210,7 +212,7 @@ static func dismantle_yield(kind: int,material: int,hp: int) -> Dictionary:
 	return result
 
 static func resource_text(items: Dictionary) -> String:
-	var labels: Dictionary={"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre"}
+	var labels: Dictionary={"wood":"madeira","stone":"pedra","iron":"ferro","copper":"cobre","part_plank":"tábua" if items.get("part_plank")==1 else "tábuas"}
 	var parts := PackedStringArray()
 	for key in items:
 		if int(items[key])>0: parts.append("%d %s" % [items[key],labels.get(key,key)])
@@ -219,3 +221,36 @@ static func resource_text(items: Dictionary) -> String:
 static func material_health(kind: int,old_material: int,new_material: int,hp: int) -> int:
 	var ratio: float=clampf(float(hp)/float(max_health(kind,old_material)),0.0,1.0)
 	return clampi(floori(ratio*max_health(kind,new_material)),1,max_health(kind,new_material))
+
+static func display_name(kind: int,level: int) -> String:
+	if kind==2 and level==0: return "Fundação"
+	return NAMES[kind]
+
+# Costs are still denominated in raw wood. Use already prepared boards first.
+# Remaining pairs are cut on placement without an intermediate inventory slot.
+static func payment(cost: Dictionary,pack: Dictionary) -> Dictionary:
+	var bill:=cost.duplicate()
+	var used:=mini(int(pack.get("part_plank",0)),floori(float(cost.get("wood",0))/2.0))
+	if used>0:
+		bill.part_plank=used
+		bill.wood-=2*used
+		if bill.wood==0: bill.erase("wood")
+	return bill
+
+static func affords(bill: Dictionary,pack: Dictionary) -> bool:
+	for key in bill:
+		if int(pack.get(key,0))<int(bill[key]): return false
+	return true
+
+# Reuse the current frame, charging only the missing resources with a
+# minimum assembly cost. No refund when choosing a cheaper form.
+static func reshape_cost(kind: int,target: int,material: int) -> Dictionary:
+	var before:=material_costs(kind,material)
+	var after:=material_costs(target,material)
+	var cost: Dictionary={}
+	for key in after:
+		var delta:=int(after[key])-int(before.get(key,0))
+		if delta>0: cost[key]=delta
+	var main: String=MATERIAL_KEYS[material]
+	cost[main]=maxi(EDIT_COST,int(cost.get(main,0)))
+	return cost
